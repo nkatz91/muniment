@@ -49,7 +49,12 @@ user.grants: [ { cap, scope, granted_by, granted_at } ]
   - `run-policy` — set/change a project's run policy (§5)
   - `assign-projects` — assign users to projects
   - `view-changelog` — see audit/event detail beyond own entries (§4)
+  - `performance-view` — read/write performance reports + comments (§5)
   - `issue-licenses` — mint grants on behalf of the org
+  - `locker-add` — add tools to the locker *for yourself* (§7b)
+  - `locker-add-org` — add tools *for the organization* (§7b)
+  - `locker-use` — take tools out of the locker (§7b)
+  - `locker-approve` — fulfill tool requests (§7b)
 - `scope` — `'*'` (all projects on this tree) or a specific `project_id`.
   Scoping is the "manage it for all projects or a specific project"
   requirement; a project-scoped `manage-access` can only delegate caps
@@ -234,6 +239,53 @@ export-time anonymization:
   real (unexported) chain. Receivers verify consistency today; an
   arbitrator can verify correspondence later.
 
+## 7b. Locker governance + request workflow (owner spec, 2026-12-22)
+
+The Power Tools Locker today is declarations + probes only — no
+ownership or authorization. This makes it a governed resource.
+
+### Ownership scope
+
+Every locker tool gains `owner: '<user_id>' | 'org'`:
+- **Adding for yourself** requires `locker-add` — your tools live under
+  your ownership; nobody else can take them.
+- **Adding for the organization** requires `locker-add-org` — org tools
+  are takeable by anyone holding `locker-use` on the matching project.
+- Admin implies both. `manage-access` holders can grant `locker-add` but
+  NOT `locker-add-org` scoped wider than their own scope.
+
+### Taking out
+
+`locker-use` (cap, optionally project-scoped) is standing authorization
+to check tools out on a checkout — per-use approval is the *resolution
+gate* the locker doc already reserves for later (decrypt/2FA/revoke),
+not v1.
+
+### Deliverable-mapped tools + mid-work flags
+
+`requires.tools` in the signed scope manifest (§5a) establishes needed
+tools at project mapping — unchanged. NEW: mid-work **flag types** a
+worker can raise on a task/deliverable:
+
+| Flag | Meaning | Route |
+| --- | --- | --- |
+| `question` | needs an answer, lighter than a `decision` | queue for cap-holder response |
+| `tool-needed` | discovered a gap vs declared `requires.tools` | flags a scope amendment — the signed manifest doesn't change silently |
+| `tool-recommended` | advisory suggestion, not a need | informational |
+| `tool-requested` | wants an existing locker tool | approval queue → `locker-approve` |
+| `new-tool-requested` | wants a tool NOT in the locker | declaration proposal → `locker-add`/`locker-add-org` holder mints it, then request fulfills |
+
+Requests are first-class auditable objects: `tool_requests: [{id,
+tool_id|new_tool, requester, status: pending|fulfilled|refused, note}]`.
+Refusals carry a reason; fulfilled requests record who issued.
+
+### Hand-in enrichment
+
+Terminal reports (`reportOutcome` → completed/review) gain optional
+fields: `comment`, `questions[]`, `tool_requests[]` — so a human handing
+in a deliverable can leave context, ask follow-ups, and file tool
+requests in the same receipt.
+
 ## 8. CLI surface (proposed)
 
 ```
@@ -244,6 +296,11 @@ ig tree unassign <user-id> --project <id>
 ig tree remove <user-id>                                      # remove-users cap (tombstone)
 ig tree roster                                                # seats vs plan
 ig run <project> [--policy auto|auto-skip]                    # run-policy cap
+ig locker add <tool> --capability <cap> [--org]               # locker-add / locker-add-org
+ig locker take <tool> [--project <id>]                        # locker-use
+ig locker request <tool|--new "<desc>" --capability <cap>>    # any worker
+ig locker requests [--pending]                                # locker-approve queue
+ig locker fulfill <request-id> | refuse <request-id> --reason <r>
 ```
 
 ## 8b. Commercial model (owner decisions, 2026-12-22)
