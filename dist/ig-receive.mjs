@@ -13,8 +13,9 @@
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
+import { hostname } from 'node:os';
 import {
-  createHash, verify, createPrivateKey, createPublicKey,
+  createHash, verify, sign, createPrivateKey, createPublicKey,
   diffieHellman, hkdfSync, createDecipheriv,
 } from 'node:crypto';
 
@@ -30,12 +31,14 @@ function canonicalize(v) {
 }
 
 const [bundlePath, targetArg, ...flags] = process.argv.slice(2);
-if (!bundlePath || !targetArg) fail('usage: node ig-receive.mjs <bundle> <target-dir> [--pin k --pubkey f] [--delivery-key pem] [--confirm]');
+if (!bundlePath || !targetArg) fail('usage: node ig-receive.mjs <bundle> <target-dir> [--pin k --pubkey f] [--delivery-key pem] [--holder-key pem] [--confirm]');
 const targetRoot = resolve(targetArg);
 const wantConfirm = flags.includes('--confirm');
 const pinIdx = flags.indexOf('--pin');
 const pubIdx = flags.indexOf('--pubkey');
 const dkIdx = flags.indexOf('--delivery-key');
+const hkIdx = flags.indexOf('--holder-key');
+const hiIdx = flags.indexOf('--holder-id');
 
 // --- sealed payload opening (x25519 ECDH -> HKDF-SHA256 -> AES-256-GCM) -------
 const SEAL_ALG = 'x25519-hkdf-sha256+aes-256-gcm';
@@ -227,6 +230,44 @@ if (grant) {
     target: e.target, prev_hash: e.prev_hash,
   }));
   writeFileSync(auditFile, JSON.stringify(e) + '\n', { flag: 'a' });
+}
+// Holder registration: if the grant names a registry, register this copy
+// against the serial. The holder signature is made with the Ed25519
+// holder key the grant names (delivery keys are x25519 and cannot sign).
+// The receipt is stored in state/registry-receipt.json; a refused or
+// absent registry means the copy runs unattested, not that it fails.
+if (grant && grant.registry_url) {
+  if (hkIdx < 0) {
+    console.log(`grant names registry ${grant.registry_url} but no --holder-key given - copy runs unattested`);
+  } else try {
+    const holderPriv = readFileSync(resolve(flags[hkIdx + 1]), 'utf8');
+    const holderPub = createPublicKey(createPrivateKey(holderPriv))
+      .export({ type: 'spki', format: 'pem' });
+    const reg = {
+      project_id: grant.project_id, serial: grant.serial,
+      // holder_id names THIS copy: machines sharing the licensee delivery
+      // key claim separate seats. hostname is the human-readable handle.
+      holder_id: (hiIdx >= 0 ? flags[hiIdx + 1] : null)
+        || `${grant.licensee.id}@${hostname().toLowerCase()}`,
+      holder_pubkey: holderPub,
+      attested_at: new Date().toISOString(),
+    };
+    reg.signature = sign(null, Buffer.from(canonicalize(reg)), holderPriv).toString('hex');
+    const res = await fetch(`${grant.registry_url.replace(/\/$/, '')}/register`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(reg),
+    });
+    const r = await res.json();
+    if (res.ok && r.ok && r.receipt) {
+      writeFileSync(join(stateDir, 'registry-receipt.json'),
+        JSON.stringify(r.receipt, null, 2) + '\n', 'utf8');
+      console.log(`registered with holder registry: seat ${r.seat}/${grant.max_holders} (receipt ${r.receipt.receipt_id})${r.replay ? ' [replay]' : ''}`);
+    } else if (res.ok && r.ok) {
+      console.log(`registered (seat ${r.seat}/${grant.max_holders}) - replay of a pre-receipt registration`);
+    } else {
+      console.log(`registry refused registration: ${r.reason || res.status} - copy runs unattested`);
+    }
+  } catch (e) { console.log(`registry unreachable (${e.message}) - copy runs unattested`); }
 }
 if (body.sections.files)
   writeFileSync(join(stateDir, 'files.json'), JSON.stringify(body.sections.files, null, 2) + '\n', 'utf8');

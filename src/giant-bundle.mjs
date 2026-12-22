@@ -22,7 +22,9 @@ import { sealPayload, openPayload, isSealed } from './giant-seal.mjs';
 export const BUNDLE_FORMAT = 'irongiant-bundle/1.0';
 
 const SECRET_PATTERNS = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  // 'IG ENCRYPTED PRIVATE KEY' is our own armor envelope (ciphertext,
+  // not material) - it must travel in bundles, so it is excluded here.
+  /-----BEGIN (?!IG ENCRYPTED )[A-Z ]*PRIVATE KEY-----/,
   /bearer\s+[a-z0-9._-]{10,}/i,
   /AKIA[0-9A-Z]{16}/,                     // AWS access key id
   /gh[pousr]_[A-Za-z0-9]{20,}/,           // GitHub tokens
@@ -490,6 +492,9 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
             rights: acceptedLicense.rights, expires_at: acceptedLicense.expires_at,
             accepted: true }
         : null,
+      // Async callers can register this copy at the grant's registry with
+      // registerHolder() - the copy is attested, not just imported.
+      registry_url: acceptedLicense ? acceptedLicense.registry_url || null : null,
     },
   };
 }

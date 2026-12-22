@@ -195,22 +195,49 @@ node ig.mjs anchor --publish <url>      # additionally POST to a sink
 `publishAnchor` POSTs the signed chain-head attestation to any HTTP
 endpoint you provide.
 
+### Optional: run the licensing service (`ig sink`)
+
+```
+node ig.mjs sink --port 4180 --state ./sink-state --seed seed.json
+```
+
+`seed.json` registers accounts: `{"accounts": {"<project_id>":
+{"plan": "<plan>", "public_pem": "-----BEGIN PUBLIC KEY-----..."}}}`.
+Plans are limit sets (`max_grants`, `max_holders_per_grant`,
+`max_seats_total`; -1 = unlimited) - built-ins: `eval`, `membership`,
+`deliverable`.
+
+- `POST /anchor` - signed chain heads; monotonic (rollback refused)
+- `POST /grant` - publish a signed grant; plan limits enforced
+- `POST /register` - holder seats; `max_holders` enforced (receipt or 403)
+- `GET /anchor/<pid>` `GET /grant/<serial>` `GET /account/<pid>` `/health`
+
+Send a licensed copy that registers itself:
+
+```
+node ig.mjs send <outdir> --licensee <id> --content \
+  --delivery-pub <x25519.pub> --holder-pub <ed25519.pub> \
+  --registry http://127.0.0.1:4180 --key-pass <release pw>
+node ig-receive.mjs <bundle> <dir> --pin <kid> --pubkey <pem> \
+  --delivery-key <x25519.pem> --holder-key <ed25519.pem> --confirm
+```
+
+The receiver mints its keys with `ig keys --delivery` (x25519, seals the
+payload) and `ig keys --holder` (Ed25519, signs the seat registration).
+
 ## 7. Known limitations - expected, not bugs
 
-- **`max_holders` is declared on grants but concurrent-holder
-  enforcement is not implemented.** Grants carry the field
-  (`giant-license.mjs`); enforcing it needs a shared registry, which is
-  future work.
+- **`max_holders` is enforced only through a registry.** Grants carry
+  the field; `ig-sink` enforces it when a grant names a `registry_url`.
+  Copies that never register run unattested - recorded, not bricked.
 - **Licenses govern the product's cooperation, not physics.** A party
   holding plaintext cannot be physically stopped; the stack makes every
   grant serialized, attributable, and auditable instead.
-- **External anchoring ships no default sink.** `--publish` works with
-  any HTTP endpoint you supply (a gist, a transparency log, your own
-  sink), but none is configured out of the box.
-- **No CLI creates the admin tree.** Dashboard sign-in requires the
-  `createTree` one-liner in section 4. The dashboard's own
-  "run init-state first" hint is misleading - `init` does not make a
-  tree.
+- **`ig-sink` ships no hosted default.** `ig sink` runs locally or on
+  your own host; `ig anchor --publish` works with any HTTP endpoint you
+  supply. No public attestation service is configured out of the box.
+- **`ig init --admin <id> -p <pw>` creates the tree.** Older docs that
+  show a `createTree` one-liner are stale.
 - **`ig probe <dir>` ignores `<dir>`** - see section 6.
 - **Dashboard defaults to no API token** (localhost, single-user). Set
   `GIANT_DASH_TOKEN` on a shared machine.

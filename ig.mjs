@@ -16,6 +16,7 @@
 //   node ig.mjs probe <dir>               workability probe (imported copy)
 //   node ig.mjs anchor [--publish <url>]  sign + record (+ publish) chain-head attestation
 //   node ig.mjs keys [--delivery | --encrypt --key-pass <pw> | --release --key-pass <pw>]
+//   node ig.mjs sink [--port n] [--state dir] [--seed json]  licensing service (anchors+grants+holders)
 //   node ig.mjs test                      run the full suite
 
 import { spawnSync } from 'node:child_process';
@@ -90,6 +91,7 @@ switch (cmd) {
   case 'serve': run('src/giant-serve.mjs', args); break;
   case 'launch': run('src/giant-launch.mjs', args); break;
   case 'receive': run('dist/ig-receive.mjs', args); break;
+  case 'sink': run('dist/ig-sink.mjs', args); break;
   case 'verify': run('dist/ig-verify.mjs', args); break;
   case 'probe': run('dist/ig-probe.mjs', args); break;
   case 'test': {
@@ -145,16 +147,31 @@ switch (cmd) {
     const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
     const { privatePem, key_id } = loadLicensorKeys(ROOT, reg.project.project_id, { passphrase: flag('--key-pass') });
     const { readFileSync } = await import('node:fs');
+    const registryUrl = flag('--registry');
     const grant = issueGrant({ privatePem, key_id }, {
       project_id: reg.project.project_id,
       licensee: {
         id: licenseeId,
         delivery_pubkey: flag('--delivery-pub')
           ? readFileSync(resolve(flag('--delivery-pub')), 'utf8') : undefined,
+        holder_pubkey: flag('--holder-pub')
+          ? readFileSync(resolve(flag('--holder-pub')), 'utf8') : undefined,
       },
       rights: flag('--rights') ? flag('--rights').split(',') : undefined,
       ttl_ms: flag('--ttl') ? Number(flag('--ttl')) : undefined,
+      registry_url: registryUrl,
     });
+    if (registryUrl) {
+      try {
+        const res = await fetch(`${registryUrl.replace(/\/$/, '')}/grant`, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(grant),
+        });
+        const r = await res.json();
+        if (!res.ok) console.error(`ig: registry refused grant: ${r.reason || res.status}`);
+        grant.registry = r;
+      } catch (e) { console.error(`ig: registry publish failed (${e.message})`); }
+    }
     out(grant);
     break;
   }
@@ -174,16 +191,32 @@ switch (cmd) {
       fail('usage: ig send <outdir> --licensee <id> [--content] [--delivery-pub <pem>] [--ttl <ms>] [--rights a,b] [--key-pass <pw>]');
     const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
     const { privatePem, publicPem, key_id } = loadLicensorKeys(ROOT, reg.project.project_id, { passphrase: flag('--key-pass') });
+    const registryUrl = flag('--registry');
     const grant = issueGrant({ privatePem, key_id }, {
       project_id: reg.project.project_id,
       licensee: {
         id: licensee,
         delivery_pubkey: flag('--delivery-pub')
           ? readFileSync(resolve(flag('--delivery-pub')), 'utf8') : undefined,
+        holder_pubkey: flag('--holder-pub')
+          ? readFileSync(resolve(flag('--holder-pub')), 'utf8') : undefined,
       },
       rights: flag('--rights') ? flag('--rights').split(',') : undefined,
       ttl_ms: flag('--ttl') ? Number(flag('--ttl')) : undefined,
+      registry_url: registryUrl,
     });
+    // Publish the grant so holder registrations have something to bind to.
+    let registry = null;
+    if (registryUrl) {
+      try {
+        const res = await fetch(`${registryUrl.replace(/\/$/, '')}/grant`, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(grant),
+        });
+        registry = { status: res.status, ...(await res.json()) };
+        if (!res.ok) console.error(`ig: registry refused grant: ${registry.reason || res.status}`);
+      } catch (e) { console.error(`ig: registry publish failed (${e.message}) - grant minted but unpublished; holders cannot register`); }
+    }
     const { bundle, findings } = exportBundle(ROOT, {
       includeContent: has('--content'), license: grant, keyPass: flag('--key-pass'),
     });
@@ -198,7 +231,9 @@ switch (cmd) {
       bundle: bundlePath, signer_pub: pubPath,
       grant: { serial: grant.serial, licensee: grant.licensee.id,
                rights: grant.rights, expires_at: grant.expires_at,
-               sealed: Boolean(grant.licensee.delivery_pubkey && has('--content')) },
+               sealed: Boolean(grant.licensee.delivery_pubkey && has('--content')),
+               registry },
+      registry_url: registryUrl,
       receiver_instructions:
         `node ig-receive.mjs ${bundlePath} <target-dir> --pin ${key_id} ` +
         `--pubkey ${pubPath}  # then re-run with --confirm`,
@@ -234,6 +269,20 @@ switch (cmd) {
     const { readdirSync, readFileSync } = await import('node:fs');
     const dir = join(ROOT, 'state', 'keys');
     const pass = flag('--key-pass') || process.env.GIANT_KEY_PASSPHRASE || null;
+    if (has('--holder')) {
+      // Recipient-side: mint an Ed25519 holder identity for registry
+      // registrations (x25519 delivery keys seal but cannot sign).
+      const { generateKeyPairSync } = await import('node:crypto');
+      const { writePrivateKey } = await import('./src/giant-keys.mjs');
+      const kp = generateKeyPairSync('ed25519');
+      mkdirSync(dir, { recursive: true });
+      writePrivateKey(join(dir, 'holder.ed25519.pem'),
+        kp.privateKey.export({ type: 'pkcs8', format: 'pem' }), { passphrase: pass });
+      writeFileSync(join(dir, 'holder.ed25519.pub'), kp.publicKey.export({ type: 'spki', format: 'pem' }), 'utf8');
+      out({ private: join(dir, 'holder.ed25519.pem'), public: join(dir, 'holder.ed25519.pub'),
+            note: 'share ONLY the .pub - it goes in the grant as holder_pubkey; sign registrations with the .pem' });
+      break;
+    }
     if (has('--delivery')) {
       const kp = generateDeliveryKeypair();
       mkdirSync(dir, { recursive: true });
@@ -284,6 +333,7 @@ switch (cmd) {
   send <outdir> --licensee <id> [--content] [--delivery-pub pem]
   receive <bundle> <dir> [--pin k --pubkey f] [--confirm]
   verify <dir> | probe <dir>
-  keys [--delivery | --encrypt --key-pass pw | --release --key-pass pw] | anchor [--publish url] | test`);
+  keys [--delivery | --encrypt --key-pass pw | --release --key-pass pw] | anchor [--publish url]
+  sink [--port n] [--state dir] [--seed json]  holder registry + anchor store | test`);
     process.exit(cmd ? 1 : 0);
 }

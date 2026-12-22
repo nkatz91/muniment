@@ -76,8 +76,13 @@ few days; if confirmed, a fix lands before any public disclosure.
   the ceremony is run, the plaintext paths stay allowlisted in
   `.gitleaksignore` - and the passphrase itself is out of scope for
   filesystem attackers.
-- **`max_holders` is declared but not enforced** - holder coordination
-  needs a shared registry (planned attestation service).
+- **`max_holders` is enforced only through the holder registry**
+  (`dist/ig-sink.mjs`). When a grant names a `registry_url`, receiving
+  copies register against it and over-cap registrations are refused a
+  seat receipt - the copy still runs, it just runs *unattested* and
+  attributable. A copy that never contacts the registry is likewise
+  unattested. This is cooperative enforcement by design: the registry
+  records who holds a seat, it does not brick.
 - **No freshness/anti-rollback on bundles** - a legitimately signed older
   bundle replays cleanly. `exported_at` is signed and logged for audit.
 - **Imported copies append unsigned audit entries** - they hold no

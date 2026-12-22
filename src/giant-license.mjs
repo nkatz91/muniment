@@ -8,9 +8,10 @@
 // tree access, export, serving. It cannot physically stop a party holding
 // plaintext; it makes every grant serialized, attributable, and auditable.
 
-import { createHash, sign, verify, randomBytes } from 'node:crypto';
+import { createHash, sign, verify, randomBytes, createPublicKey, createPrivateKey } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { hostname } from 'node:os';
 import { canonicalize, loadProjectSigningKey } from './giant-scope.mjs';
 import { appendAudit } from './giant-audit.mjs';
 
@@ -32,7 +33,7 @@ export const GRANT_RIGHTS = ['use', 'work', 'export', 'redistribute'];
 //   ttl_ms | expires_at: lifetime; null = perpetual
 export function issueGrant({ privatePem, key_id }, {
   project_id, licensee, rights = ['use', 'work'], max_holders = 1,
-  ttl_ms = null, expires_at = null,
+  ttl_ms = null, expires_at = null, registry_url = null,
 }) {
   if (!project_id) fail('project_id required');
   if (!licensee || !licensee.id) fail('licensee.id required');
@@ -48,9 +49,13 @@ export function issueGrant({ privatePem, key_id }, {
     licensee: {
       id: licensee.id, key_id: licensee.key_id || null,
       delivery_pubkey: licensee.delivery_pubkey || null,
+      // Ed25519 holder identity - delivery_pubkey (x25519) seals the
+      // payload but cannot sign; holder_pubkey is the registry credential.
+      holder_pubkey: licensee.holder_pubkey || null,
     },
     rights: [...new Set(rights)],
     max_holders,
+    registry_url,
     issued_at,
     expires_at: expires_at || (ttl_ms ? new Date(Date.now() + ttl_ms).toISOString() : null),
   };
@@ -110,6 +115,40 @@ export function recordAcceptance(root, grant, { accepted_by = null } = {}) {
 export function loadLicense(root) {
   const p = join(root, LICENSE_PATH);
   return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null;
+}
+
+// Register this copy as a holder of an accepted grant. The holder signs
+// with the delivery key the payload was sealed to - possession IS the
+// credential. The sink enforces max_holders; a refused or unreachable
+// registry means the copy runs unattested (receipt absent), not bricked.
+export async function registerHolder(root, grant, holderPrivatePem, { holder_id = null } = {}) {
+  if (!grant || !grant.registry_url) fail('grant has no registry_url');
+  if (!holderPrivatePem) fail('holder private key required');
+  const holderPub = createPublicKey(createPrivateKey(holderPrivatePem))
+    .export({ type: 'spki', format: 'pem' });
+  const reg = {
+    project_id: grant.project_id, serial: grant.serial,
+    // holder_id names THIS copy: machines sharing the licensee identity
+    // claim separate seats.
+    holder_id: holder_id || `${grant.licensee.id}@${hostname().toLowerCase()}`,
+    holder_pubkey: holderPub,
+    attested_at: new Date().toISOString(),
+  };
+  reg.signature = sign(null, Buffer.from(canonicalize(reg)), holderPrivatePem).toString('hex');
+  const res = await fetch(`${grant.registry_url.replace(/\/$/, '')}/register`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(reg),
+  });
+  const r = await res.json();
+  if (!res.ok || !r.ok) return { ok: false, reason: r.reason || `HTTP ${res.status}` };
+  writeFileSync(join(root, 'state', 'registry-receipt.json'),
+    JSON.stringify(r.receipt, null, 2) + '\n', 'utf8');
+  appendAudit(auditPath(root), {
+    actor: grant.licensee.id, action: 'holder-registered',
+    target: `${grant.project_id}:${grant.serial}:seat${r.seat}`,
+    signingKey: loadProjectSigningKey(root),
+  });
+  return { ok: true, ...r };
 }
 
 // A licensed copy may not re-export when its grant lacks 'redistribute'.

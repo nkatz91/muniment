@@ -219,6 +219,10 @@ test('secret scanner catches common token shapes', () => {
   assert.ok(scanForSecrets('client_secret = "c2d1e4' + '-b6a8-f9c3e5d7"').length > 0);
   assert.ok(scanForSecrets('xoxb' + '-1234567890-abcdefghij').length > 0);
   assert.equal(scanForSecrets('const monkey = "bananas";').length, 0);
+  // Our own armor envelope is ciphertext, not key material - it must not
+  // trip the scanner (a real PKCS8 'BEGIN PRIVATE KEY' still does).
+  assert.equal(scanForSecrets('-----BEGIN IG ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END IG ENCRYPTED PRIVATE KEY-----').length, 0);
+  assert.ok(scanForSecrets('-----BEGIN ' + 'PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA==\n-----END PRIVATE KEY-----').length > 0);
 });
 
 test('tierForPath: most restrictive matching rule wins', () => {
