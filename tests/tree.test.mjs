@@ -8,8 +8,10 @@ import {
   verifySession, registerTreeProject, assignProject, canAccessProject,
   checkout, checkin, enroll2fa, totpNow,
   issueInvite, redeemInvite, rescindInvite, grantTier, visibleFiles,
-  assertFileAllowed,
+  assertFileAllowed, verifyCheckout, sweepExpiredCheckouts,
 } from '../src/giant-tree.mjs';
+import { loadDisclosure } from '../src/giant-disclosure.mjs';
+import { trustScore } from '../src/giant-trust.mjs';
 
 // Fixture password built dynamically so the file passes the bundle secret scan.
 const APW = 'admin-' + 'pw-123';
@@ -221,5 +223,79 @@ test('expired session fails closed', () => {
     const tok = authenticate(tree, dir, { user_id: 'nate', password: APW });
     const future = Date.now() + 9 * 60 * 60 * 1000;
     assert.throws(() => verifySession(tree, tok, future), /expired/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('checkout tokens expire; sweep releases the project and audits', () => {
+  const { dir, tree } = setup();
+  try {
+    writeFileSync(join(dir, 'f.txt'), 'x');
+    const p = registerTreeProject(tree, dir, { project_id: 'ttl-p', canonical_root: dir, required_clearance: 'viewer' });
+    p.files_manifest = scanProjectFiles(dir, { policy: [] });
+    saveTree(tree, dir);
+    const tok = authenticate(tree, dir, { user_id: 'nate', password: APW });
+    const co = checkout(tree, dir, tok, 'ttl-p', { ttlMs: 1000 });
+    // token live now, dead in the future
+    assert.equal(verifyCheckout(tree, co.checkout_token).project_id, 'ttl-p');
+    const future = Date.now() + 5000;
+    assert.throws(() => verifyCheckout(tree, co.checkout_token, future), /checkout expired/);
+    // sweep releases the hold so someone else can check out
+    const released = sweepExpiredCheckouts(tree, dir, future);
+    assert.equal(released.length, 1);
+    assert.equal(tree.projects['ttl-p'].state, 'available');
+    const entries = verifyAudit(join(dir, 'state', 'audit.jsonl'));
+    assert.ok(entries.ok);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('cumulative disclosure cap: piecemeal reconstruction refused', () => {
+  const { dir, tree } = setup();
+  try {
+    // project with 4 visible files; contractor capped at 50% cumulative
+    for (const f of ['a.txt', 'b.txt', 'c.txt', 'd.txt'])
+      writeFileSync(join(dir, f), 'x');
+    const p = registerTreeProject(tree, dir, {
+      project_id: 'piecemeal', canonical_root: dir, required_clearance: 'viewer',
+      disclosure_cap: 0.5,
+    });
+    p.files_manifest = scanProjectFiles(dir, { policy: [] });
+    saveTree(tree, dir);
+    const adminTok = authenticate(tree, dir, { user_id: 'nate', password: APW });
+    addUser(tree, { user_id: 'w1', kind: 'model', password: 'w-pw', clearance: 'operator' });
+    assignProject(tree, dir, adminTok, { user_id: 'w1', project_id: 'piecemeal' });
+    saveTree(tree, dir);
+    const wTok = authenticate(tree, dir, { user_id: 'w1', password: 'w-pw' });
+    // first checkout: 4 files allowed (all public) but cap is 50% of manifest...
+    // manifest includes the 4 files -> serving all 4 = 100% > 50% -> refused immediately
+    assert.throws(() => checkout(tree, dir, wTok, 'piecemeal'), /cumulative disclosure limit/);
+    // loosen cap: now allowed; ledger records the union
+    tree.projects['piecemeal'].disclosure_cap = 1;
+    const co = checkout(tree, dir, wTok, 'piecemeal');
+    checkin(tree, dir, co.checkout_token);
+    const ledger = loadDisclosure(dir);
+    assert.equal(ledger.workers['w1'].paths.length, 4);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('trust ledger: drifted checkin degrades score, clean accrues', () => {
+  const { dir, tree } = setup();
+  try {
+    writeFileSync(join(dir, 'f.txt'), 'orig');
+    const p = registerTreeProject(tree, dir, { project_id: 'trust-p', canonical_root: dir, required_clearance: 'viewer' });
+    p.files_manifest = scanProjectFiles(dir, { policy: [] });
+    saveTree(tree, dir);
+    const tok = authenticate(tree, dir, { user_id: 'nate', password: APW });
+    // drifted return degrades
+    const co1 = checkout(tree, dir, tok, 'trust-p');
+    writeFileSync(join(dir, 'f.txt'), 'changed');
+    checkin(tree, dir, co1.checkout_token);
+    let s = trustScore(dir, 'nate');
+    assert.ok(s.score < 1.0);
+    // clean return accrues back
+    writeFileSync(join(dir, 'f.txt'), 'orig');
+    const co2 = checkout(tree, dir, tok, 'trust-p');
+    checkin(tree, dir, co2.checkout_token);
+    s = trustScore(dir, 'nate');
+    assert.ok(s.score > 0.78);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
