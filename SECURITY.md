@@ -1,0 +1,64 @@
+# Security Policy
+
+## Supported versions
+
+| Version | Supported |
+| ------- | --------- |
+| 0.1.x   | Yes       |
+
+Iron Giant is pre-1.0. Only the latest 0.1.x line receives fixes; older
+commits are not patched.
+
+## Reporting a vulnerability
+
+Please do **not** open a public issue for security reports.
+
+Report privately via either:
+
+- a **private GitHub security advisory** on this repository
+  (Security tab -> "Report a vulnerability"), or
+- a **direct message to @nkatz91** on GitHub.
+
+Include reproduction steps, the affected command or module, and the
+impact you believe is possible. You will get an acknowledgement within a
+few days; if confirmed, a fix lands before any public disclosure.
+
+## What counts as a vulnerability
+
+- **Signature bypass** - accepting a bundle, grant, scope manifest, or
+  anchor attestation whose Ed25519 signature does not verify, or forging
+  a signature the verifier accepts.
+- **Secret leakage into bundles** - private keys, password hashes,
+  session tokens, or credential-shaped content reaching an exported
+  `.igb.json` bundle, the event stream, or the audit log despite the
+  export-time secret scan.
+- **Path traversal outside `canonical_root`** - a bundle or API input
+  that causes files to be read or written outside the declared project
+  root (e.g., via `../`, absolute paths, or symlink escapes in embedded
+  `contents` paths).
+- **Audit-chain forgery** - modifying, truncating, or re-extending
+  `state/audit.jsonl` in a way that `verifyAudit` / `ig-verify` fails to
+  detect, or forging `prev_hash`/`hash` linkage.
+- **Trust-pinning bypass** - getting `ig-receive` / `importBundle` to
+  unpack a bundle without a signer key pinned in
+  `state/trusted-keys.json` and explicit `--confirm`.
+- **Sealed-payload decryption** - recovering sealed `contents` without
+  the licensee's X25519 delivery private key.
+
+## What does not count
+
+- **Social engineering** - tricking a human into confirming an untrusted
+  signer fingerprint, sharing a key, or `--confirm`ing a bundle they
+  should not. Out-of-band verification of the `key_id` fingerprint is a
+  human responsibility by design.
+- **Compromise of a licensee's own private key** - if a licensee hands
+  over or loses their Ed25519/X25519 private key, that is endpoint
+  compromise, not a product flaw. The licensing stack governs the
+  product's cooperation; it cannot physically protect a party that
+  holds plaintext or keys.
+- Attacks requiring the attacker to already control the operator's
+  machine or filesystem (the threat model assumes a mostly-honest host;
+  anchoring exists for the dishonest-operator case).
+- Denial of service against the localhost-only dashboard, or issues
+  that require `GIANT_DASH_TOKEN` to be unset on a deliberately shared
+  machine.

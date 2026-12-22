@@ -1,0 +1,223 @@
+# Live Testing Runbook
+
+For human testers evaluating Iron Giant on real hardware. Every command
+below was checked against the actual source - if something doesn't match
+what you see, that's a bug; report it.
+
+Iron Giant is zero-dependency Node.js ESM. There is no `npm install`
+step and no build step.
+
+## 1. Prerequisites
+
+- **Node 22+** (`node --version` - `package.json` declares
+  `"engines": { "node": ">=22" }`).
+- A clone of the private repo (`git clone <repo-url>` - you need to have
+  been granted access).
+- A terminal in the repo root (`iron-giant/`).
+
+All commands are run **from the repo root** unless stated otherwise.
+Everything also works through the unified CLI `node ig.mjs <command>`;
+the underlying scripts are shown alongside where they differ.
+
+## 2. Seed a project
+
+```
+node ig.mjs init
+# equivalent: node scripts/init-state.mjs
+```
+
+Creates `state/registry.json` (project identity + two starter tasks)
+and writes the baseline entries to `metrics/events.jsonl`.
+
+Expected output: two lines naming the registry and metrics paths.
+
+Notes:
+- It **refuses to overwrite** an existing registry (`init-state:
+  registry already exists`). To re-seed, delete `state/` first.
+- `state/launcher.json`, `state/scope.json`, and the Ed25519 signing
+  keys under `state/keys/` are created lazily - the launcher on first
+  launch, keys on the first export/grant/anchor. A fresh seed has a
+  registry and metrics, not the full state set yet.
+
+## 3. Prove the closed loop
+
+```
+node ig.mjs demo
+# equivalent: node scripts/demo-loop.mjs
+```
+
+Runs one full coordinator loop against the real tree: assign task ->
+do real work (a live isolation scan of `src/`) -> report -> review ->
+verdict -> print next action. Requires step 2 first (it calls
+`loadProject`).
+
+Expected output: a status view ending with `next: ...` and
+`isolation: 0 violations across N src files`. Re-running is safe - a
+completed loop just prints current status.
+
+## 4. Dashboard
+
+```
+node ig.mjs serve
+# equivalent: node src/giant-serve.mjs
+```
+
+Binds `http://127.0.0.1:4173` (localhost only, read-only GET surface;
+writes go through session-gated POSTs).
+
+**Important - you need an admin tree before you can sign in.** The
+dashboard gates everything behind `state/tree.json`, and there is
+currently **no CLI command that creates the tree** (a real gap - see
+"Known limitations"). `init` does *not* create it, despite the
+dashboard's "run init-state first" hint. Create one with the module API:
+
+```
+node -e "import('./src/giant-tree.mjs').then(m => m.saveTree(m.createTree({ adminId: 'admin', adminPassword: 'change-me-now' }), process.cwd()))"
+```
+
+Then sign in at the dashboard with `admin` / `change-me-now`. The admin
+panel lets you add users (human or model, viewer/operator/admin), scan a
+folder to discover and enroll projects, and check out projects.
+`state/keys/` is never touched by any of this.
+
+Optional: set `GIANT_DASH_TOKEN` to additionally require
+`?token=` / `x-ig-token` on every request.
+
+## 5. Test suite
+
+```
+node ig.mjs test
+# equivalent: node --test tests/*.test.mjs
+```
+
+102 `node:test` cases across 16 files - all synthetic fixtures, safe to
+run anywhere. Expected: all green.
+
+## 6. Transfer workflow (the reason this product exists)
+
+### Sender: bundle the project
+
+The productized path is `send` - it mints a signed license grant, embeds
+it in a signed bundle, writes the signer's public key, and prints the
+exact receiver instructions:
+
+```
+node ig.mjs send exports/alice --licensee alice --content
+```
+
+Produces in `exports/alice/`:
+- `iron-giant.igb.json` - the signed, checksummed bundle
+- `signer.pub.pem` - the sender's Ed25519 public key (share this out of
+  band; it is how the receiver pins trust)
+
+Options on `send`: `--content` embeds file payloads (each file is
+secret-scanned decoded before embedding; export **refuses** on
+secret-shaped content), `--delivery-pub <pem>` seals the payload to the
+licensee's X25519 delivery key (the receiver mints one with
+`node ig.mjs keys` and shares only the `.pub`), `--rights a,b` (subset
+of `use,work,export,redistribute`), `--ttl <ms>`.
+
+Simpler export with no grant:
+
+```
+node ig.mjs export exports/manual.igb.json --content
+```
+
+A licensed copy that lacks the `redistribute` right refuses to export -
+that is intended.
+
+### Receiver: pin -> confirm -> restore
+
+On the receiving machine (which needs only `dist/ig-receive.mjs` and
+Node 18+):
+
+```
+node dist/ig-receive.mjs iron-giant.igb.json ./restored
+# -> signature OK, then UNTRUSTED: prints the signer key_id and the exact re-run line
+
+node dist/ig-receive.mjs iron-giant.igb.json ./restored --pin <key_id> --pubkey signer.pub.pem
+# -> verifies the pinned PEM matches the bundle signer byte-for-byte,
+#    pins it, then exits: "re-run with --confirm to unpack"
+
+node dist/ig-receive.mjs iron-giant.igb.json ./restored --pin <key_id> --pubkey signer.pub.pem --confirm
+# -> restores state + embedded files (per-file sha256 verified), writes
+#    state/import-report.json, prints the RECOVERY report
+```
+
+Only re-run `--pin` after verifying `key_id` with the sender out of
+band - that fingerprint check is the entire trust boundary. A pinned PEM
+that doesn't match the bundle signer is refused as a possible
+substitution attack. Nothing is written to `./restored` until all checks
+pass.
+
+`node ig.mjs receive <bundle> <dir> [--pin k --pubkey f] [--confirm]`
+is the same tool via the CLI.
+
+### Receiver: audit the restored context
+
+```
+node dist/ig-verify.mjs ./restored
+# or: node ig.mjs verify ./restored
+```
+
+10 checks - registry, resolvable next action, file manifest hashes,
+foreign files, audit hash chain, event stream, ACL sanity + secret
+leakage, trusted signer pin, signed scope, project description -
+ending in `CONTEXT: INTACT` (exit 0) or `DEGRADED` (exit 3, failed
+checks listed).
+
+### Receiver: prove the copy can actually work
+
+```
+cd ./restored && node dist/ig-probe.mjs
+```
+
+8 checks - identity, next action, launcher load, launch manifest,
+canonical root resolves to *this* machine, launch pack, current state,
+resume pack - ending in `WORKABLE` or `DEGRADED`.
+
+Caveat: `ig-probe.mjs` resolves the project root as the parent of its
+own `dist/` directory and ignores any path argument. It must be run
+*inside the restored copy*, which means the bundle needs `--content`
+(or the copy otherwise carries `dist/` + `src/`). Note that
+`node ig.mjs probe <dir>` forwards to *this* repo's `dist/ig-probe.mjs`
+- the `<dir>` argument is ignored; it probes the repo you ran it from.
+
+### Optional: anchor the audit chain externally
+
+```
+node ig.mjs anchor                      # sign + record locally
+node ig.mjs anchor --publish <url>      # additionally POST to a sink
+```
+
+`publishAnchor` POSTs the signed chain-head attestation to any HTTP
+endpoint you provide.
+
+## 7. Known limitations - expected, not bugs
+
+- **`max_holders` is declared on grants but concurrent-holder
+  enforcement is not implemented.** Grants carry the field
+  (`giant-license.mjs`); enforcing it needs a shared registry, which is
+  future work.
+- **Licenses govern the product's cooperation, not physics.** A party
+  holding plaintext cannot be physically stopped; the stack makes every
+  grant serialized, attributable, and auditable instead.
+- **External anchoring ships no default sink.** `--publish` works with
+  any HTTP endpoint you supply (a gist, a transparency log, your own
+  sink), but none is configured out of the box.
+- **No CLI creates the admin tree.** Dashboard sign-in requires the
+  `createTree` one-liner in section 4. The dashboard's own
+  "run init-state first" hint is misleading - `init` does not make a
+  tree.
+- **`ig probe <dir>` ignores `<dir>`** - see section 6.
+- **Dashboard defaults to no API token** (localhost, single-user). Set
+  `GIANT_DASH_TOKEN` on a shared machine.
+
+## 8. Filing feedback
+
+File issues on the GitHub repository (Issues tab). For security
+reports, do **not** open a public issue - see `SECURITY.md`.
+
+Include: the command you ran, what you expected, what you got, and
+`node --version`. If a bundle is involved, say whether it was exported
+with `--content` and whether it carried a grant.

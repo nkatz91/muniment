@@ -1,0 +1,14 @@
+Copyright (c) 2026 nkatz91. All rights reserved.
+
+No permission is granted to use, copy, modify, or distribute this
+software or its documentation, in whole or in part, for any purpose,
+except as explicitly provided in a written license grant signed by the
+copyright holder. Evaluation access is granted only through such an
+explicit written license grant.
+
+This software implements its own serialized grant system
+(src/giant-license.mjs): signed, recipient-bound license records that
+travel inside signed context bundles and are countersigned into the
+recipient's audit chain on acceptance. That mechanism is the intended
+means of issuing downstream licenses; possession of source code without
+a grant confers no rights.

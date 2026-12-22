@@ -4,10 +4,14 @@
   "private": true,
   "description": "Portable, verifiable project context: signed bundles, gated imports, admin tree, recovery reports",
   "type": "module",
+  "bin": {
+    "ig": "./ig.mjs"
+  },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "ig": "node ig.mjs"
   }
 }

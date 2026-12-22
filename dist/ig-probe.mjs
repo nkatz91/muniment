@@ -2,7 +2,7 @@
 // beyond the project's own src modules. Run on an imported copy to prove the
 // restored context can actually seed work — not just that files arrived.
 //
-//   node dist/ig-probe.mjs            (run from project root, or anywhere)
+//   node dist/ig-probe.mjs [project-root]   (default: the project containing dist/)
 //
 // Exercises the REAL code path: loadLauncher -> buildLaunchPack -> resume pack.
 // Verifies launch manifests resolve, canonical roots point at this machine,
@@ -15,7 +15,10 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLauncher, buildLaunchPack, buildResumePack, masterView } from '../src/giant-launcher.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const selfDir = dirname(fileURLToPath(import.meta.url));
+const root = process.argv[2]
+  ? resolve(process.argv[2])
+  : resolve(selfDir, '..');
 const results = [];
 const check = (name, ok, detail) => { results.push({ name, ok, detail }); console.log(`${ok ? '  ok ' : '  BAD'} ${name}: ${detail}`); };
 
