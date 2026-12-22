@@ -63,7 +63,7 @@ if (!filesDoc || !filesDoc.files) check('file_manifest', false, 'state/files.jso
 else {
   let ok = 0, modified = 0; const missing = [];
   for (const [rel, meta] of Object.entries(filesDoc.files)) {
-    const p = join(root, rel);
+    const p = join(root, ...String(rel).split(/[\\/]/));
     if (!existsSync(p)) { missing.push(rel); continue; }
     sha256(readFileSync(p)) === meta.sha256 ? ok++ : modified++;
   }

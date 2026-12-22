@@ -175,7 +175,9 @@ if (isSealedBundle) {
 }
 const restored = [], tampered = [];
 for (const [rel, entry] of Object.entries(contents)) {
-  const abs = resolve(join(resolvedTarget, rel));
+  // Manifest rels are canonical '\'-separated - rebuild with the
+  // platform separator or POSIX writes a literal-backslash filename.
+  const abs = resolve(join(resolvedTarget, ...String(rel).split(/[\\/]/)));
   if (!abs.startsWith(resolvedTarget + sep)) { tampered.push(`${rel}: escapes root`); continue; }
   const data = Buffer.from(entry.b64, 'base64');
   if (sha256(data) !== entry.sha256 || (manifest[rel] && manifest[rel].sha256 !== entry.sha256)) {

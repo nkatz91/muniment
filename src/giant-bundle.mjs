@@ -65,6 +65,11 @@ function fail(message) {
 
 function sha256(s) { return createHash('sha256').update(s).digest('hex'); }
 
+// Manifest rels are canonical '\\'-separated. Resolving one against a
+// root must rebuild with the platform separator or POSIX treats the
+// whole rel as a single filename with literal backslashes.
+const relToAbs = (root, rel) => join(root, ...String(rel).split(/[\\/]/));
+
 export function scanForSecrets(text) {
   const findings = [];
   for (const rx of SECRET_PATTERNS) {
@@ -132,7 +137,7 @@ export function exportBundle(root, {
     let total = 0;
     for (const rel of Object.keys(filesManifest.files)) {
       if (allowedPaths && !allowedPaths.includes(rel)) { skipped.push(rel); continue; }
-      const abs = join(root, rel);
+      const abs = relToAbs(root, rel);
       let data;
       try { data = readFileSync(abs); } catch { skipped.push(rel); continue; }
       if (data.length > maxFileBytes) { skipped.push(rel); continue; }
@@ -333,7 +338,7 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
   if (contents) {
     const manifest = (body.sections.files && body.sections.files.files) || {};
     for (const [rel, entry] of Object.entries(contents)) {
-      const abs = resolve(join(resolvedTarget, rel));
+      const abs = resolve(relToAbs(resolvedTarget, rel));
       if (!abs.startsWith(resolvedTarget + sep) && abs !== resolvedTarget) {
         failed.push(`${rel}: escapes target root`); continue;
       }

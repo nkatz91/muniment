@@ -4,7 +4,7 @@
 // warning.
 
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
-import { join, resolve, isAbsolute, dirname } from 'node:path';
+import { join, resolve, isAbsolute, dirname, sep } from 'node:path';
 
 // Forbidden substrings are built dynamically so this checker does not trip
 // its own literal scan. They mark the sibling project and banned tooling.
@@ -78,7 +78,7 @@ export function checkIsolation(root, dirs = ['src']) {
         if (!spec) continue;
         if (spec.startsWith('.')) {
           const target = resolve(dirname(file), spec);
-          if (!target.toLowerCase().startsWith(resolvedRoot.toLowerCase() + '\\')
+          if (!target.toLowerCase().startsWith(resolvedRoot.toLowerCase() + sep)
               && target.toLowerCase() !== resolvedRoot.toLowerCase()) {
             violations.push({ file, line: ln, reason: `import escapes project root: ${spec}` });
           }
