@@ -246,6 +246,43 @@ ig tree roster                                                # seats vs plan
 ig run <project> [--policy auto|auto-skip]                    # run-policy cap
 ```
 
+## 8b. Commercial model (owner decisions, 2026-12-22)
+
+**No free tier.** Distribution shape:
+- **Gated trial only** — invite-keyed access. An issued invite token
+  doubles as the checkout gate key ("key entry at checkout") or unlocks
+  an invite-only page. The tree's existing `issueInvite`/`redeemInvite`
+  machinery is the literal mechanism — a trial is an invite scoped to an
+  eval-grade plan. Same gate serves tester onboarding.
+- **Promotions** — "first deliverable free" = a bounded campaign invite
+  variant (time-boxed or single-grant), not a standing free tier.
+
+**Pricing = base + seats + projects** (not flat tiers):
+| Segment | Shape |
+| --- | --- |
+| Solo | base incl. ~5 projects; **add seats, add project rooms** as line items |
+| Company | verified + declared org; starts ~10 seats / 15 projects |
+| Large (100+ seats, unlimited projects) | negotiated contract, invoiced |
+
+Sink plan schema gains `max_users` (roster §3) and `max_projects` —
+enforcement is cooperative: the org's signed grant carries the caps, a
+tampered cap invalidates the signature and runs unattested. "Verified and
+declared" = a signed org declaration on the sink account record;
+contract tier is a manually-issued grant.
+
+**MoR analysis (research-backed, 2026-12-22):**
+| Criterion | Paddle | Stripe Managed Payments |
+| --- | --- | --- |
+| Base+seats+projects model | Native: multi-item subscriptions (1–100 items), per-item quantity, per-seat prices, proration to the minute | Native: Stripe Billing subscription items + quantities + metered |
+| Contract tier (100+ seats) | Manual invoices (draft→issue, bank transfer), auto-creates subscription | Stripe Invoicing, net terms — more mature |
+| Trial/key gate | Discount/promo codes + our gated page | Promo codes + our gated page |
+| Take rate | ~5% + $0.50 flat | ~3.5% + processing (~2.9%+$0.30) + intl/FX/Billing add-ons ≈ 7%+ effective |
+| Maturity | GA, indie-proven | Launched Apr 2025; limited seller regions (US ok), fewer knobs exposed |
+| Lemon Squeezy | — | Dead (processing ends 2027-03-31) |
+RECOMMENDATION: **Paddle.** Your model is literally its headline feature
+set; cheaper effective rate; manual invoicing covers the contract tier.
+Revisit Stripe MP only if volume justifies custom pricing.
+
 ## 9. Open questions for owner
 
 RESOLVED:
@@ -317,3 +354,12 @@ STILL OPEN (researched — recommendations below, owner sign-off needed):
    an opt-in per-project flag (`sensitive` class, doc-noted that EU
    deployment may need works-council consultation). Default stays
    legal-safe; fidelity is an informed admin choice.
+
+9. **Category vocabulary** (RESOLVED): the verified-handoff object is a
+   **"traveler"** — an artifact that moves between machines carrying its
+   papers (signed manifest + grant) and collecting stamps (pins,
+   receipts, anchors). Adopted as category language, not product name —
+   it's descriptive vocabulary like "package" or "container"; weak
+   trademark is a feature of a category term, not a bug. Chosen over
+   "ingot" (static — doesn't move) and "lading" (semantically perfect,
+   nobody knows the word).
