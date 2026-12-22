@@ -415,9 +415,13 @@ switch (cmd) {
     // ig plan scan <dir> | ig plan submit <dir> --project <id> --summary "..." -u u -p pw
     const P = await import('./src/giant-plan.mjs');
     const sub = args[0];
-    const dir = args[1] ? resolve(args[1]) : fail('usage: ig plan <scan|submit> <dir>');
+    const dir = args[1] ? resolve(args[1]) : fail('usage: ig plan <scan|submit> <dir> [--backend <url> --model <m>]');
+    // deterministic by default; --backend/--model or GIANT_PLAN_BACKEND/
+    // GIANT_PLAN_MODEL plug in a chat-completions-compatible endpoint
+    const pOpts = { project_id: flag('--project') || basename(dir),
+                    backend: flag('--backend'), model: flag('--model') };
     if (sub === 'scan' || sub === 'draft') {
-      out(P.planDraft(dir, { project_id: flag('--project') || basename(dir) }));
+      out(await P.planDraftAuto(dir, pOpts));
     } else if (sub === 'submit') {
       // the analyzer proposes; submitScopeChange (admin+) carries it into
       // the governed queue for a human to sign
@@ -425,7 +429,7 @@ switch (cmd) {
       const t = await treeModules();
       const tree = t.loadTree(ROOT);
       const token = await authenticateUser(tree, ROOT);
-      const { draft } = P.planDraft(dir, {});
+      const { draft } = await P.planDraftAuto(dir, pOpts);
       out(CR.submitScopeChange(tree, ROOT, token, {
         project_id: flag('--project') || fail('--project required'),
         summary: flag('--summary') || `intake plan: ${draft.deliverables.length} deliverables (${draft.basis.code_files} code files, ~${draft.basis.total_loc} loc)`,

@@ -221,3 +221,90 @@ export function planDraft(dir, opts = {}) {
   const scan = scanProject(dir);
   return { scan, draft: draftManifest(scan, opts) };
 }
+
+// ---- LLM backend ------------------------------------------------------------------
+// Optional upgrade path: any chat-completions-compatible endpoint (Ollama,
+// llama.cpp, a remote gateway) can draft deliverables instead of the
+// deterministic analyzer. The deterministic scan is ALWAYS the input -
+// the model proposes on top of real measurements, never on vibes. The
+// draft is validated by the same manifest validators a human-signed one
+// must pass; invalid output falls back to deterministic with a flag.
+
+const PLAN_PROMPT = `You are an intake planner for a project-governance system.
+Given a deterministic scan of a submitted directory, propose the deliverables
+a signed scope manifest should carry. Respond with ONE fenced json block only:
+
+\`\`\`json
+{"deliverables":[{"id":"dl-...","name":"...","requires":{"decisions":[],"tools":[],"human_input":false,"depends_on":[],"questions":[{"id":"q-...","text":"..."}]},"effort":"S|M|L|XL"}]}
+\`\`\`
+
+Rules: ids are dl-* slugs; tools come from this capability set only
+(shell, browser, network-read, network-write, credentials, payment,
+deploy, audio, desktop); depends_on entries are {"id":"dl-x","strength":"soft|hard"};
+human_input true means a person must touch it; effort is a BAND not hours.`;
+
+function extractJson(text) {
+  const fenced = /```json\s*([\s\S]*?)```/.exec(text);
+  const raw = fenced ? fenced[1] : (() => {
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    return start >= 0 && end > start ? text.slice(start, end + 1) : null;
+  })();
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+// Returns a draft manifest or null (caller falls back to deterministic).
+export async function planLLMDraft(scan, { url, model, timeoutMs = 60000 } = {}) {
+  if (!url || !model) fail('backend needs {url, model}');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${url.replace(/\/+$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model, stream: false, temperature: 0.2,
+        messages: [
+          { role: 'system', content: PLAN_PROMPT },
+          { role: 'user', content: `deterministic scan:\n${JSON.stringify(scan, null, 1)}` },
+        ],
+      }),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) return null;
+    const body = await res.json();
+    const text = body?.choices?.[0]?.message?.content || '';
+    const parsed = extractJson(text);
+    if (!parsed || !Array.isArray(parsed.deliverables) || !parsed.deliverables.length) return null;
+    try { validateDeliverables(parsed.deliverables); }
+    catch { return null; } // invented shapes fail closed to deterministic
+    return {
+      schema: 'plan-draft/1.0',
+      requires_human_signoff: true,
+      generated_by: `llm:${model}`,
+      basis: { files: scan.files, code_files: scan.code_files, total_loc: scan.total_loc, stacks: scan.stacks },
+      deliverables: parsed.deliverables,
+      notes: parsed.notes || null,
+    };
+  } catch { return null; } // endpoint down/refused/slow -> deterministic
+  finally { clearTimeout(timer); }
+}
+
+// Async planDraft: backend given (or GIANT_PLAN_BACKEND/MODEL env set)
+// tries the LLM first; deterministic is the floor either way.
+export async function planDraftAuto(dir, opts = {}) {
+  const scan = scanProject(dir);
+  const url = opts.backend || process.env.GIANT_PLAN_BACKEND;
+  const model = opts.model || process.env.GIANT_PLAN_MODEL;
+  let draft = null, backend_used = 'deterministic';
+  if (url && model) {
+    draft = await planLLMDraft(scan, { url, model, timeoutMs: opts.timeoutMs });
+    if (draft) backend_used = draft.generated_by;
+  }
+  if (!draft) {
+    draft = draftManifest(scan, opts);
+    if (url && model) draft.backend_fallback = true;
+  }
+  return { scan, draft, backend_used };
+}
