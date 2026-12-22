@@ -69,6 +69,10 @@ user.grants: [ { cap, scope, granted_by, granted_at } ]
   Not a hard delete: audit history keeps a resolvable actor, and a tombstone
   can't be re-registered under the same id squashing old attribution.
   Tombstoned users fail auth, sessions, invites, and seat counts.
+- **Tombstone archive** — removal also produces a **downloadable archive**
+  of the user's records (their entries, checkouts, performance data),
+  access-locked behind `remove-users`/`manage-access`. The live tree keeps
+  only the tombstone + resolvable actor id.
 
 ## 3. Employee roster + package seats
 
@@ -77,6 +81,10 @@ New `ig tree roster` (dashboard card too):
 ```
 { users_active: 12, users_cap: 15, plan: 'membership', by_kind: {human: 10, model: 2} }
 ```
+
+**Seats count HUMAN users only — agents (`model` kind) never count.**
+(Owner decision, resolved.) `users_cap` compares `human` count to
+`max_users`.
 
 - **Cap source:** the org's own license grant on this installation
   (`max_users` field — a new plan dimension alongside grant seats). The
@@ -102,8 +110,38 @@ employee's critical error isn't broadcast.
   (self-transparency), sees `public` entries for assigned projects, and
   `restricted` only with the cap. `ig-verify` still verifies the full
   chain — visibility filters presentation, never the hash chain itself.
+- **Log downloads** are cap-gated (`view-changelog` or higher).
+  Records carrying sensitive material (e.g., employee records,
+  performance data) are flagged `sensitive: <class>` in metadata, and
+  downloads of flagged classes require `manage-access` — an extra step
+  above ordinary log access.
+- **Retention is per record class, configurable** — jurisdictions impose
+  different minimums/maximums for employee records vs. operational logs,
+  so classes (`audit`, `events`, `performance`, `employee-records`)
+  each carry `retention_days` set by admin policy, not hard-coded. The
+  tombstone archive is the sanctioned path for "keep what the law needs,
+  evict the rest."
 
-## 5. Run policy (auto-continue)
+## 5. Performance tracking (manager-only)
+
+New `performance` record class — per user, derived from existing signals:
+
+- **Time in Iron Giant** — session bounds (`authenticate` → expiry/logout).
+  Honest caveat: TTL is 8h, so this measures *signed-in* time, an activity
+  proxy — not keystroke time.
+- **Time on open deliverable** — task `active`→terminal durations plus
+  checkout durations attributed per worker.
+- **Success** — verdict accept/rework rates per user (the trust ledger
+  already scores `recordVerdict`; this aggregates it per person).
+- **Comments** — free-text notes on a user's report, writable and readable
+  only by holders of a new `performance-view` cap (admin + whoever admin
+  delegates — i.e., managers). The subject does NOT see their own report;
+  self-transparency covers log entries, not evaluations.
+
+`performance` records are `sensitive` class — download requires
+`manage-access`, retention configurable per §4.
+
+## 6. Run policy (auto-continue)
 
 ### 5a. Deliverable metadata — rides inside the signed scope manifest
 
@@ -145,6 +183,11 @@ Set by admin or `run-policy` cap; every change is `signedAudit`ed.
   - a `decision` auto-resolves only if the active deliverable declares
     `requires.human_input: false` AND the decision is one of the declared
     `requires.decisions` — undeclared judgment calls still park.
+  - `decision` reports gain a `recommendation` field; auto-resolution
+    **adopts the worker's recommendation** (owner decision: option (a) —
+    the worker has the context; the system shouldn't invent judgment).
+    Logged as `source: 'coordinator'` + policy version, so attribution
+    survives: who recommended, what was adopted, under which policy.
   - a `review` auto-accepts only if `ig-verify` + `ig-probe` on the work
     product come back green.
   - a `soft` dependency whose predecessor auto-skipped stays skippable;
@@ -163,7 +206,35 @@ Set by admin or `run-policy` cap; every change is `signedAudit`ed.
 `auto`/`auto-skip` on a project whose deliverables lack `requires` blocks
 (undeclared = human-gated by default — conservative bias).
 
-## 6. CLI surface (proposed)
+## 7. Export anonymization (PII never leaves)
+
+Owner rule: **a project that leaves Iron Giant must never expose
+employee-identifying data.** Today audit entries carry `actor` user_ids
+and `assigned_users` lists — both ship verbatim into bundles. New
+export-time anonymization:
+
+- **Human actor ids → role pseudonyms.** Exported audit/event entries
+  render human actors as generic roles (`human interaction`,
+  `decision made`, `reviewer`) — *not* real ids. Agent (`model` kind)
+  activity may ship verbatim: agent ids aren't personal data.
+- **`assigned_users` does not export** — receivers get counts, not names.
+- **Tool declarations follow the same gate** — `locker_tools`/`requires.tools`
+  reveal internal infra shape; exported manifests list *capabilities*
+  (`shell`, `network-read`) not deployment-specific tool ids. Open
+  question below on whether capability names themselves are sensitive.
+- **If the receiver needs the real data**, the admin downloads the
+  flagged records and sends them out-of-band — the bundle itself stays
+  clean by default.
+- **Verifiability tension — handled by commitment.** Masked `actor`
+  fields change entry content, so exported entries can't recompute their
+  original hash-chain. Design: each exported entry carries its ORIGINAL
+  hash as `orig_hash` (a commitment). The exported masked chain re-chains
+  on masked content — internally consistent — while `orig_hash` values
+  let a later arbitration disclosure prove 1:1 correspondence with the
+  real (unexported) chain. Receivers verify consistency today; an
+  arbitrator can verify correspondence later.
+
+## 8. CLI surface (proposed)
 
 ```
 ig tree invite <user-id> --clearance <c> [--projects a,b]     # invite-users cap
@@ -175,16 +246,29 @@ ig tree roster                                                # seats vs plan
 ig run <project> [--policy auto|auto-skip]                    # run-policy cap
 ```
 
-## 7. Open questions for owner
+## 9. Open questions for owner
 
-1. **Do `model` users count against `max_users`?** Recommend: no — agents
-   are tools, cap humans only. (Cheaper to count both; I think wrong.)
-2. **Tombstone expiry?** Keep forever for attribution, or purge after N days?
-3. **`decision` auto-resolve output** — when auto-skip resolves a declared
-   decision, does the coordinator pick the worker's *recommended* option
-   (add `recommendation` to decision reports) or just "proceed"?
-4. **Changelog granularity** — is per-entry `restricted` enough, or do you
-   want per-user *views* (employee X sees only their own + team leads see
-   their reports)?
-5. **Does `view-changelog` reveal unsigned foreign entries** (from imported
-   copies) or only entries signed on this install?
+RESOLVED:
+1. ~~Do `model` users count against `max_users`?~~ **No — humans only.**
+2. ~~Tombstone expiry?~~ **Tombstone = access-locked downloadable archive;
+   retention is per record class, configurable (jurisdictions vary).**
+3. ~~Decision auto-resolve output?~~ **Adopt the worker's `recommendation`
+   field; logged with attribution.**
+4. ~~Changelog granularity?~~ **Hybrid: per-entry sensitivity flags +
+   manager-only derived reports (performance).**
+5. ~~PII in exports?~~ **Never. Human actors pseudonymize to role labels;
+   agent work may ship verbatim; tools export as capabilities only;
+   real data travels only via admin-downloaded flagged records.**
+
+STILL OPEN:
+6. **Are capability names themselves exportable?** `shell`/`network-read`
+   are generic, but a rare capability in the manifest could still hint at
+   infra. Options: export capabilities always / only `required` ones /
+   none.
+7. **`recommendation` on decisions — required or optional?** If a worker
+   reports `decision` without a recommendation under `auto-skip`, park or
+   generic-proceed? Recommend: park — no recommendation means no basis
+   for the machine to choose.
+8. **Performance "time" fidelity** — session-bound time is a proxy
+   (8h TTL). Acceptable as "signed-in time," or do you want activity-
+   heartbeat accounting (worker threads ping on progress)?
