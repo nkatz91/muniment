@@ -172,6 +172,10 @@ coherent.
   obligations (accessibility, GDPR/CCPA, EAR export control,
   auto-renewal/consumer law) for a US solo operator selling a crypto-
   bearing downloadable + subscription service globally.
+- `research/community-signals.md` — demand-side sweep (Reddit, GitHub,
+  HN, Indie Hackers, DEV.to, Cfx, WP ecosystem, MCP marketplaces,
+  compliance circles): confirmed pain signals, community map, eight
+  adjacent niches with fit ratings, six unfilled gaps, watch-list adds.
 
 ## Sources (key)
 
