@@ -188,6 +188,11 @@ coherent.
   native planner agent: OpenAI-compatible localhost endpoints as the
   zero-dep interface, model-size floor, structured-output pitfalls, and
   the deterministic-first design.
+- `research/pricing-reanchor.md` — does forensic attribution move the
+  price to "assurance" territory? Four price regimes mapped (dev seats,
+  licensed protection toolkits, watermarking vendors, forensics/GRC/
+  insider-risk), what drives the 10-50x assurance premium, revised
+  bands for the base+seats+projects model.
 
 ## Sources (key)
 
