@@ -198,6 +198,13 @@ coherent.
   bodies, pentest cost bands) plus the free paths that unlock only
   with a public repo (OSTIF, Alpha-Omega, HackerOne CE, university
   capstones) — sequenced from $0 self-audit to enterprise attestations.
+- `research/busl-grant.md` — source-available license design for the
+  public repo: actual BUSL Additional Use Grant texts (MariaDB,
+  HashiCorp, Sentry, CockroachDB), FCL/ELv2/FSL alternatives, the
+  recipient-carve-out and split-license (TimescaleDB) patterns for the
+  verify/receive funnel, CLA guidance, change-date/license picks,
+  enforcement precedent (OpenTofu C&D) — plus ready-to-paste grant
+  wording.
 
 ## Sources (key)
 
