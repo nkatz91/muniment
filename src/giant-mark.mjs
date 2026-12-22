@@ -86,6 +86,12 @@ function markPositions(lines, markId, fileSha) {
     const h = createHmac('sha256', markId).update(`${fileSha}:${i}`).digest()[0];
     if (h % 3 !== 0) positions.push(i); // ~2/3 of candidate lines
   }
+  // Never ship an unmarked file: if keying rejected every candidate,
+  // anchor the middle (and a second point) deterministically.
+  if (positions.length === 0) positions.push(Math.floor(lines.length / 2));
+  if (positions.length === 1 && lines.length > 8)
+    positions.push(Math.floor(lines.length / 4) === positions[0]
+      ? Math.floor(lines.length * 0.75) : Math.floor(lines.length / 4));
   return positions.slice(0, 12);
 }
 
