@@ -323,6 +323,39 @@ switch (cmd) {
     } else fail('usage: ig perf <report <user>|team|comment <user> --text s>');
     break;
   }
+  case 'run': {
+    // ig run <project> -u u -p pw   (one bounded coordinator pass)
+    const R = await import('./src/giant-run.mjs');
+    const t = await treeModules();
+    const tree = t.loadTree(ROOT);
+    const token = await authenticateUser(tree, ROOT);
+    out(R.runPass(tree, ROOT, token, { project_id: args[0] || fail('usage: ig run <project> -u u -p pw') }));
+    break;
+  }
+  case 'scope': {
+    // ig scope policy|deliverables --project <id> -u u -p pw
+    const R = await import('./src/giant-run.mjs');
+    const t = await treeModules();
+    const tree = t.loadTree(ROOT);
+    const token = await authenticateUser(tree, ROOT);
+    const sub = args[0];
+    if (sub === 'policy') {
+      out(R.setRunPolicy(tree, ROOT, token, {
+        project_id: flag('--project') || fail('--project required'),
+        mode: flag('--mode') || fail('--mode required (barrier|auto|auto-skip)'),
+        skip: flag('--skip') ? flag('--skip').split(',') : [],
+      }));
+    } else if (sub === 'deliverables') {
+      // ig scope deliverables --project <id> --file <deliverables.json>
+      const { readFileSync } = await import('node:fs');
+      const file = flag('--file') || fail('--file <deliverables.json> required');
+      out(R.setDeliverables(tree, ROOT, token, {
+        project_id: flag('--project') || fail('--project required'),
+        deliverables: JSON.parse(readFileSync(resolve(file), 'utf8')),
+      }));
+    } else fail('usage: ig scope <policy|deliverables> --project <id>');
+    break;
+  }
   case 'demo': run('scripts/demo-loop.mjs', args); break;
   case 'serve': run('src/giant-serve.mjs', args); break;
   case 'launch': run('src/giant-launch.mjs', args); break;

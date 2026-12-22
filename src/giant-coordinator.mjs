@@ -72,12 +72,20 @@ const REPORT_KINDS = new Map([
   ['failed', 'failed'],
 ]);
 
-export function reportOutcome(root, taskId, kind, { source = 'devin', ref } = {}) {
+export function reportOutcome(root, taskId, kind, { source = 'devin', ref, name = null, recommendation = null } = {}) {
   const to = REPORT_KINDS.get(kind);
   if (!to) fail(`invalid report kind '${kind}'`);
   const { registry, registryPath, eventsPath } = loadProject(root);
   const task = resolveTask(registry, taskId);
   transitionTask(registry, task.task_id, to);
+  // Barrier reports carry their content on the task record: the runner's
+  // auto-skip resolution needs the decision's declared name and the
+  // worker's recommendation (events can't carry freeform fields).
+  task.report = {
+    kind, name: name || null,
+    recommendation: recommendation || null,
+    reported_by: source, at: new Date().toISOString(),
+  };
   saveRegistry(registry, registryPath);
   const event = emitEvent(eventsPath, {
     source, kind, task_id: task.task_id,

@@ -133,8 +133,68 @@ export function createScopeManifest(fields = {}) {
     never_include: fields.never_include || [],
     issued_at: new Date().toISOString(),
   };
+  // Deliverable metadata + run policy ride INSIDE the signed manifest:
+  // the perimeter a worker may run within is part of what the signature
+  // attests. Absent fields -> human-gated by default (conservative bias).
+  if (fields.deliverables !== undefined) m.deliverables = fields.deliverables;
+  if (fields.run_policy !== undefined) m.run_policy = fields.run_policy;
   validateScopeManifest(m);
   return m;
+}
+
+// ---- run policy / deliverables -------------------------------------------------
+export const RUN_POLICY_MODES = ['barrier', 'auto', 'auto-skip'];
+export const SKIPPABLE_BARRIERS = ['decision', 'review'];
+// The never-list is hard-coded, not policy: checkout expiry, 2FA, suspect
+// quarantine, disclosure cap, seat caps can never be skipped by any mode.
+export const NEVER_BARRIERS = ['checkout', '2fa', 'suspect', 'disclosure', 'seat'];
+
+export function validateDeliverables(deliverables) {
+  if (!Array.isArray(deliverables)) fail('deliverables must be an array');
+  const ids = new Set();
+  for (const d of deliverables) {
+    if (!d || typeof d.id !== 'string' || !SLUG_PATTERN.test(d.id))
+      fail(`bad deliverable id '${d && d.id}'`);
+    if (ids.has(d.id)) fail(`duplicate deliverable '${d.id}'`);
+    ids.add(d.id);
+    if (typeof d.name !== 'string' || !d.name.trim())
+      fail(`deliverable '${d.id}' needs a name`);
+    // requires is OPTIONAL - its absence means the deliverable is
+    // human-gated (the runner refuses auto/auto-skip when any are missing).
+    const r = d.requires;
+    if (r === undefined) continue;
+    if (!r || typeof r !== 'object') fail(`deliverable '${d.id}' has a malformed requires block`);
+    for (const k of ['decisions', 'tools']) {
+      if (r[k] !== undefined && !Array.isArray(r[k])) fail(`${d.id}.requires.${k} must be an array`);
+    }
+    if (r.depends_on !== undefined) {
+      if (!Array.isArray(r.depends_on)) fail(`${d.id}.requires.depends_on must be an array`);
+      for (const dep of r.depends_on) {
+        if (!dep || !SLUG_PATTERN.test(dep.id)) fail(`bad depends_on id in '${d.id}'`);
+        if (!['hard', 'soft'].includes(dep.strength)) fail(`depends_on '${dep.id}' needs strength hard|soft`);
+      }
+    }
+  }
+  // dependency refs must exist (after all ids collected)
+  for (const d of deliverables) {
+    for (const dep of (d.requires && d.requires.depends_on) || []) {
+      if (!ids.has(dep.id)) fail(`deliverable '${d.id}' depends on unknown '${dep.id}'`);
+    }
+  }
+  return true;
+}
+
+export function validateRunPolicy(p) {
+  if (!p || typeof p !== 'object') fail('run_policy must be an object');
+  if (!RUN_POLICY_MODES.includes(p.mode)) fail(`bad run policy mode '${p.mode}'`);
+  if (p.skip !== undefined) {
+    if (!Array.isArray(p.skip)) fail('run_policy.skip must be an array');
+    for (const b of p.skip) {
+      if (NEVER_BARRIERS.includes(b)) fail(`'${b}' is a hard barrier - it cannot be policy-skipped`);
+      if (!SKIPPABLE_BARRIERS.includes(b)) fail(`unknown skippable barrier '${b}'`);
+    }
+  }
+  return true;
 }
 
 export function validateScopeManifest(m) {
@@ -149,6 +209,14 @@ export function validateScopeManifest(m) {
   for (const k of Object.keys(m)) {
     if (FORBIDDEN_MANIFEST_FIELDS.has(k))
       errors.push(`forbidden field '${k}' in manifest`);
+  }
+  if (m.deliverables !== undefined) {
+    try { validateDeliverables(m.deliverables); }
+    catch (e) { errors.push(e.message); }
+  }
+  if (m.run_policy !== undefined) {
+    try { validateRunPolicy(m.run_policy); }
+    catch (e) { errors.push(e.message); }
   }
   if (errors.length) fail(`invalid scope manifest: ${errors.join('; ')}`);
   return true;
