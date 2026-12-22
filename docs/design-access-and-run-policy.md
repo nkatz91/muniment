@@ -22,7 +22,7 @@ locked** — a critical error by one employee must not be company-visible.
 
 | Primitive | Where | Notes |
 | --- | --- | --- |
-| Clearances `viewer < operator < admin` | `giant-tree.mjs` `CLEARANCES` | Coarse 3-level ladder |
+| Clearances `viewer < operator < admin` | `giant-tree.mjs` `CLEARANCES` | Extends to `master`/`owner`; admin becomes project-scoped — existing `admin_id` = owner (migration note below) |
 | User kinds `human` / `model` | `USER_KINDS` | Agents are already first-class users |
 | Invites | `issueInvite` / `redeemInvite` / `rescindInvite` | Already admin-locked, clearance + project list baked in at issue |
 | Per-user content-tier override | `grantTier` (`max_tier`) | `confidential` reachable only by grant |
@@ -33,6 +33,33 @@ locked** — a critical error by one employee must not be company-visible.
 | Signed scope manifest | `giant-scope.mjs` | Deliverable metadata rides inside a signed doc |
 
 ## 2. Capability grants (feature access)
+
+### Clearance ladder (revised — owner decision 2026-12-22)
+
+```
+viewer < operator < admin < master < owner
+```
+
+- **`admin` is now PROJECT-SCOPED** — admin on one project is not admin
+  on all. Global admin powers move up:
+- **`master`** — all projects, all caps: creates/deletes org projects,
+  approves org-scope tool additions, sees every roster. Grantable by
+  owner ONLY, and granting master requires an explicit harm warning +
+  acknowledgment (see below).
+- **`owner`** — tree root (the `admin_id` minted at `createTree`). Sole
+  authority to grant `master`; cannot be removed by anyone.
+- Two caps are **non-delegable below master**:
+  `create-project`, `delete-project` — org project lifecycle is a
+  master/owner act, period.
+
+**Master-grant warning:** when an owner grants `master` to any user, the
+flow surfaces a harm summary and requires acknowledgment
+(`--acknowledge-master`): enumerates what master can do (all projects,
+all user management, org tool approval, project deletion). Skipping the
+warning is not possible — it's a hard gate in `grant-cap`, not a docs
+note.
+
+### Capability registry
 
 Clearance says *who you are*; capabilities say *what you may do*. New
 field on each user:
@@ -66,7 +93,10 @@ user.grants: [ { cap, scope, granted_by, granted_at } ]
 
 - **Invite** — exists; gate moves from "admin only" to "admin OR
   `invite-users` cap." Invite can never mint a user with clearance or caps
-  the inviter doesn't hold.
+  the inviter doesn't hold — and a **project-scoped** admin's invites can
+  only name projects within their scope.
+- **Grant master** — `ig tree grant <user> --master --acknowledge-master`
+  (owner only; the flag IS the warning acknowledgment).
 - **Remove access** — `ig tree revoke <user> --cap <cap> [--project <id>]`,
   or un-assign from a project (exists as `assignProject` inverse — add
   `unassignProject`).
@@ -253,6 +283,10 @@ Every locker tool gains `owner: '<user_id>' | 'org'`:
   are takeable by anyone holding `locker-use` on the matching project.
 - Admin implies both. `manage-access` holders can grant `locker-add` but
   NOT `locker-add-org` scoped wider than their own scope.
+- **Org-scope additions are four-eyes** (owner decision): a
+  `locker-add-org` declaration lands `pending-approval` and only a
+  **master or owner** activates it. Org tools affect every project —
+  the blast radius earns the second signature.
 
 ### Taking out
 
@@ -260,6 +294,20 @@ Every locker tool gains `owner: '<user_id>' | 'org'`:
 to check tools out on a checkout — per-use approval is the *resolution
 gate* the locker doc already reserves for later (decrypt/2FA/revoke),
 not v1.
+
+### Request + comment routing (owner decision)
+
+- **Tool requests route to the admins OF THAT PROJECT** — any user with
+  admin clearance scoped to the request's project sees and fulfills the
+  queue. Not a global queue, not a named individual.
+- **Comments on deliverables queue for project-admin review** before
+  display. The reviewing admin marks each:
+  - `display` — shown as-is
+  - `edit` — admin-edited; **original preserved**, rendered "edited by
+    admin" (append-only principle — edits are metadata, never mutation)
+  - `sensitive` — contains sensitive info; restricted-class visibility,
+    visible to admin/master/owner and the commenter only
+  Unreviewed comments are visible to project admins but not public.
 
 ### Deliverable-mapped tools + mid-work flags
 
@@ -301,6 +349,9 @@ ig locker take <tool> [--project <id>]                        # locker-use
 ig locker request <tool|--new "<desc>" --capability <cap>>    # any worker
 ig locker requests [--pending]                                # locker-approve queue
 ig locker fulfill <request-id> | refuse <request-id> --reason <r>
+ig tree project create <project-id> ...                        # master/owner only
+ig tree project delete <project-id> [--confirm <id>]           # master/owner only
+ig tree grant <user-id> --master --acknowledge-master          # owner only
 ```
 
 ## 8b. Commercial model (owner decisions, 2026-12-22)
