@@ -18,6 +18,7 @@ import {
   assertReexportAllowed, verifyGrantSignature, grantStatus, recordAcceptance,
 } from './giant-license.mjs';
 import { sealPayload, openPayload, isSealed } from './giant-seal.mjs';
+import { markFor, embedMark, recordDelivery } from './giant-mark.mjs';
 
 export const BUNDLE_FORMAT = 'irongiant-bundle/1.0';
 
@@ -294,7 +295,28 @@ export function exportBundle(root, {
       const decoded = data.toString('utf8');
       const hits = scanForSecrets(decoded);
       if (hits.length) fail(`refusing to embed '${rel}': secret-shaped content (${hits.join('; ')})`);
-      contents[rel] = { sha256: sha256(data), b64: data.toString('base64') };
+      // Forensic marking: a licensed copy embeds an invisible per-recipient
+      // mark in every deliverable file before encryption. A leaked artifact
+      // decodes back to the seat it shipped to; the evidence registry stays
+      // home in state/marks.json. Unmarked exports (no license) get no marks.
+      let out = decoded;
+      if (license && license.licensee) {
+        const mark_id = markFor({
+          serial: license.serial,
+          licensee_id: license.licensee.id || license.licensee.user_id || 'unknown',
+          project_id: registry.project.project_id,
+        });
+        const marked = embedMark(out, mark_id);
+        out = marked.text;
+        recordDelivery(root, {
+          mark_id, serial: license.serial,
+          licensee_id: license.licensee.id || license.licensee.user_id || 'unknown',
+          project_id: registry.project.project_id, file: rel,
+          clean_sha256: sha256(decoded), content_b64: Buffer.from(out, 'utf8').toString('base64'),
+        });
+      }
+      const outBuf = Buffer.from(out, 'utf8');
+      contents[rel] = { sha256: sha256(outBuf), b64: outBuf.toString('base64') };
       total += data.length;
     }
     // Client-bound encryption: when the grant names a recipient delivery

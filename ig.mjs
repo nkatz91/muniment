@@ -393,6 +393,15 @@ switch (cmd) {
     } else fail('usage: ig plan <scan|submit> <dir>');
     break;
   }
+  case 'verify-suspect': {
+    // ig verify-suspect <file> - forensic check: decode any surviving
+    // recipient mark, then mark-free similarity vs the delivery registry
+    const M = await import('./src/giant-mark.mjs');
+    const { readFileSync } = await import('node:fs');
+    const file = args[0] ? resolve(args[0]) : fail('usage: ig verify-suspect <file>');
+    out(M.verifySuspect(ROOT, readFileSync(file, 'utf8')));
+    break;
+  }
   case 'run': {
     // ig run <project> -u u -p pw   (one bounded coordinator pass)
     const R = await import('./src/giant-run.mjs');
@@ -710,7 +719,7 @@ switch (cmd) {
   grant <licensee-id> [--rights a,b] [--ttl ms] [--delivery-pub pem]
   send <outdir> --licensee <id> [--content] [--delivery-pub pem]
   receive <bundle> <dir> [--pin k --pubkey f] [--confirm]
-  verify <dir> | probe <dir>
+  verify <dir> | probe <dir> | verify-suspect <file>  forensic leak check
   keys [--delivery | --encrypt --key-pass pw | --release --key-pass pw] | anchor [--publish url]
   sink [--port n] [--state dir] [--seed json]  holder registry + anchor store | test`);
     process.exit(cmd ? 1 : 0);

@@ -42,6 +42,11 @@ something doesn't belong.
   expiry), checkout TTL, a cumulative-disclosure ledger that blocks
   piecemeal reconstruction, a per-worker trust ledger, client-bound
   AES-256-GCM payload sealing, and external audit-chain anchoring
+- **Forensic watermarking** - licensed exports embed invisible
+  per-recipient marks in every shipped file; `ig verify-suspect <file>`
+  decodes a surviving mark to name the recipient, or falls back to
+  mark-free shingle similarity against the delivery registry - every
+  copy is attributable, every leak provable
 - **Dashboard** - read-only local web UI at http://127.0.0.1:4173
 
 ## Quick start
