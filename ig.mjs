@@ -343,13 +343,17 @@ switch (cmd) {
     const token = await authenticateUser(tree, ROOT);
     const sub = args[0];
     if (sub === 'view' || !sub) {
-      out(CL.readChangelog(tree, ROOT, token, { limit: Number(flag('--limit') || 200) }));
+      // --self: subject-access lane - only entries where you're actor/target;
+      // your own restricted records show in full to you
+      out(CL.readChangelog(tree, ROOT, token, {
+        limit: Number(flag('--limit') || 200), lane: has('--self') ? 'self' : 'org',
+      }));
     } else if (sub === 'download') {
       out(CL.downloadChangelog(tree, ROOT, token,
         args[1] || fail('usage: ig changelog download <out.json>')));
     } else if (sub === 'retention') {
       out(CL.setRetention(tree, ROOT, token, {
-        sensitive_class: flag('--class') || fail('--class required (employee-records|security|administration)'),
+        sensitive_class: flag('--class') || fail('--class required (employee-records|security|administration|telemetry)'),
         days: Number(flag('--days') || fail('--days required')),
       }));
     } else if (sub === 'sweep') {

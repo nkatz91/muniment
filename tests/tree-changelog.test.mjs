@@ -107,3 +107,53 @@ test('retention sweep tombstones expired sensitive comments, keeps shell', () =>
     assert.equal(r.security.days, 90);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('self lane: viewer sees their own restricted records in full', () => {
+  const { dir, tree, wTok, aTok } = setup();
+  try {
+    // worker triggers a restricted security-class entry
+    assert.throws(() => checkout(tree(), dir, wTok, 'proj-a'), /access denied/);
+    // org lane masks it for the worker (no view-changelog cap)
+    const orgView = readChangelog(tree(), dir, wTok);
+    const masked = orgView.entries.find((e) => e.visibility === 'restricted');
+    assert.equal(masked.detail, '(restricted - view-changelog capability required)');
+    // self lane: only worker's own entries, restricted shown in full
+    const self = readChangelog(tree(), dir, wTok, { lane: 'self' });
+    const own = self.entries.find((e) => e.action === 'checkout-denied');
+    assert.ok(own);
+    assert.equal(own.actor, 'worker');           // detail, not a marker
+    assert.equal(own.visibility, 'restricted');
+    // no other actors' entries leak into the lane
+    assert.ok(self.entries.every((e) => !e.actor || e.actor === 'worker'));
+    // another user's self-lane doesn't contain worker's record
+    const other = readChangelog(tree(), dir, aTok, { lane: 'self' });
+    assert.ok(!other.entries.some((e) => e.actor === 'worker'));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('sweep extends to heartbeats (telemetry) and manager comments', () => {
+  const { dir, tree, oTok } = setup();
+  try {
+    // old heartbeat records in a project's telemetry file
+    const hb = join(dir, 'state', 'heartbeats.jsonl');
+    writeFileSync(hb, [
+      JSON.stringify({ user_id: 'worker', project_id: 'proj-a', task_id: null, at: new Date(Date.now() - 100 * 86400000).toISOString() }),
+      JSON.stringify({ user_id: 'worker', project_id: 'proj-a', task_id: null, at: new Date().toISOString() }),
+    ].join('\n') + '\n');
+    // old manager comment in state/perf.json
+    const pp = join(dir, 'state', 'perf.json');
+    writeFileSync(pp, JSON.stringify({ subjects: { worker: { comments: [
+      { by: 'mgr', text: 'annual review note', at: new Date(Date.now() - 800 * 86400000).toISOString(), sensitive: 'employee-records' },
+    ] } } }));
+    const res = sweepRetention(tree(), dir, oTok, {});
+    assert.ok(res.swept.length >= 2);
+    // stale heartbeat dropped, fresh kept
+    const kept = readFileSync(hb, 'utf8').trim().split('\n');
+    assert.equal(kept.length, 1);
+    // manager comment tombstoned, shell kept
+    const c = JSON.parse(readFileSync(pp, 'utf8')).subjects.worker.comments[0];
+    assert.equal(c.text, '[tombstoned: retention employee-records]');
+    assert.ok(c.original_text_hash);
+    assert.equal(c.by, 'mgr');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

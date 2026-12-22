@@ -23,8 +23,11 @@ function fail(message) {
   throw new Error(`giant-changelog: ${message}`);
 }
 
-export const SENSITIVE_CLASSES = ['employee-records', 'security', 'administration'];
-export const DEFAULT_RETENTION_DAYS = { 'employee-records': 365 * 2, security: 365, administration: 365 * 3 };
+export const SENSITIVE_CLASSES = ['employee-records', 'security', 'administration', 'telemetry'];
+export const DEFAULT_RETENTION_DAYS = {
+  'employee-records': 365 * 2, security: 365, administration: 365 * 3,
+  telemetry: 90, // heartbeats are liveness, not history - short fuse
+};
 
 function auditPath(root) { return join(root, 'state', 'audit.jsonl'); }
 
@@ -40,13 +43,21 @@ function seesRestricted(user) {
 // Filtered view. Restricted entries render as a marker line to
 // non-entitled callers - the entry's existence is visible, its detail
 // is not. (Existence isn't the secret; content is.)
-export function readChangelog(tree, root, actorToken, { limit = 200 } = {}) {
+//
+// lane: 'self' is the subject-access view - entries where the viewer is
+// actor or target. A person's own restricted records show in full to
+// them (your own file is yours); the gate only hides OTHER people's.
+export function readChangelog(tree, root, actorToken, { limit = 200, lane = 'org' } = {}) {
   const { user: actor } = verifySession(tree, actorToken);
   const { entries } = readAudit(auditPath(root));
   const full = seesRestricted(actor);
-  const view = entries.slice(-limit).map((e) => {
+  const aboutSelf = (e) => e.actor === actor.user_id
+    || (typeof e.target === 'string' && e.target.includes(actor.user_id));
+  const view = entries
+    .filter((e) => lane === 'self' ? aboutSelf(e) : true)
+    .slice(-limit).map((e) => {
     const restricted = e.visibility === 'restricted';
-    if (restricted && !full) {
+    if (restricted && !full && !(lane === 'self' && aboutSelf(e))) {
       return {
         seq: e.seq, ts: e.ts, visibility: 'restricted',
         detail: '(restricted - view-changelog capability required)',
@@ -121,24 +132,63 @@ export function sweepRetention(tree, root, actorToken, { at = Date.now() } = {})
   const swept = [];
   for (const [project_id, proj] of Object.entries(tree.projects)) {
     const p = join(proj.canonical_root, 'state', 'comments.json');
-    if (!existsSync(p)) continue;
-    const data = JSON.parse(readFileSync(p, 'utf8'));
-    let dirty = false;
-    for (const c of Object.values(data.comments)) {
-      if (c.status !== 'sensitive' || c.expired_at) continue;
-      const days = retentionDays(tree, 'employee-records');
-      if (days === null) continue;
-      if (at - Date.parse(c.created_at) > days * 86400000) {
-        c.original_text_hash = require_hash(c.text);
-        c.text = '[tombstoned: retention employee-records]';
-        c.questions = [];
-        c.edited_text = null;
-        c.expired_at = new Date(at).toISOString();
-        dirty = true;
-        swept.push(c.comment_id);
+    if (existsSync(p)) {
+      const data = JSON.parse(readFileSync(p, 'utf8'));
+      let dirty = false;
+      for (const c of Object.values(data.comments)) {
+        if (c.status !== 'sensitive' || c.expired_at) continue;
+        const days = retentionDays(tree, 'employee-records');
+        if (days === null) continue;
+        if (at - Date.parse(c.created_at) > days * 86400000) {
+          c.original_text_hash = require_hash(c.text);
+          c.text = '[tombstoned: retention employee-records]';
+          c.questions = [];
+          c.edited_text = null;
+          c.expired_at = new Date(at).toISOString();
+          dirty = true;
+          swept.push(c.comment_id);
+        }
       }
+      if (dirty) writeFileSync(p, JSON.stringify(data, null, 2));
     }
-    if (dirty) writeFileSync(p, JSON.stringify(data, null, 2));
+
+    // Heartbeats: 'telemetry' class - dropped outright past retention;
+    // a liveness ping keeps no tombstone-worthy shell.
+    const hp = join(proj.canonical_root, 'state', 'heartbeats.jsonl');
+    const tDays = retentionDays(tree, 'telemetry');
+    if (existsSync(hp) && tDays !== null) {
+      const keep = readFileSync(hp, 'utf8').split('\n').filter((line) => {
+        if (!line.trim()) return false;
+        try {
+          const r = JSON.parse(line);
+          if (at - Date.parse(r.at) > tDays * 86400000) { swept.push(`hb:${r.user_id}`); return false; }
+          return true;
+        } catch { return false; }
+      });
+      writeFileSync(hp, keep.join('\n') + (keep.length ? '\n' : ''));
+    }
+  }
+  // Manager comments on performance records: 'employee-records' class -
+  // tombstone text, keep the shell (who/when stays auditable).
+  const perfPath = join(root, 'state', 'perf.json');
+  if (existsSync(perfPath)) {
+    const days = retentionDays(tree, 'employee-records');
+    if (days !== null) {
+      const perf = JSON.parse(readFileSync(perfPath, 'utf8'));
+      let dirty = false;
+      for (const subj of Object.values(perf.subjects || {})) {
+        for (const c of subj.comments || []) {
+          if (c.expired_at) continue;
+          if (at - Date.parse(c.at) > days * 86400000) {
+            c.original_text_hash = require_hash(c.text);
+            c.text = '[tombstoned: retention employee-records]';
+            c.expired_at = new Date(at).toISOString();
+            dirty = true; swept.push(`perf-comment:${c.by}`);
+          }
+        }
+      }
+      if (dirty) writeFileSync(perfPath, JSON.stringify(perf, null, 2));
+    }
   }
   if (swept.length) {
     treeAudit(root, { actor: actor.user_id, action: 'retention-sweep', target: `${swept.length} records` });
