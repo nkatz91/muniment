@@ -101,7 +101,7 @@ export function exportBundle(root, {
   const events = replay(join(root, 'state', 'events.jsonl')).rows;
   const audit = readAudit(join(root, 'state', 'audit.jsonl')).entries;
   const filesManifest = scanProjectFiles(root, {
-    exclude: ['exports', 'exports\\'],
+    exclude: ['exports', 'exports\\', 'transfer', 'transfer\\'],
   });
   const descPath = join(root, 'docs', `project-${registry.project.project_id}.md`);
   const description = existsSync(descPath) ? readFileSync(descPath, 'utf8') : null;

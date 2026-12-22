@@ -1,0 +1,252 @@
+#!/usr/bin/env node
+// ig.mjs - the Iron Giant CLI. One entry point for the whole product:
+//
+//   node ig.mjs init                      seed registry + launcher + scope
+//   node ig.mjs status                    what is happening / blocked / next
+//   node ig.mjs serve                     dashboard at http://127.0.0.1:4173
+//   node ig.mjs launch ...                master launcher (list|launch|pack|resume|suspect|adjudicate|scan)
+//   node ig.mjs checkout <proj> -u <user> -p <pw> [--ttl <ms>]
+//   node ig.mjs checkin <co_token>
+//   node ig.mjs export <out.igb.json> [--content]
+//   node ig.mjs grant <licensee-id> [--rights a,b] [--ttl <ms>] [--delivery-pub <pem>]
+//   node ig.mjs send <outdir> --licensee <id> [--content] [--delivery-pub <pem>]
+//                                         grant + bundle + signer.pub.pem + pin instructions
+//   node ig.mjs receive <bundle> <dir> [--pin k --pubkey f] [--confirm]
+//   node ig.mjs verify <dir>              context integrity audit (imported copy)
+//   node ig.mjs probe <dir>               workability probe (imported copy)
+//   node ig.mjs anchor [--publish <url>]  sign + record (+ publish) chain-head attestation
+//   node ig.mjs test                      run the full suite
+
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+
+const ROOT = dirname(fileURLToPath(import.meta.url));
+const [, , cmd, ...args] = process.argv;
+const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
+const has = (name) => args.includes(name);
+const out = (v) => console.log(JSON.stringify(v, null, 2));
+const fail = (m) => { console.error(`ig: ${m}`); process.exit(1); };
+
+// Run a sibling tool with the same node; pass through its exit code.
+function run(script, scriptArgs) {
+  const r = spawnSync(process.execPath, [join(ROOT, script), ...scriptArgs], { stdio: 'inherit' });
+  process.exit(r.status ?? 1);
+}
+
+async function treeModules() {
+  return await import('./src/giant-tree.mjs');
+}
+
+async function authenticateUser(tree, root) {
+  const { authenticate } = await treeModules();
+  const user = flag('-u') || flag('--user');
+  const pw = flag('-p') || flag('--password');
+  if (!user || !pw) fail('checkout needs -u <user> -p <password>');
+  return authenticate(tree, root, { user_id: user, password: pw });
+}
+
+switch (cmd) {
+  case 'init': {
+    // Seed project state, then optionally create the admin tree so the
+    // dashboard and checkout flow are usable immediately:
+    //   ig init                       project files only
+    //   ig init --admin <id> -p <pw>  also creates tree + admin user
+    const r = spawnSync(process.execPath, [join(ROOT, 'scripts', 'init-state.mjs')], { stdio: 'inherit', cwd: ROOT });
+    if (r.status !== 0) process.exit(r.status);
+    const admin = flag('--admin');
+    if (admin) {
+      const pw = flag('-p') || flag('--password');
+      if (!pw) fail('--admin needs -p <password>');
+      const t = await treeModules();
+      if (!existsSync(join(ROOT, 'state', 'tree.json'))) {
+        t.saveTree(t.createTree({ adminId: admin, adminPassword: pw }), ROOT);
+        console.log(`tree created - admin '${admin}'. Sign in on the dashboard or checkout with -u ${admin} -p <pw>`);
+      } else {
+        console.log('tree.json already exists - admin bootstrap skipped');
+      }
+    }
+    break;
+  }
+
+  case 'user': {
+    // ig user <id> [-c clearance] [-p password] - add a tree user
+    const t = await treeModules();
+    const tree = t.loadTree(ROOT);
+    const userId = args[0];
+    if (!userId) fail('usage: ig user <id> [-c viewer|operator|admin] [-p <pw>]');
+    t.addUser(tree, {
+      user_id: userId,
+      password: flag('-p') || flag('--password') || undefined,
+      clearance: flag('-c') || flag('--clearance') || 'viewer',
+    });
+    t.saveTree(tree, ROOT);
+    out({ added: userId, clearance: tree.users[userId].clearance });
+    break;
+  }
+  case 'demo': run('scripts/demo-loop.mjs', args); break;
+  case 'serve': run('src/giant-serve.mjs', args); break;
+  case 'launch': run('src/giant-launch.mjs', args); break;
+  case 'receive': run('dist/ig-receive.mjs', args); break;
+  case 'verify': run('dist/ig-verify.mjs', args); break;
+  case 'probe': run('dist/ig-probe.mjs', args); break;
+  case 'test': {
+    const r = spawnSync(process.execPath, ['--test', 'tests/*.test.mjs'], { stdio: 'inherit', cwd: ROOT });
+    process.exit(r.status ?? 1);
+  }
+
+  case 'status': {
+    const { buildStatus } = await import('./src/giant-serve.mjs');
+    const s = buildStatus(ROOT);
+    out({
+      next: s.next, audit_ok: s.audit_ok,
+      tasks: s.tasks, threads: s.threads,
+      tree: s.tree ? { users: s.tree.users.length, projects: s.tree.projects } : null,
+    });
+    break;
+  }
+
+  case 'checkout': {
+    const t = await treeModules();
+    const tree = t.loadTree(ROOT);
+    const token = await authenticateUser(tree, ROOT);
+    const projectId = args[0];
+    if (!projectId) fail('usage: ig checkout <project_id> -u <user> -p <pw> [--ttl <ms>]');
+    const ttl = flag('--ttl') ? Number(flag('--ttl')) : undefined;
+    out(t.checkout(tree, ROOT, token, projectId, ttl ? { ttlMs: ttl } : {}));
+    break;
+  }
+
+  case 'checkin': {
+    const t = await treeModules();
+    const tree = t.loadTree(ROOT);
+    const token = args[0];
+    if (!token) fail('usage: ig checkin <checkout_token>');
+    out(t.checkin(tree, ROOT, token));
+    break;
+  }
+
+  case 'export': {
+    const { writeBundle } = await import('./src/giant-bundle.mjs');
+    const outPath = args[0];
+    if (!outPath) fail('usage: ig export <out.igb.json> [--content]');
+    out(writeBundle(ROOT, resolve(outPath), { includeContent: has('--content') }));
+    break;
+  }
+
+  case 'grant': {
+    const { issueGrant } = await import('./src/giant-license.mjs');
+    const { ensureProjectKeys } = await import('./src/giant-scope.mjs');
+    const { loadRegistry } = await import('./src/giant-identity.mjs');
+    const licenseeId = args[0];
+    if (!licenseeId) fail('usage: ig grant <licensee-id> [--rights a,b] [--ttl <ms>] [--delivery-pub <pem>]');
+    const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
+    const { privatePem, key_id } = ensureProjectKeys(ROOT, reg.project.project_id);
+    const { readFileSync } = await import('node:fs');
+    const grant = issueGrant({ privatePem, key_id }, {
+      project_id: reg.project.project_id,
+      licensee: {
+        id: licenseeId,
+        delivery_pubkey: flag('--delivery-pub')
+          ? readFileSync(resolve(flag('--delivery-pub')), 'utf8') : undefined,
+      },
+      rights: flag('--rights') ? flag('--rights').split(',') : undefined,
+      ttl_ms: flag('--ttl') ? Number(flag('--ttl')) : undefined,
+    });
+    out(grant);
+    break;
+  }
+
+  case 'send': {
+    // The productized transfer: mint a grant, embed (and optionally seal)
+    // it in a signed bundle, and emit everything the receiver needs -
+    // bundle + signer pubkey + exact pin instructions.
+    const { exportBundle } = await import('./src/giant-bundle.mjs');
+    const { issueGrant } = await import('./src/giant-license.mjs');
+    const { ensureProjectKeys } = await import('./src/giant-scope.mjs');
+    const { loadRegistry } = await import('./src/giant-identity.mjs');
+    const { readFileSync } = await import('node:fs');
+    const outdir = args[0];
+    const licensee = flag('--licensee');
+    if (!outdir || !licensee)
+      fail('usage: ig send <outdir> --licensee <id> [--content] [--delivery-pub <pem>] [--ttl <ms>] [--rights a,b]');
+    const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
+    const { privatePem, publicPem, key_id } = ensureProjectKeys(ROOT, reg.project.project_id);
+    const grant = issueGrant({ privatePem, key_id }, {
+      project_id: reg.project.project_id,
+      licensee: {
+        id: licensee,
+        delivery_pubkey: flag('--delivery-pub')
+          ? readFileSync(resolve(flag('--delivery-pub')), 'utf8') : undefined,
+      },
+      rights: flag('--rights') ? flag('--rights').split(',') : undefined,
+      ttl_ms: flag('--ttl') ? Number(flag('--ttl')) : undefined,
+    });
+    const { bundle, findings } = exportBundle(ROOT, {
+      includeContent: has('--content'), license: grant,
+    });
+    if (findings.length) fail(`refusing to send: ${findings.join('; ')}`);
+    const dir = resolve(outdir);
+    mkdirSync(dir, { recursive: true });
+    const bundlePath = join(dir, `${reg.project.project_id}.igb.json`);
+    writeFileSync(bundlePath, JSON.stringify(bundle, null, 2) + '\n', 'utf8');
+    const pubPath = join(dir, 'signer.pub.pem');
+    writeFileSync(pubPath, publicPem, 'utf8');
+    out({
+      bundle: bundlePath, signer_pub: pubPath,
+      grant: { serial: grant.serial, licensee: grant.licensee.id,
+               rights: grant.rights, expires_at: grant.expires_at,
+               sealed: Boolean(grant.licensee.delivery_pubkey && has('--content')) },
+      receiver_instructions:
+        `node ig-receive.mjs ${bundlePath} <target-dir> --pin ${key_id} ` +
+        `--pubkey ${pubPath}  # then re-run with --confirm`,
+    });
+    break;
+  }
+
+  case 'anchor': {
+    const { attestAnchor, recordAnchor, publishAnchor } = await import('./src/giant-anchor.mjs');
+    const { ensureProjectKeys } = await import('./src/giant-scope.mjs');
+    const { loadRegistry } = await import('./src/giant-identity.mjs');
+    const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
+    const { privatePem, key_id } = ensureProjectKeys(ROOT, reg.project.project_id);
+    const att = attestAnchor(ROOT, { project_id: reg.project.project_id, privatePem, key_id });
+    recordAnchor(ROOT, att);
+    const url = flag('--publish');
+    if (url) {
+      const pub = await publishAnchor(att, url);
+      out({ attestation: att, published: pub });
+    } else {
+      out({ attestation: att, published: null, note: 'pass --publish <url> to ship it externally' });
+    }
+    break;
+  }
+
+  case 'keys': {
+    // Recipient-side: mint a delivery keypair for sealed bundles.
+    const { generateDeliveryKeypair } = await import('./src/giant-seal.mjs');
+    const kp = generateDeliveryKeypair();
+    const dir = join(ROOT, 'state', 'keys');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'delivery.x25519.pem'), kp.privatePem, 'utf8');
+    writeFileSync(join(dir, 'delivery.x25519.pub'), kp.publicPem, 'utf8');
+    out({ private: join(dir, 'delivery.x25519.pem'), public: join(dir, 'delivery.x25519.pub'),
+          note: 'share ONLY the .pub - it goes in the grant as delivery_pubkey' });
+    break;
+  }
+
+  default:
+    if (cmd) console.error(`ig: unknown command '${cmd}'\n`);
+    console.log(`Iron Giant CLI
+
+  init [--admin <id> -p <pw>] | user <id> [-c clearance] [-p pw] | demo | serve | status | launch ...
+  checkout <proj> -u <user> -p <pw> [--ttl ms] | checkin <token>
+  export <out.igb.json> [--content]
+  grant <licensee-id> [--rights a,b] [--ttl ms] [--delivery-pub pem]
+  send <outdir> --licensee <id> [--content] [--delivery-pub pem]
+  receive <bundle> <dir> [--pin k --pubkey f] [--confirm]
+  verify <dir> | probe <dir>
+  keys (mint delivery keypair) | anchor [--publish url] | test`);
+    process.exit(cmd ? 1 : 0);
+}

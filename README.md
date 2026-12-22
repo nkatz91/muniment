@@ -38,31 +38,52 @@ something doesn't belong.
 - **Portable bundles** - signed, checksummed project bundles that move
   work between machines and agents; import verifies everything and
   clamps trust until the signer fingerprint is confirmed
+- **Licensing stack** - serialized signed grants (rights, holders,
+  expiry), checkout TTL, a cumulative-disclosure ledger that blocks
+  piecemeal reconstruction, a per-worker trust ledger, client-bound
+  AES-256-GCM payload sealing, and external audit-chain anchoring
 - **Dashboard** - read-only local web UI at http://127.0.0.1:4173
 
 ## Quick start
 
 ```powershell
-# from the project root
-node scripts/init-state.mjs          # seed registry + launcher + scope
-node scripts/demo-loop.mjs           # prove the closed loop
-node src/giant-serve.mjs             # dashboard at http://127.0.0.1:4173
-node src/giant-launch.mjs list       # master launcher view
-node --test tests/*.test.mjs         # full test suite
+# from the project root - ig.mjs is the single entry point
+node ig.mjs init                 # seed registry + launcher + scope
+node ig.mjs demo                 # prove the closed loop
+node ig.mjs serve                # dashboard at http://127.0.0.1:4173
+node ig.mjs status               # what is happening / blocked / next
+node ig.mjs launch list          # master launcher view
+node ig.mjs test                 # full test suite
 ```
 
-Or run `iron-giant.ps1` for the guided first-run.
+Send a licensed bundle to another machine:
+
+```powershell
+# sender                                        receiver
+node ig.mjs send out --licensee client-x --content --delivery-pub their-x25519.pub
+# -> iron-giant.igb.json + signer.pub.pem + pin instructions
+#                                               node ig-receive.mjs iron-giant.igb.json target \
+#                                                 --pin <key_id> --pubkey signer.pub.pem
+#                                               node ig-receive.mjs iron-giant.igb.json target \
+#                                                 --confirm --delivery-key my-x25519.pem
+```
+
+Or run `iron-giant.ps1` for the guided first-run. See
+`docs/live-testing.md` for the full tester runbook.
 
 ## Layout
 
 ```
+ig.mjs  the CLI - single entry point for everything
 src/    core modules (identity, events, status, coordinator, launcher,
-        watcher, scope, audit, bundle, serve, view, isolation, metrics)
+        watcher, scope, audit, bundle, license, disclosure, trust,
+        seal, anchor, serve, view, isolation, metrics)
+dist/   standalone zero-dep tools: ig-receive, ig-verify, ig-probe
 state/  live project state (registry, events, launcher, scope, audit,
-        keys/) - keys never leave this directory
+        keys/) - keys never leave this directory, and it is gitignored
 tests/  node:test suites, synthetic fixtures only
 scripts/ init-state, demo-loop
-docs/   design specs (context-launchers.md)
+docs/   design specs + live-testing runbook
 research/ competitive landscape dossier
 reviews/ Gemini checkpoint packets + verdicts
 metrics/ append-only experiment ledger
