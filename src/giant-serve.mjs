@@ -16,6 +16,8 @@ import {
 } from './giant-tree.mjs';
 import { discover } from './giant-discover.mjs';
 import { scanProjectFiles } from './giant-files.mjs';
+import { trustScore } from './giant-trust.mjs';
+import { loadDisclosure, servedPaths } from './giant-disclosure.mjs';
 import { existsSync as fsExists } from 'node:fs';
 
 const HTML = `<!doctype html>
@@ -222,11 +224,14 @@ export function buildStatus(root) {
 function treeStatus(root) {
   if (!fsExists(join(root, 'state', 'tree.json'))) return null;
   const tree = loadTree(root);
+  const disclosure = loadDisclosure(root);
   return {
     admin_id: tree.admin_id,
     users: Object.values(tree.users).map((u) => ({
       user_id: u.user_id, kind: u.kind, clearance: u.clearance,
       status: u.status, assigned: u.assigned,
+      trust: trustScore(root, u.user_id),
+      disclosed_paths: servedPaths(disclosure, u.user_id).size,
     })),
     projects: Object.values(tree.projects).map((p) => ({
       project_id: p.project_id, required_clearance: p.required_clearance,

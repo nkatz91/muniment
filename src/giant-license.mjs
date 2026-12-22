@@ -1,0 +1,122 @@
+// giant-license.mjs - serialized license grants. A grant is a signed,
+// recipient-bound license record: who issued it, to whom, what rights,
+// how many holders, and when it dies. Grants travel inside bundles and
+// are accepted at import time (the accept ceremony writes state/license.json
+// + an audit entry binding the licensee).
+//
+// Enforcement model (honest): a grant governs the PRODUCT's cooperation -
+// tree access, export, serving. It cannot physically stop a party holding
+// plaintext; it makes every grant serialized, attributable, and auditable.
+
+import { createHash, sign, verify, randomBytes } from 'node:crypto';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { canonicalize } from './giant-scope.mjs';
+import { appendAudit } from './giant-audit.mjs';
+
+const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+const auditPath = (root) => join(root, 'state', 'audit.jsonl');
+
+function fail(message) {
+  throw new Error(`giant-license: ${message}`);
+}
+
+// ---- grant issuance --------------------------------------------------------
+
+export const GRANT_RIGHTS = ['use', 'work', 'export', 'redistribute'];
+
+// issueGrant: produce a signed license grant.
+//   licensee: {id, key_id?} - who this is licensed TO (key-bound when known)
+//   rights:   subset of GRANT_RIGHTS; defaults to use+work only
+//   max_holders: concurrent holders allowed (1 = exclusive/single-seat)
+//   ttl_ms | expires_at: lifetime; null = perpetual
+export function issueGrant({ privatePem, key_id }, {
+  project_id, licensee, rights = ['use', 'work'], max_holders = 1,
+  ttl_ms = null, expires_at = null,
+}) {
+  if (!project_id) fail('project_id required');
+  if (!licensee || !licensee.id) fail('licensee.id required');
+  for (const r of rights)
+    if (!GRANT_RIGHTS.includes(r)) fail(`unknown right '${r}'`);
+  const issued_at = new Date().toISOString();
+  const grant = {
+    grant_id: `igg_${randomBytes(8).toString('hex')}`,
+    project_id,
+    licensor: key_id,
+    licensee: {
+      id: licensee.id, key_id: licensee.key_id || null,
+      delivery_pubkey: licensee.delivery_pubkey || null,
+    },
+    rights: [...new Set(rights)],
+    max_holders,
+    issued_at,
+    expires_at: expires_at || (ttl_ms ? new Date(Date.now() + ttl_ms).toISOString() : null),
+  };
+  grant.serial = sha256(`${grant.grant_id}|${key_id}|${licensee.id}|${issued_at}`).slice(0, 16);
+  grant.signature = sign(null, Buffer.from(canonicalize(grant)), privatePem).toString('hex');
+  return grant;
+}
+
+// ---- verification ----------------------------------------------------------
+
+export function verifyGrantSignature(grant, publicPem) {
+  const { signature, ...unsigned } = grant;
+  return verify(null, Buffer.from(canonicalize(unsigned)), publicPem, Buffer.from(signature, 'hex'));
+}
+
+export function grantStatus(grant, at = Date.now()) {
+  if (!grant) return { live: false, reason: 'no grant' };
+  if (grant.expires_at && at > Date.parse(grant.expires_at))
+    return { live: false, reason: `expired ${grant.expires_at}` };
+  return { live: true };
+}
+
+// Does this licensee hold a live grant permitting `right`?
+export function assertGrant(grant, publicPem, { right = 'use', at = Date.now() } = {}) {
+  if (!verifyGrantSignature(grant, publicPem)) fail('grant signature invalid - forged or corrupted');
+  const st = grantStatus(grant, at);
+  if (!st.live) fail(`license not live: ${st.reason}`);
+  if (right && !grant.rights.includes(right)) fail(`license does not include right '${right}'`);
+  return true;
+}
+
+// ---- acceptance + enforcement on an imported copy --------------------------
+
+const LICENSE_PATH = 'state/license.json';
+
+// Recorded acceptance of a grant on a receiving copy. The equivalent of a
+// countersignature: licensee id + key binding + timestamp enter the audit
+// chain, producing attributable evidence of who accepted what, when.
+export function recordAcceptance(root, grant, { accepted_by = null } = {}) {
+  const lic = {
+    grant,
+    accepted_at: new Date().toISOString(),
+    accepted_by: accepted_by || grant.licensee.id,
+  };
+  writeFileSync(join(root, LICENSE_PATH), JSON.stringify(lic, null, 2) + '\n', 'utf8');
+  appendAudit(auditPath(root), {
+    actor: lic.accepted_by, action: 'license-accepted',
+    target: `${grant.project_id}:${grant.serial}`,
+  });
+  return lic;
+}
+
+export function loadLicense(root) {
+  const p = join(root, LICENSE_PATH);
+  return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null;
+}
+
+// A licensed copy may not re-export when its grant lacks 'redistribute'.
+// Grant signature is verified against the pinned signer key that the
+// receiver already trusts (state/trusted-keys.json), so a substituted
+// licensor key cannot mint itself new rights.
+export function assertReexportAllowed(root) {
+  const lic = loadLicense(root);
+  if (!lic) return true; // owner copy: no grant, no restriction
+  const trustedPath = join(root, 'state', 'trusted-keys.json');
+  const trusted = existsSync(trustedPath) ? JSON.parse(readFileSync(trustedPath, 'utf8')) : { keys: {} };
+  const pinned = trusted.keys[lic.grant.licensor];
+  if (!pinned) fail(`cannot verify license: licensor key '${lic.grant.licensor}' not pinned`);
+  assertGrant(lic.grant, pinned.public_pem, { right: 'redistribute' });
+  return true;
+}

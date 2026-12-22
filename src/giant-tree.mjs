@@ -15,6 +15,8 @@ import { SLUG_PATTERN } from './giant-identity.mjs';
 import { appendAudit } from './giant-audit.mjs';
 import { validateToolList } from './giant-locker.mjs';
 import { TIERS, verifyFiles } from './giant-files.mjs';
+import { enforceDisclosureCap } from './giant-disclosure.mjs';
+import { recordVerdict } from './giant-trust.mjs';
 
 export const TREE_SCHEMA = 'tree/1.0';
 export const CLEARANCES = ['viewer', 'operator', 'admin'];
@@ -287,7 +289,7 @@ export function verifySession(tree, token, at = Date.now()) {
 
 // ---- project ACL (project gate) --------------------------------------------
 
-export function registerTreeProject(tree, root, { project_id, canonical_root, required_clearance = 'viewer', description_ref = null, locker_tools = [], content_policy = [], require_2fa = false }) {
+export function registerTreeProject(tree, root, { project_id, canonical_root, required_clearance = 'viewer', description_ref = null, locker_tools = [], content_policy = [], require_2fa = false, disclosure_cap = 1 }) {
   validateSlugId(project_id, 'project_id');
   if (!CLEARANCES.includes(required_clearance)) fail(`bad clearance '${required_clearance}'`);
   validateToolList(locker_tools);
@@ -295,6 +297,8 @@ export function registerTreeProject(tree, root, { project_id, canonical_root, re
     if (!r || typeof r.pattern !== 'string' || !TIERS.includes(r.tier))
       fail(`bad content_policy rule ${JSON.stringify(r)}`);
   }
+  if (typeof disclosure_cap !== 'number' || disclosure_cap <= 0 || disclosure_cap > 1)
+    fail(`bad disclosure_cap '${disclosure_cap}' (fraction 0..1)`);
   tree.projects[project_id] = {
     project_id, canonical_root, required_clearance,
     assigned_users: [],
@@ -303,6 +307,7 @@ export function registerTreeProject(tree, root, { project_id, canonical_root, re
     files_manifest: null,
     content_policy,
     require_2fa,
+    disclosure_cap,
     state: 'available',
     status_line: null,
     next_steps: [],
@@ -402,6 +407,7 @@ export function assertFileAllowed(visibility, relPath) {
 
 export function checkout(tree, root, token, projectId, { ttlMs = 4 * 60 * 60 * 1000, second_factor } = {}) {
   const { user } = verifySession(tree, token);
+  sweepExpiredCheckouts(tree, root);
   const proj = tree.projects[projectId];
   if (proj && proj.require_2fa && user.two_factor) {
     if (!verifyTotp(user.two_factor.secret_b32, second_factor))
@@ -425,12 +431,63 @@ export function checkout(tree, root, token, projectId, { ttlMs = 4 * 60 * 60 * 1
     expires_at: new Date(now.getTime() + ttlMs).toISOString(),
   };
   const visibility = visibleFiles(tree, user, projectId);
+  // Cumulative-disclosure enforcement: per-worker union of every path ever
+  // served across all checkouts must stay under the project cap.
+  if (p.files_manifest && p.files_manifest.files && p.canonical_root) {
+    const cap = p.disclosure_cap ?? 1;
+    try {
+      enforceDisclosureCap(p.canonical_root, {
+        userId: user.user_id, projectId,
+        allowedPaths: visibility.allowed || [],
+        manifestCount: Object.keys(p.files_manifest.files).length,
+        cap,
+      });
+    } catch (e) {
+      recordVerdict(p.canonical_root, {
+        worker_id: user.user_id, project_id: projectId,
+        verdict: 'disclosure-denied', detail: e.message,
+      });
+      throw e;
+    }
+  }
   saveTree(tree, root);
   appendAudit(auditPath(root), { actor: user.user_id, action: 'checkout', target: projectId });
   return {
     checkout_token: coToken, project_id: projectId, user_id: user.user_id,
     visibility,
   };
+}
+
+// Verifies a checkout token is live (exists + not expired). Expired tokens
+// are invalid for use but do not silently free the project - the holder is
+// still recorded until swept.
+export function verifyCheckout(tree, coToken, at = Date.now()) {
+  const co = tree.checkouts[tokenHash(String(coToken || ''))];
+  if (!co) fail('no such checkout');
+  if (co.expires_at && at > Date.parse(co.expires_at)) fail('checkout expired');
+  return co;
+}
+
+// Expired checkouts stop blocking the project: release the held state and
+// audit each expiry. Returns the released entries.
+export function sweepExpiredCheckouts(tree, root, at = Date.now()) {
+  const released = [];
+  for (const [hash, co] of Object.entries(tree.checkouts)) {
+    if (co.expires_at && at <= Date.parse(co.expires_at)) continue;
+    delete tree.checkouts[hash];
+    const p = tree.projects[co.project_id];
+    if (p && p.state === 'checked-out' && p.checked_out_by === co.user_id) {
+      p.state = 'available';
+      delete p.checked_out_by;
+      delete p.checked_out_at;
+    }
+    released.push(co);
+    appendAudit(auditPath(root), {
+      actor: co.user_id, action: 'checkout-expired', target: co.project_id,
+    });
+  }
+  if (released.length) saveTree(tree, root);
+  return released;
 }
 
 export function checkin(tree, root, coToken) {
@@ -448,6 +505,11 @@ export function checkin(tree, root, coToken) {
   if (p && p.files_manifest && p.files_manifest.files) {
     const v = verifyFiles(p.files_manifest, p.canonical_root);
     drift = { ok: v.ok, changed: v.changed.length, missing: v.missing.length, unexpected: v.unexpected.length };
+    recordVerdict(p.canonical_root, {
+      worker_id: co.user_id, project_id: co.project_id,
+      verdict: v.ok ? 'clean' : 'drifted',
+      detail: `${v.changed.length}c/${v.missing.length}m/${v.unexpected.length}u`,
+    });
     if (!v.ok) {
       appendAudit(auditPath(root), {
         actor: 'watcher', action: 'checkin-drift',

@@ -14,6 +14,10 @@ import { loadLauncher } from './giant-launcher.mjs';
 import { readAudit, verifyAudit } from './giant-audit.mjs';
 import { scanProjectFiles, verifyFiles } from './giant-files.mjs';
 import { assessNeeds, machineCapabilities } from './giant-locker.mjs';
+import {
+  assertReexportAllowed, verifyGrantSignature, grantStatus, recordAcceptance,
+} from './giant-license.mjs';
+import { sealPayload, openPayload, isSealed } from './giant-seal.mjs';
 
 export const BUNDLE_FORMAT = 'irongiant-bundle/1.0';
 
@@ -81,7 +85,10 @@ export function scanForSecrets(text) {
 export function exportBundle(root, {
   includeContent = false, allowedPaths = null,
   maxFileBytes = 256 * 1024, maxTotalBytes = 10 * 1024 * 1024,
+  license = null,
 } = {}) {
+  // A licensed copy without 'redistribute' cannot mint new bundles.
+  assertReexportAllowed(root);
   const registryPath = join(root, 'state', 'registry.json');
   const registry = loadRegistry(registryPath);
   const { publicPem, privatePem, key_id } = ensureProjectKeys(
@@ -136,9 +143,14 @@ export function exportBundle(root, {
       contents[rel] = { sha256: sha256(data), b64: data.toString('base64') };
       total += data.length;
     }
+    // Client-bound encryption: when the grant names a recipient delivery
+    // key, the payload is sealed to it. Forwarded copies are ciphertext.
+    if (license && license.licensee && license.licensee.delivery_pubkey) {
+      contents = sealPayload(contents, license.licensee.delivery_pubkey);
+    }
   }
 
-  const sections = { registry, scope, launcher, events, audit, files: filesManifest, description, acl, contents, contents_skipped: skipped };
+  const sections = { registry, scope, launcher, events, audit, files: filesManifest, description, acl, contents, contents_skipped: skipped, grant: license };
   const checksums = Object.fromEntries(
     Object.entries(sections).map(([k, v]) => [k, sha256(canonicalize(v))]),
   );
@@ -200,7 +212,7 @@ export function pinSignerKey(trustedKeysPath, { key_id, public_pem, project_id, 
   return store.keys[key_id];
 }
 
-export function importBundle(bundlePath, targetRoot, { confirmed = false, trustedKeysPath } = {}) {
+export function importBundle(bundlePath, targetRoot, { confirmed = false, trustedKeysPath, deliveryPrivatePem = null } = {}) {
   let body;
   try { body = JSON.parse(readFileSync(bundlePath, 'utf8')); }
   catch (e) { fail(`cannot read bundle: ${e.message}`); }
@@ -256,8 +268,26 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
       requires_confirmation: true,
       signer_key_id: body.signer.key_id,
       project_id: body.project_id,
+      license: body.sections.grant
+        ? { serial: body.sections.grant.serial, licensee: body.sections.grant.licensee,
+            rights: body.sections.grant.rights, expires_at: body.sections.grant.expires_at }
+        : null,
+      sealed: isSealed(body.sections.contents),
       reason: 'key pinned; final human confirmation required',
     };
+  }
+
+  // license grant: if the bundle carries one, its signature must verify
+  // against the same pinned key, it must be live, and confirmation records
+  // the licensee's acceptance into the audit chain.
+  let acceptedLicense = null;
+  if (body.sections.grant) {
+    const g = body.sections.grant;
+    if (!verifyGrantSignature(g, pinned.public_pem))
+      fail('license grant signature invalid - forged or corrupted');
+    const st = grantStatus(g);
+    if (!st.live) fail(`license not live: ${st.reason}`);
+    acceptedLicense = g;
   }
 
   // write state into target root (no keys, no private material)
@@ -275,6 +305,8 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
   if (launcher.projects && launcher.projects[body.project_id])
     launcher.projects[body.project_id].canonical_root = targetRoot;
   writeFileSync(join(stateDir, 'launcher.json'), JSON.stringify(launcher, null, 2) + '\n', 'utf8');
+  if (acceptedLicense)
+    recordAcceptance(targetRoot, acceptedLicense);
   writeFileSync(join(stateDir, 'audit.jsonl'),
     body.sections.audit.map((e) => JSON.stringify(e)).join('\n') + (body.sections.audit.length ? '\n' : ''), 'utf8');
   if (body.sections.files)
@@ -288,7 +320,14 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
 
   // Restore embedded content: verify each payload's hash against the
   // manifest before writing, stay inside targetRoot via realpath.
-  const contents = body.sections.contents;
+  // Sealed bundles open only with the licensee's delivery private key -
+  // a forwarded bundle is ciphertext to anyone else.
+  let contents = body.sections.contents;
+  if (isSealed(contents)) {
+    if (!deliveryPrivatePem)
+      fail('bundle is sealed to the licensee delivery key - provide deliveryPrivatePem to open it');
+    contents = openPayload(contents, deliveryPrivatePem);
+  }
   const resolvedTarget = resolve(targetRoot);
   const restored = [], failed = [], tampered = [];
   if (contents) {
@@ -334,6 +373,11 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
       tools_missing_optional: needs.missing_optional,
       next_action: nextTask ? `task ${nextTask.task_id}: ${nextTask.name} (${nextTask.status})` : 'no tasks in registry',
       signer_trust: 'confirmed',
+      license: acceptedLicense
+        ? { serial: acceptedLicense.serial, licensee: acceptedLicense.licensee.id,
+            rights: acceptedLicense.rights, expires_at: acceptedLicense.expires_at,
+            accepted: true }
+        : null,
     },
   };
 }
