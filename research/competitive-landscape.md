@@ -176,6 +176,10 @@ coherent.
   HN, Indie Hackers, DEV.to, Cfx, WP ecosystem, MCP marketplaces,
   compliance circles): confirmed pain signals, community map, eight
   adjacent niches with fit ratings, six unfilled gaps, watch-list adds.
+- `research/audit-toolchain.md` — free/open-source tooling inventory
+  (SAST, secrets, deps, PBT, mutation, a11y, E2E, prose/license
+  compliance) mapped to each audit dimension for the CLI and the site,
+  with a ranked minimum stack and the manual layer no tool covers.
 
 ## Sources (key)
 
