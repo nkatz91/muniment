@@ -157,6 +157,22 @@ plus a security posture solo users can't get elsewhere. The risk is not
 "no market" - it is execution speed and keeping the combined surface
 coherent.
 
+## Related research (added 2026-12-22)
+
+- `research/distribution-landscape.md` — how comparable CLIs actually
+  ship (npm/SEA/binaries/installers/updaters; Vercel, Supabase, Stripe,
+  Turso, 1Password dissected) and the signing/reputation gate on
+  binaries.
+- `research/licensing-pricing-landscape.md` — license-key/LaaS and
+  supply-chain provenance vendors (Keygen, Devolens, LicenseSpring,
+  Cryptlex, Sigstore/SLSA, JFrog/Sonatype) with pricing tables; Lemon
+  Squeezy shutdown flag; eval/membership/deliverable pricing-band
+  recommendation.
+- `research/compliance-checklist.md` — jurisdiction-by-jurisdiction
+  obligations (accessibility, GDPR/CCPA, EAR export control,
+  auto-renewal/consumer law) for a US solo operator selling a crypto-
+  bearing downloadable + subscription service globally.
+
 ## Sources (key)
 
 - newruntime.com, dawnloop.ai, orisiegal.com - Mem0/Zep/Letta comparisons
