@@ -1,11 +1,11 @@
-# Iron Giant - Competitive Landscape Dossier
+# Muniment - Competitive Landscape Dossier
 
 Date: 2026-12-21. Author: Devin (research sweep, public sources only).
 Purpose: ground truth for "is this a legitimate product with a real need"
-and where Iron Giant must differentiate. Re-verify before any launch
+and where Muniment must differentiate. Re-verify before any launch
 decision - this space moves monthly.
 
-## What Iron Giant actually is, in market terms
+## What Muniment actually is, in market terms
 
 Not a memory tool, not an agent framework, not an observability platform.
 The closest honest category: **a local-first agent operations control
@@ -24,7 +24,7 @@ No surveyed product does all six. Several do two or three well.
 
 ### A. Task/session continuity for coding agents (closest competitors)
 
-| Product | What it does | Gaps vs Iron Giant |
+| Product | What it does | Gaps vs Muniment |
 |---|---|---|
 | **agentpack** (ihorponom) | Repo-native task state in `.agentpack/`; MCP tools record goal, decisions, dead ends, checkpoints; AGENTS.md/CLAUDE.md integration | Single-repo task scope only. No project perimeter, no isolation enforcement, no secrets model, no multi-agent coordinator, no dashboard, no signed bundles |
 | **ctx** (RiddhiKatarki) | Exports git metadata + modified files + prompt history + AI summary into a `.ctx` zip bundle; import elsewhere | Snapshot mover, not a control plane. No task lifecycle, no security perimeter, no watcher, no status visibility |
@@ -59,7 +59,7 @@ MCP (tool access), A2A v1.0 (agent handoff/discovery), ACP, ANP.
 Documented gaps in the wild: ambiguous Message/Artifact semantics,
 JSON-RPC vs enterprise routing, incomplete session management for
 long-running async work, no portable identity, no compliance metadata.
-These are layers Iron Giant can *use*; they do not replace it.
+These are layers Muniment can *use*; they do not replace it.
 
 ### E. The free incumbent: files + discipline
 
@@ -67,9 +67,9 @@ CLAUDE.md/AGENTS.md rules files, handoff summary rituals, `claude
 --resume`, session-end hooks. Zero cost, no install - the real competitor
 for casual users. Its failure modes (forgot the handoff, stale rules,
 no verification, no perimeter, wrong-project drift) are exactly what
-Iron Giant exists to remove.
+Muniment exists to remove.
 
-## Where everyone is weak - the gap Iron Giant targets
+## Where everyone is weak - the gap Muniment targets
 
 1. **No product joins coordination + perimeter + portability.**
    Memory tools store facts; task tools track tickets; governance
@@ -152,7 +152,7 @@ provenance + audit, portable across machines and agents.
 Legitimate product with a real need: **yes**, conditional. The need
 (context loss, perimeters, portability, agent oversight) is validated by
 dozens of funded competitors and open standards efforts. But nobody owns
-the intersection Iron Giant targets; the winning move is the combination
+the intersection Muniment targets; the winning move is the combination
 plus a security posture solo users can't get elsewhere. The risk is not
 "no market" - it is execution speed and keeping the combined surface
 coherent.
@@ -205,7 +205,7 @@ coherent.
   verify/receive funnel, CLA guidance, change-date/license picks,
   enforcement precedent (OpenTofu C&D) — plus ready-to-paste grant
   wording.
-- `research/name-audit.md` — trademark + namespace audit: IRON GIANT
+- `research/name-audit.md` — trademark + namespace audit: Muniment
   is a live Warner Bros USPTO mark in class 9 (unownable ceiling);
   Steel Trap survives legal but the metaphor argues against the
   free-reader posture; screened candidate table (muniment, chopmark,
@@ -215,6 +215,11 @@ coherent.
   source-code escrow adjacency, agent-governance growth), ranked
   differentiators, ICP table, channel-ranked marketing plan, and the
   launch sequence tied to the license/name decisions.
+- `research/go-to-market.md` — buyers-by-trigger table, paid-channel
+  economics (Reddit $0.60–1.80 CPC / $180–450 CPA vs newsletters
+  $200–3,700/issue vs Google $25–40 CPC), the one-page site structure
+  for the honest posture, and spend→revenue scenarios ($0 organic vs
+  $300–800 vs $2–3.5k/mo).
 
 ## Sources (key)
 

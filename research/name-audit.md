@@ -1,8 +1,8 @@
 # Name audit — Iron Giant / Steel Trap / research-backed candidates
 
-Date: 2026-12-22 · Author: Devin research thread · Status: analysis (owner decision)
+Date: 2026-12-22 · Author: Devin research thread · Status: DECIDED — **Muniment** adopted 2026-12-22 (repo-wide rename: `mun-*.mjs`, `mun` binary, `.mnb` bundles, `mun-sink`)
 
-Scope: is "Iron Giant" keepable? Is "Steel Trap" better? What else
+Scope: was "Iron Giant" keepable? Was "Steel Trap" better? What else
 survives trademark + namespace screening? "Traveler" (the handoff
 object) is settled category vocabulary and is NOT under review.
 
@@ -74,7 +74,7 @@ comes from. Every real word was checked live:
 | **tallystick** | Exchequer tally: contract carved into wood, split lengthwise — each party's half proves the whole; mismatch = fraud detected. 800 years of bipartite tamper-proof receipts. | taken | org taken | tallystick.dev registered | The signed-bundle + registry model, in wood. npm needs scoped/compound name. |
 | **assaymark** | The hallmark an assay office stamps after testing metal purity — certified attribution. | **FREE** | **FREE** | unknown (RDAP error) | Meaningful but clunky to say; "assay" alone is npm-taken. |
 | **privymark** | A mint's *secret* anti-counterfeit mark — the historical name for exactly what forensic watermarking is. | **FREE** | **FREE** | **privymark.dev FREE** | Technically perfect... but "privy" = outhouse in colloquial English. Liability. |
-| **chartulary** | The bound register where institutions kept copies of every title document — ig-sink *is* a chartulary. | **FREE** | org taken | **chartulary.dev FREE** | Deep-cut accurate; hardest to spell/pronounce of the list. |
+| **chartulary** | The bound register where institutions kept copies of every title document — mun-sink *is* a chartulary. | **FREE** | org taken | **chartulary.dev FREE** | Deep-cut accurate; hardest to spell/pronounce of the list. |
 | **gavelock** | Coined: gavel (governance) + lock (custody). | **FREE** | **FREE** | **gavelock.dev FREE** | Clean-slate trademarkable; generic-crypto vibes, no story. |
 | **sealship** | Coined: seal + relationship/workmanship. | **FREE** | — | unknown | Meh. |
 
