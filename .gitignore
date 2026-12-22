@@ -1,0 +1,20 @@
+# Runtime state - NEVER committed. Contains private signing keys,
+# password hashes, sessions, trusted-key pins, audit/disclosure/trust
+# ledgers, and license acceptance records.
+state/
+
+# Signed export bundles - carry full project payloads
+exports/
+
+# Import provenance - contains machine identifiers
+provenance/
+
+# Runtime metrics / event logs
+metrics/
+
+# Transfer staging
+transfer/
+
+# Node
+node_modules/
+*.log

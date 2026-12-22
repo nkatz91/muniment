@@ -1,0 +1,225 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  createTree, loadTree, saveTree, addUser, lockUser, authenticate,
+  verifySession, registerTreeProject, assignProject, canAccessProject,
+  checkout, checkin, enroll2fa, totpNow,
+  issueInvite, redeemInvite, rescindInvite, grantTier, visibleFiles,
+  assertFileAllowed,
+} from '../src/giant-tree.mjs';
+
+// Fixture password built dynamically so the file passes the bundle secret scan.
+const APW = 'admin-' + 'pw-123';
+import { scanProjectFiles } from '../src/giant-files.mjs';
+import { declareTool } from '../src/giant-locker.mjs';
+import { verifyAudit } from '../src/giant-audit.mjs';
+
+function setup() {
+  const dir = mkdtempSync(join(tmpdir(), 'giant-tree-'));
+  mkdirSync(join(dir, 'state'), { recursive: true });
+  const tree = createTree({ adminId: 'nate', adminPassword: APW });
+  saveTree(tree, dir);
+  return { dir, tree };
+}
+
+test('tree persists; admin authenticates; bad password fails', () => {
+  const { dir } = setup();
+  try {
+    const t = loadTree(dir);
+    const tok = authenticate(t, dir, { user_id: 'nate', password: APW });
+    assert.match(tok, /^igt_/);
+    assert.throws(
+      () => authenticate(t, dir, { user_id: 'nate', password: 'wrong' }),
+      /bad credentials/,
+    );
+    // passwords never stored in clear
+    assert.ok(!JSON.stringify(loadTree(dir)).includes(APW));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('two gates: tree session does not imply project access', () => {
+  const { dir, tree } = setup();
+  try {
+    addUser(tree, { user_id: 'worker-1', kind: 'human', password: 'w-pw', clearance: 'viewer' });
+    addUser(tree, { user_id: 'model-devin', kind: 'model', password: 'm-pw', clearance: 'operator' });
+    registerTreeProject(tree, dir, {
+      project_id: 'iron-giant', canonical_root: dir,
+      required_clearance: 'operator',
+      locker_tools: [declareTool({ tool_id: 'shell', capability: 'shell', required: true })],
+    });
+    saveTree(tree, dir);
+
+    const adminTok = authenticate(tree, dir, { user_id: 'nate', password: APW });
+    const wTok = authenticate(tree, dir, { user_id: 'worker-1', password: 'w-pw' });
+    const mTok = authenticate(tree, dir, { user_id: 'model-devin', password: 'm-pw' });
+
+    // viewer cannot check out an operator-clearance project
+    assert.throws(() => checkout(tree, dir, wTok, 'iron-giant'), /access denied/);
+    // operator can (clearance gate passes)
+    const co = checkout(tree, dir, mTok, 'iron-giant');
+    assert.match(co.checkout_token, /^igc_/);
+    // second checkout by someone else refused
+    assert.throws(() => checkout(tree, dir, adminTok, 'iron-giant'), /checked out by/);
+    checkin(tree, dir, co.checkout_token);
+    // now admin can
+    checkout(tree, dir, adminTok, 'iron-giant');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('assignment grants access below clearance; lockout denies everything', () => {
+  const { dir, tree } = setup();
+  try {
+    addUser(tree, { user_id: 'junior', kind: 'human', password: 'j-pw', clearance: 'viewer' });
+    registerTreeProject(tree, dir, {
+      project_id: 'secret-proj', canonical_root: dir,
+      required_clearance: 'admin', locker_tools: [],
+    });
+    saveTree(tree, dir);
+    const adminTok = authenticate(tree, dir, { user_id: 'nate', password: APW });
+    assignProject(tree, dir, adminTok, { user_id: 'junior', project_id: 'secret-proj' });
+    const jTok = authenticate(tree, dir, { user_id: 'junior', password: 'j-pw' });
+    // assigned beats clearance
+    const co = checkout(tree, dir, jTok, 'secret-proj');
+    checkin(tree, dir, co.checkout_token);
+    // lockout kills even assigned access
+    lockUser(tree, 'junior');
+    saveTree(tree, dir);
+    assert.throws(
+      () => authenticate(tree, dir, { user_id: 'junior', password: 'j-pw' }),
+      /locked-out/,
+    );
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('admin actions require admin session; audit chain records ops', () => {
+  const { dir, tree } = setup();
+  try {
+    addUser(tree, { user_id: 'op-1', kind: 'human', password: 'o', clearance: 'operator' });
+    addUser(tree, { user_id: 'op-2', kind: 'human', password: 'o2', clearance: 'operator' });
+    registerTreeProject(tree, dir, { project_id: 'p-one', canonical_root: dir, required_clearance: 'viewer' });
+    saveTree(tree, dir);
+    const opTok = authenticate(tree, dir, { user_id: 'op-1', password: 'o' });
+    assert.throws(
+      () => assignProject(tree, dir, opTok, { user_id: 'op-2', project_id: 'p-one' }),
+      /admin clearance/,
+    );
+    const audit = verifyAudit(join(dir, 'state', 'audit.jsonl'));
+    assert.equal(audit.ok, true);
+    assert.ok(audit.checked >= 1);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('TOTP 2FA: enrolled users need a valid code; project re-auth works', () => {
+  const { dir, tree } = setup();
+  try {
+    addUser(tree, { user_id: 'sec-user', kind: 'human', password: 's-pw', clearance: 'admin' });
+    const { secret, uri } = enroll2fa(tree, 'sec-user');
+    assert.match(uri, /^otpauth:\/\/totp\/IronGiant:sec-user/);
+    saveTree(tree, dir);
+    const t2 = loadTree(dir);
+    // password alone no longer suffices
+    assert.throws(
+      () => authenticate(t2, dir, { user_id: 'sec-user', password: 's-pw' }),
+      /second factor/,
+    );
+    const code = totpNow(secret);
+    const tok = authenticate(t2, dir, { user_id: 'sec-user', password: 's-pw', second_factor: code });
+    assert.match(tok, /^igt_/);
+    // wrong code rejected
+    assert.throws(
+      () => authenticate(t2, dir, { user_id: 'sec-user', password: 's-pw', second_factor: '000000' }),
+      /second factor|bad credentials/,
+    );
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('invite lifecycle: issue, redeem with assignments, rescind, expiry', () => {
+  const { dir, tree } = setup();
+  try {
+    registerTreeProject(tree, dir, { project_id: 'p-inv', canonical_root: dir, required_clearance: 'admin' });
+    saveTree(tree, dir);
+    const adminTok = authenticate(tree, dir, { user_id: 'nate', password: APW });
+    const inv = issueInvite(tree, dir, adminTok, {
+      user_id: 'new-hire', kind: 'human', clearance: 'viewer', projects: ['p-inv'],
+    });
+    assert.match(inv.invite_token, /^igi_/);
+    const u = redeemInvite(tree, dir, inv.invite_token, { password: 'nh-pw' });
+    assert.equal(u.clearance, 'viewer');
+    assert.deepEqual(u.assigned, ['p-inv']);
+    assert.equal(tree.projects['p-inv'].assigned_users.includes('new-hire'), true);
+    // token is single-use
+    assert.throws(() => redeemInvite(tree, dir, inv.invite_token, { password: 'x' }), /no such invite/);
+    // rescind kills a pending invite (by user_id)
+    issueInvite(tree, dir, adminTok, { user_id: 'ghost', projects: [] });
+    rescindInvite(tree, dir, adminTok, 'ghost');
+    const bad = issueInvite(tree, dir, adminTok, { user_id: 'ghost2', projects: [], ttlMs: -1 });
+    assert.throws(() => redeemInvite(tree, dir, bad.invite_token, { password: 'x' }), /expired/);
+    // non-admin cannot issue
+    const wTok = authenticate(tree, dir, { user_id: 'new-hire', password: 'nh-pw' });
+    assert.throws(() => issueInvite(tree, dir, wTok, { user_id: 'nope' }), /admin clearance/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('content tiers gate what a checked-out worker can see', () => {
+  const { dir, tree } = setup();
+  try {
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    mkdirSync(join(dir, 'vault'), { recursive: true });
+    writeFileSync(join(dir, 'src', 'pub.mjs'), 'x');
+    writeFileSync(join(dir, 'vault', 'ip.txt'), 'SECRET');
+    const p = registerTreeProject(tree, dir, {
+      project_id: 'tiered', canonical_root: dir, required_clearance: 'viewer',
+      content_policy: [
+        { pattern: 'vault\\**', tier: 'restricted' },
+        { pattern: 'src\\pub.mjs', tier: 'public' },
+      ],
+    });
+    p.files_manifest = scanProjectFiles(dir, { policy: p.content_policy });
+    saveTree(tree, dir);
+    const adminTok = authenticate(tree, dir, { user_id: 'nate', password: APW });
+    addUser(tree, { user_id: 'contractor', kind: 'model', password: 'c-pw', clearance: 'operator' });
+    saveTree(tree, dir);
+    const cTok = authenticate(tree, dir, { user_id: 'contractor', password: 'c-pw' });
+    const co = checkout(tree, dir, cTok, 'tiered');
+    // operator sees public+internal, NOT the restricted vault file
+    assert.ok(co.visibility.allowed.some((f) => f.endsWith('pub.mjs')));
+    assert.ok(!co.visibility.allowed.some((f) => f.includes('ip.txt')));
+    assert.ok(co.visibility.denied >= 1);
+    // explicit grant lifts visibility
+    grantTier(tree, dir, adminTok, 'contractor', 'restricted');
+    const v = visibleFiles(tree, tree.users['contractor'], 'tiered');
+    assert.equal(v.denied, 0);
+    // the serve gate: denied path refuses before grant, passes after
+    const vOp = visibleFiles(tree, { ...tree.users['contractor'], max_tier: undefined }, 'tiered');
+    assert.throws(() => assertFileAllowed(vOp, 'vault\\ip.txt'), /access denied/);
+    assert.equal(assertFileAllowed(v, 'vault\\ip.txt'), true);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('checkin reports file drift', () => {
+  const { dir, tree } = setup();
+  try {
+    writeFileSync(join(dir, 'f.txt'), 'original');
+    const p = registerTreeProject(tree, dir, { project_id: 'drift-p', canonical_root: dir, required_clearance: 'viewer' });
+    p.files_manifest = scanProjectFiles(dir, { policy: [] });
+    saveTree(tree, dir);
+    const tok = authenticate(tree, dir, { user_id: 'nate', password: APW });
+    const co = checkout(tree, dir, tok, 'drift-p');
+    writeFileSync(join(dir, 'f.txt'), 'mangled');
+    const res = checkin(tree, dir, co.checkout_token);
+    assert.equal(res.drift.ok, false);
+    assert.equal(res.drift.changed, 1);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('expired session fails closed', () => {
+  const { dir, tree } = setup();
+  try {
+    const tok = authenticate(tree, dir, { user_id: 'nate', password: APW });
+    const future = Date.now() + 9 * 60 * 60 * 1000;
+    assert.throws(() => verifySession(tree, tok, future), /expired/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

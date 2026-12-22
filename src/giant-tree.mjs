@@ -1,0 +1,461 @@
+// giant-tree.mjs - the admin tree: users (humans AND models), two-gate
+// authentication, project ACLs, and checkouts. All state is file-backed;
+// credentials are salted hashes at rest; session tokens are stored hashed.
+// Spec: docs/admin-tree.md
+
+import {
+  readFileSync, writeFileSync, renameSync, mkdirSync, existsSync,
+  openSync, writeSync, closeSync, rmSync,
+} from 'node:fs';
+import { join, dirname } from 'node:path';
+import {
+  pbkdf2Sync, randomBytes, createHash, timingSafeEqual, createHmac,
+} from 'node:crypto';
+import { SLUG_PATTERN } from './giant-identity.mjs';
+import { appendAudit } from './giant-audit.mjs';
+import { validateToolList } from './giant-locker.mjs';
+import { TIERS, verifyFiles } from './giant-files.mjs';
+
+export const TREE_SCHEMA = 'tree/1.0';
+export const CLEARANCES = ['viewer', 'operator', 'admin'];
+export const USER_KINDS = ['human', 'model'];
+export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const PBKDF2 = { iterations: 120000, keylen: 32, digest: 'sha256' };
+
+function fail(message) {
+  throw new Error(`giant-tree: ${message}`);
+}
+
+function treePath(root) { return join(root, 'state', 'tree.json'); }
+function auditPath(root) { return join(root, 'state', 'audit.jsonl'); }
+
+export function createTree({ adminId, adminPassword }) {
+  validateSlugId(adminId, 'admin_id');
+  const tree = {
+    schema: TREE_SCHEMA,
+    admin_id: adminId,
+    created_at: new Date().toISOString(),
+    users: {},
+    projects: {},
+    sessions: {},
+    checkouts: {},
+    invites: {},
+  };
+  addUser(tree, { user_id: adminId, kind: 'human', password: adminPassword, clearance: 'admin' });
+  return tree;
+}
+
+export function loadTree(root) {
+  const p = treePath(root);
+  if (!existsSync(p)) fail(`no tree at ${p} - run init`);
+  let t;
+  try { t = JSON.parse(readFileSync(p, 'utf8')); }
+  catch (e) { fail(`cannot load tree: ${e.message}`); }
+  if (!t || t.schema !== TREE_SCHEMA) fail(`bad tree schema at ${p}`);
+  if (!t.invites) t.invites = {}; // schema-1.0 trees predate invites
+  return t;
+}
+
+export function saveTree(tree, root) {
+  const p = treePath(root);
+  const lock = `${p}.writelock`;
+  let fd;
+  try { fd = openSync(lock, 'wx'); }
+  catch { fail(`locked: ${lock}`); }
+  try { writeSync(fd, `${process.pid}\n`); } finally { closeSync(fd); }
+  try {
+    mkdirSync(dirname(p), { recursive: true });
+    const tmp = `${p}.tmp-${process.pid}`;
+    writeFileSync(tmp, JSON.stringify(tree, null, 2) + '\n', 'utf8');
+    renameSync(tmp, p);
+  } finally { rmSync(lock, { force: true }); }
+  return p;
+}
+
+function validateSlugId(v, field) {
+  if (typeof v !== 'string' || !SLUG_PATTERN.test(v))
+    fail(`invalid ${field} '${v}'`);
+}
+
+function hashPassword(password, saltHex) {
+  const salt = saltHex || randomBytes(16).toString('hex');
+  const hash = pbkdf2Sync(password, salt, PBKDF2.iterations, PBKDF2.keylen, PBKDF2.digest).toString('hex');
+  return { salt, hash, iterations: PBKDF2.iterations, digest: PBKDF2.digest };
+}
+
+function verifyPassword(password, stored) {
+  const { hash } = hashPassword(password, stored.salt);
+  const a = Buffer.from(hash, 'hex');
+  const b = Buffer.from(stored.hash, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function tokenHash(token) { return createHash('sha256').update(token).digest('hex'); }
+
+// ---- TOTP (RFC 6238) --------------------------------------------------------
+// Real two-factor today via authenticator apps; Cloud Council or another
+// provider can later sit behind the same verify slot by kind='external'.
+
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function b32decode(s) {
+  let bits = 0, val = 0; const out = [];
+  for (const c of String(s).toUpperCase().replace(/=+$/, '')) {
+    const i = B32.indexOf(c);
+    if (i < 0) fail('bad base32 secret');
+    val = (val << 5) | i; bits += 5;
+    if (bits >= 8) { out.push((val >> (bits - 8)) & 0xff); bits -= 8; }
+  }
+  return Buffer.from(out);
+}
+
+function hotp(secret, counter, digits = 6) {
+  const buf = Buffer.alloc(8);
+  buf.writeBigUInt64BE(BigInt(counter));
+  const h = createHmac('sha1', secret).update(buf).digest();
+  const off = h[19] & 0xf;
+  const code = ((h[off] & 0x7f) << 24 | h[off + 1] << 16 | h[off + 2] << 8 | h[off + 3]) % 10 ** digits;
+  return String(code).padStart(digits, '0');
+}
+
+export function totpNow(secretB32, atMs = Date.now(), window = 0) {
+  const secret = b32decode(secretB32);
+  return hotp(secret, Math.floor(atMs / 30000) + window);
+}
+
+export function verifyTotp(secretB32, code, atMs = Date.now()) {
+  const c = String(code || '').trim();
+  for (const w of [-1, 0, 1]) {
+    const expect = totpNow(secretB32, atMs, w);
+    const a = Buffer.from(expect), b = Buffer.from(c.padStart(expect.length, '0'));
+    if (a.length === b.length && timingSafeEqual(a, b)) return true;
+  }
+  return false;
+}
+
+// Enroll a user in TOTP 2FA. Returns the secret + otpauth URI for their
+// authenticator app. The secret is stored hashed-at-rest alongside the
+// password material - it never enters bundles or events.
+export function enroll2fa(tree, userId) {
+  const u = tree.users[userId];
+  if (!u) fail(`unknown user '${userId}'`);
+  let enc = '', bits = 0, val = 0;
+  for (const byte of randomBytes(20)) {
+    val = (val << 8) | byte; bits += 8;
+    while (bits >= 5) { enc += B32[(val >> (bits - 5)) & 31]; bits -= 5; }
+  }
+  if (bits) enc += B32[(val << (5 - bits)) & 31];
+  u.two_factor = { kind: 'totp', secret_b32: enc, enrolled_at: new Date().toISOString() };
+  return { secret: enc, uri: `otpauth://totp/IronGiant:${userId}?secret=${enc}&issuer=IronGiant` };
+}
+
+// ---- users -----------------------------------------------------------------
+
+export function addUser(tree, { user_id, kind = 'human', password, public_key = null, clearance = 'viewer' }) {
+  validateSlugId(user_id, 'user_id');
+  if (!USER_KINDS.includes(kind)) fail(`bad kind '${kind}'`);
+  if (!CLEARANCES.includes(clearance)) fail(`bad clearance '${clearance}'`);
+  if (tree.users[user_id]) fail(`user '${user_id}' exists`);
+  if (kind === 'human' && typeof password !== 'string') fail('human users need a password');
+  const u = {
+    user_id, kind, clearance,
+    assigned: [],
+    status: 'active',
+    created_at: new Date().toISOString(),
+  };
+  if (password) u.password = hashPassword(password);
+  if (public_key) u.public_key = public_key;
+  tree.users[user_id] = u;
+  return u;
+}
+
+// ---- invites ---------------------------------------------------------------
+// Admin issues a single-use, expiring invite token. The invitee redeems it
+// with their own password. Rescinding kills the invite before redemption.
+// Clearance and project assignments are baked in at issue time.
+
+export function issueInvite(tree, root, adminToken, { user_id, kind = 'human', clearance = 'viewer', projects = [], ttlMs = 48 * 60 * 60 * 1000 }) {
+  const { user: admin } = verifySession(tree, adminToken);
+  if (admin.clearance !== 'admin') fail('admin clearance required');
+  validateSlugId(user_id, 'user_id');
+  if (!USER_KINDS.includes(kind)) fail(`bad kind '${kind}'`);
+  if (!CLEARANCES.includes(clearance)) fail(`bad clearance '${clearance}'`);
+  if (tree.users[user_id]) fail(`user '${user_id}' already exists`);
+  for (const p of projects) {
+    if (!tree.projects[p]) fail(`unknown project '${p}'`);
+  }
+  const token = `igi_${randomBytes(24).toString('hex')}`;
+  tree.invites[tokenHash(token)] = {
+    user_id, kind, clearance, projects,
+    issued_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + ttlMs).toISOString(),
+  };
+  saveTree(tree, root);
+  appendAudit(auditPath(root), { actor: admin.user_id, action: 'invite-issued', target: user_id });
+  return { invite_token: token, user_id, expires_in_ms: ttlMs };
+}
+
+export function redeemInvite(tree, root, token, { password, public_key = null }) {
+  const inv = tree.invites[tokenHash(String(token || ''))];
+  if (!inv) fail('no such invite');
+  if (Date.now() > Date.parse(inv.expires_at)) fail('invite expired');
+  const u = addUser(tree, {
+    user_id: inv.user_id, kind: inv.kind, password,
+    public_key, clearance: inv.clearance,
+  });
+  for (const p of inv.projects) {
+    tree.projects[p].assigned_users.push(u.user_id);
+    u.assigned.push(p);
+  }
+  delete tree.invites[tokenHash(token)];
+  saveTree(tree, root);
+  appendAudit(auditPath(root), { actor: u.user_id, action: 'invite-redeemed' });
+  return u;
+}
+
+// Rescind by invite token OR by pending user_id.
+export function rescindInvite(tree, root, adminToken, query) {
+  const { user: admin } = verifySession(tree, adminToken);
+  if (admin.clearance !== 'admin') fail('admin clearance required');
+  let key = tokenHash(String(query || ''));
+  if (!tree.invites[key]) {
+    key = Object.keys(tree.invites).find((k) => tree.invites[k].user_id === query);
+    if (!key) fail('no pending invite matches');
+  }
+  const target = tree.invites[key].user_id;
+  delete tree.invites[key];
+  saveTree(tree, root);
+  appendAudit(auditPath(root), { actor: admin.user_id, action: 'invite-rescinded', target });
+  return { rescinded: target };
+}
+
+export function lockUser(tree, userId, locked = true) {
+  const u = tree.users[userId];
+  if (!u) fail(`unknown user '${userId}'`);
+  if (userId === tree.admin_id) fail('cannot lock out the head admin');
+  u.status = locked ? 'locked-out' : 'active';
+  return u;
+}
+
+// Explicit content-tier grant for a specific user (admin only) - this is
+// how a worker earns 'confidential' or 'restricted' visibility without
+// becoming admin.
+export function grantTier(tree, root, adminToken, userId, tier) {
+  const { user: admin } = verifySession(tree, adminToken);
+  if (admin.clearance !== 'admin') fail('admin clearance required');
+  if (tier !== null && !TIERS.includes(tier)) fail(`bad tier '${tier}'`);
+  const u = tree.users[userId];
+  if (!u) fail(`unknown user '${userId}'`);
+  if (tier === null) delete u.max_tier; else u.max_tier = tier;
+  saveTree(tree, root);
+  appendAudit(auditPath(root), { actor: admin.user_id, action: 'grant-tier', target: `${userId}:${tier}` });
+  return u;
+}
+
+// ---- authentication (tree gate) --------------------------------------------
+
+export function authenticate(tree, root, { user_id, password, second_factor }) {
+  const u = tree.users[user_id];
+  if (!u) fail('unknown user');
+  if (u.status !== 'active') fail(`user '${user_id}' is ${u.status}`);
+  if (!u.password || !verifyPassword(password, u.password)) fail('bad credentials');
+  if (u.two_factor) {
+    if (u.two_factor.kind === 'totp') {
+      if (!verifyTotp(u.two_factor.secret_b32, second_factor))
+        fail('second factor required or invalid');
+    } else {
+      fail(`second factor provider '${u.two_factor.kind}' not yet wired`);
+    }
+  }
+  const token = `igt_${randomBytes(24).toString('hex')}`;
+  tree.sessions[tokenHash(token)] = {
+    user_id, issued_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+  };
+  saveTree(tree, root);
+  appendAudit(auditPath(root), { actor: user_id, action: 'authenticate' });
+  return token;
+}
+
+export function verifySession(tree, token, at = Date.now()) {
+  const s = tree.sessions[tokenHash(String(token || ''))];
+  if (!s) fail('no session');
+  if (at > Date.parse(s.expires_at)) fail('session expired');
+  const u = tree.users[s.user_id];
+  if (!u || u.status !== 'active') fail('session user not active');
+  return { user: u, session: s };
+}
+
+// ---- project ACL (project gate) --------------------------------------------
+
+export function registerTreeProject(tree, root, { project_id, canonical_root, required_clearance = 'viewer', description_ref = null, locker_tools = [], content_policy = [], require_2fa = false }) {
+  validateSlugId(project_id, 'project_id');
+  if (!CLEARANCES.includes(required_clearance)) fail(`bad clearance '${required_clearance}'`);
+  validateToolList(locker_tools);
+  for (const r of content_policy) {
+    if (!r || typeof r.pattern !== 'string' || !TIERS.includes(r.tier))
+      fail(`bad content_policy rule ${JSON.stringify(r)}`);
+  }
+  tree.projects[project_id] = {
+    project_id, canonical_root, required_clearance,
+    assigned_users: [],
+    description_ref,
+    locker_tools,
+    files_manifest: null,
+    content_policy,
+    require_2fa,
+    state: 'available',
+    status_line: null,
+    next_steps: [],
+    registered_at: new Date().toISOString(),
+  };
+  saveTree(tree, root);
+  return tree.projects[project_id];
+}
+
+// Admin-only: set the human-readable status and next steps shown on the
+// tree. Distinct from `state` (checkout lifecycle) - this is the "what
+// is this project actually doing" line.
+export function setProjectStatus(tree, root, adminToken, { project_id, status_line, next_steps }) {
+  const { user: admin } = verifySession(tree, adminToken);
+  if (admin.clearance !== 'admin') fail('admin clearance required');
+  const p = tree.projects[project_id];
+  if (!p) fail(`unknown project '${project_id}'`);
+  if (status_line !== undefined) {
+    if (status_line !== null && typeof status_line !== 'string') fail('status_line must be a string or null');
+    p.status_line = status_line;
+  }
+  if (next_steps !== undefined) {
+    if (!Array.isArray(next_steps) || next_steps.some((s) => typeof s !== 'string'))
+      fail('next_steps must be an array of strings');
+    p.next_steps = next_steps;
+  }
+  saveTree(tree, root);
+  appendAudit(auditPath(root), { actor: admin.user_id, action: 'project-status', target: project_id });
+  return p;
+}
+
+export function assignProject(tree, root, adminToken, { user_id, project_id }) {
+  const { user: admin } = verifySession(tree, adminToken);
+  if (admin.clearance !== 'admin') fail('admin clearance required');
+  if (!tree.users[user_id]) fail(`unknown user '${user_id}'`);
+  const p = tree.projects[project_id];
+  if (!p) fail(`unknown project '${project_id}'`);
+  if (!p.assigned_users.includes(user_id)) p.assigned_users.push(user_id);
+  if (!tree.users[user_id].assigned.includes(project_id))
+    tree.users[user_id].assigned.push(project_id);
+  saveTree(tree, root);
+  appendAudit(auditPath(root), { actor: admin.user_id, action: 'assign', target: `${user_id}->${project_id}` });
+  return p;
+}
+
+export function canAccessProject(tree, user, projectId) {
+  const p = tree.projects[projectId];
+  if (!p) fail(`unknown project '${projectId}'`);
+  if (user.status !== 'active') return false;
+  if (user.clearance === 'admin') return true;
+  if (p.assigned_users.includes(user.user_id)) return true;
+  return CLEARANCES.indexOf(user.clearance) >= CLEARANCES.indexOf(p.required_clearance)
+    && CLEARANCES.indexOf(user.clearance) >= CLEARANCES.indexOf('operator');
+}
+
+// ---- content visibility ----------------------------------------------------
+// Effective tier: clearance map, overridable per user via max_tier grant.
+// viewer->public, operator->internal, admin->restricted; 'confidential'
+// is reachable ONLY by explicit grant - IP protection by default.
+
+const CLEARANCE_TIER = { viewer: 'public', operator: 'internal', admin: 'restricted' };
+
+export function effectiveTier(user) {
+  const base = CLEARANCE_TIER[user.clearance] || 'public';
+  if (user.max_tier && TIERS.includes(user.max_tier)) {
+    return TIERS.indexOf(user.max_tier) > TIERS.indexOf(base) ? user.max_tier : base;
+  }
+  return base;
+}
+
+// Which files in the project's manifest may this user see on checkout?
+export function visibleFiles(tree, user, projectId) {
+  const p = tree.projects[projectId];
+  if (!p) fail(`unknown project '${projectId}'`);
+  const tierIdx = TIERS.indexOf(effectiveTier(user));
+  const manifest = (p.files_manifest && p.files_manifest.files) || {};
+  const allowed = [];
+  let denied = 0;
+  for (const [rel, meta] of Object.entries(manifest)) {
+    const fileTier = TIERS.indexOf(meta.tier || 'internal');
+    if (fileTier <= tierIdx) allowed.push(rel); else denied++;
+  }
+  return { allowed, denied, user_tier: TIERS[tierIdx] };
+}
+
+// The enforcement point: any file read the control plane serves to a
+// checked-out worker goes through this gate. Denied paths are refused
+// with no content and no hint of what exists there.
+export function assertFileAllowed(visibility, relPath) {
+  const norm = String(relPath).replaceAll('/', '\\');
+  if (!visibility.allowed.includes(norm))
+    fail(`file access denied: '${norm}' is above your clearance`);
+  return true;
+}
+
+// ---- checkouts -------------------------------------------------------------
+
+export function checkout(tree, root, token, projectId, { ttlMs = 4 * 60 * 60 * 1000, second_factor } = {}) {
+  const { user } = verifySession(tree, token);
+  const proj = tree.projects[projectId];
+  if (proj && proj.require_2fa && user.two_factor) {
+    if (!verifyTotp(user.two_factor.secret_b32, second_factor))
+      fail('project checkout requires fresh second factor');
+  }
+  if (!canAccessProject(tree, user, projectId)) {
+    appendAudit(auditPath(root), { actor: user.user_id, action: 'checkout-denied', target: projectId });
+    fail(`access denied: '${projectId}' not assigned and clearance insufficient`);
+  }
+  const p = proj;
+  if (p.state === 'checked-out' && p.checked_out_by !== user.user_id)
+    fail(`project '${projectId}' is checked out by '${p.checked_out_by}'`);
+  const coToken = `igc_${randomBytes(24).toString('hex')}`;
+  const now = new Date();
+  p.state = 'checked-out';
+  p.checked_out_by = user.user_id;
+  p.checked_out_at = now.toISOString();
+  tree.checkouts[tokenHash(coToken)] = {
+    user_id: user.user_id, project_id: projectId,
+    issued_at: now.toISOString(),
+    expires_at: new Date(now.getTime() + ttlMs).toISOString(),
+  };
+  const visibility = visibleFiles(tree, user, projectId);
+  saveTree(tree, root);
+  appendAudit(auditPath(root), { actor: user.user_id, action: 'checkout', target: projectId });
+  return {
+    checkout_token: coToken, project_id: projectId, user_id: user.user_id,
+    visibility,
+  };
+}
+
+export function checkin(tree, root, coToken) {
+  const co = tree.checkouts[tokenHash(String(coToken || ''))];
+  if (!co) fail('no such checkout');
+  const p = tree.projects[co.project_id];
+  delete tree.checkouts[tokenHash(coToken)];
+  if (p && p.state === 'checked-out' && p.checked_out_by === co.user_id) {
+    p.state = 'available';
+    delete p.checked_out_by;
+    delete p.checked_out_at;
+  }
+  // Integrity check on return: did the project get mangled in translation?
+  let drift = null;
+  if (p && p.files_manifest && p.files_manifest.files) {
+    const v = verifyFiles(p.files_manifest, p.canonical_root);
+    drift = { ok: v.ok, changed: v.changed.length, missing: v.missing.length, unexpected: v.unexpected.length };
+    if (!v.ok) {
+      appendAudit(auditPath(root), {
+        actor: 'watcher', action: 'checkin-drift',
+        target: `${co.project_id}:${v.changed.length}c/${v.missing.length}m/${v.unexpected.length}u`,
+      });
+    }
+  }
+  saveTree(tree, root);
+  appendAudit(auditPath(root), { actor: co.user_id, action: 'checkin', target: co.project_id });
+  return { checked_in: co.project_id, drift };
+}

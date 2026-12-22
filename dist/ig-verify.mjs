@@ -1,0 +1,149 @@
+// ig-verify.mjs - standalone Iron Giant imported-copy verifier. Zero
+// dependencies, Node 18+ stdlib only. Audits a restored project root and
+// reports whether context survived the transfer intact.
+//
+//   node ig-verify.mjs <project-root>
+//
+// Checks: file manifest hashes, audit hash chain, event stream parseability,
+// registry coherence + resolvable next action, ACL sanity (users present,
+// no secret material leaked), trusted signer pin, scope + description.
+// Prints a per-category report and a final CONTEXT: INTACT | DEGRADED verdict.
+
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { join, resolve, relative, sep } from 'node:path';
+import { createHash } from 'node:crypto';
+
+const GENESIS = '0'.repeat(64);
+const sha256 = (d) => createHash('sha256').update(d).digest('hex');
+
+function canonicalize(v) {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return `[${v.map(canonicalize).join(',')}]`;
+  return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonicalize(v[k])}`).join(',')}}`;
+}
+
+const auditHash = (e) => sha256(canonicalize({
+  seq: e.seq, ts: e.ts, actor: e.actor, action: e.action,
+  target: e.target, prev_hash: e.prev_hash,
+}));
+
+const SECRET_RE = /(private_key|password_hash|totp_secret|two_factor.*secret|BEGIN .*PRIVATE)/i;
+
+const root = resolve(process.argv[2] || '.');
+if (!existsSync(root)) { console.error(`ig-verify: no such dir: ${root}`); process.exit(1); }
+
+const results = [];
+const check = (name, ok, detail) => { results.push({ name, ok, detail }); console.log(`${ok ? '  ok ' : '  BAD'} ${name}: ${detail}`); };
+const readJson = (p) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
+const readJsonl = (p) => {
+  if (!existsSync(p)) return null;
+  const out = [];
+  for (const line of readFileSync(p, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try { out.push(JSON.parse(line)); } catch { return { parse_error: line.slice(0, 60) }; }
+  }
+  return out;
+};
+
+// --- registry -----------------------------------------------------------
+const reg = readJson(join(root, 'state', 'registry.json'));
+const regId = reg?.project?.project_id || 'unknown';
+if (!reg) check('registry', false, 'state/registry.json missing or unreadable');
+else {
+  const tasks = Object.values(reg.tasks || {});
+  const next = tasks.find((t) => t.status === 'active') || tasks.find((t) => t.status === 'pending');
+  check('registry', !!reg.project,
+    `project '${reg.project?.project_id}' | ${tasks.length} tasks | root claim '${reg.project?.canonical_root}' | imported ${reg.imported ? reg.imported.at : 'no'}`);
+  check('next_action', !!next, next ? `task ${next.task_id}: ${next.name} (${next.status})` : 'none resolvable');
+}
+
+// --- file manifest ------------------------------------------------------
+const filesDoc = readJson(join(root, 'state', 'files.json'));
+if (!filesDoc || !filesDoc.files) check('file_manifest', false, 'state/files.json missing');
+else {
+  let ok = 0, modified = 0; const missing = [];
+  for (const [rel, meta] of Object.entries(filesDoc.files)) {
+    const p = join(root, rel);
+    if (!existsSync(p)) { missing.push(rel); continue; }
+    sha256(readFileSync(p)) === meta.sha256 ? ok++ : modified++;
+  }
+  // foreign files: on disk but neither in the manifest nor in the receiver's
+  // own record of what it restored -> not attributable to the bundle.
+  const importReport = readJson(join(root, 'state', 'import-report.json'));
+  const norm = (p) => p.split('\\').join('/');
+  const manifestSet = new Set(Object.keys(filesDoc.files).map(norm));
+  const restoredSet = new Set((importReport?.restored || []).map(norm));
+  const foreign = [], unmanifested = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const abs = join(dir, e.name);
+      const rel = norm(relative(root, abs));
+      if (e.isDirectory()) { if (rel !== 'state' && rel !== 'node_modules') walk(abs); continue; }
+      if (manifestSet.has(rel)) continue;
+      (restoredSet.has(rel) ? unmanifested : foreign).push(rel);
+    }
+  };
+  walk(root);
+  check('file_manifest', missing.length === 0 && modified === 0,
+    `${ok} verified | ${missing.length} missing | ${modified} modified | ${unmanifested.length} unmanifested-bundle-carried${missing.length ? ' | missing: ' + missing.slice(0, 3).join(',') : ''}`);
+  check('foreign_files', foreign.length === 0,
+    foreign.length === 0 ? 'none — everything on disk is attributable to the bundle'
+      : `${foreign.length} foreign files not attributable to bundle: ${foreign.slice(0, 5).join(', ')}`);
+}
+
+// --- audit chain ---------------------------------------------------------
+const audit = readJsonl(join(root, 'state', 'audit.jsonl'));
+if (!audit) check('audit_chain', false, 'state/audit.jsonl missing');
+else if (audit.parse_error) check('audit_chain', false, `unparseable line: ${audit.parse_error}`);
+else {
+  let prev = GENESIS, firstBad = null;
+  for (const e of audit) {
+    if (e.prev_hash !== prev || auditHash(e) !== e.hash) { firstBad = e.seq; break; }
+    prev = e.hash;
+  }
+  check('audit_chain', firstBad === null, `${audit.length} entries | ${firstBad === null ? 'chain verified' : `BROKEN at seq ${firstBad}`}`);
+}
+
+// --- events --------------------------------------------------------------
+const events = readJsonl(join(root, 'state', 'events.jsonl'));
+if (!events) check('events', false, 'state/events.jsonl missing');
+else if (events.parse_error) check('events', false, `unparseable line: ${events.parse_error}`);
+else check('events', true, `${events.length} events parse cleanly`);
+
+// --- acl / secrets hygiene ----------------------------------------------
+const acl = readJson(join(root, 'state', 'acl.json'));
+if (!acl) check('acl', false, 'state/acl.json missing');
+else {
+  const assigned = acl.assigned_users || Object.keys(acl.users || {});
+  const tools = (acl.locker_tools || []).map((t) => t.tool_id);
+  const blob = JSON.stringify(acl);
+  check('acl', assigned.length > 0 && !!acl.required_clearance && !SECRET_RE.test(blob),
+    `clearance '${acl.required_clearance}' | assigned [${assigned.join(', ')}] | tools [${tools.join(', ')}] | secret scan: ${SECRET_RE.test(blob) ? 'LEAK FOUND' : 'clean'}`);
+}
+
+// --- trust pin + scope + description ------------------------------------
+const trusted = readJson(join(root, 'state', 'trusted-keys.json'));
+const keys = trusted ? Object.keys(trusted.keys || {}) : [];
+check('trusted_signer', keys.length > 0, keys.length ? `pinned: ${keys.join(', ')}` : 'no pinned signer');
+
+const scope = readJson(join(root, 'state', 'scope.json'));
+const scopeOk = !!scope && !!scope.signature && !!scope.key_id
+  && scope.manifest?.project_id === regId;
+check('scope', scopeOk,
+  scopeOk ? `signed scope, signer ${scope.key_id}, project match`
+    : !scope ? 'not carried by bundle'
+      : `incomplete — signature:${!!scope.signature} key_id:${!!scope.key_id} project:${scope.manifest?.project_id}`);
+
+const desc = join(root, 'docs', `project-${regId}.md`);
+check('description', existsSync(desc) && statSync(desc).size > 0,
+  existsSync(desc) ? `${statSync(desc).size} bytes` : 'missing');
+
+// --- verdict --------------------------------------------------------------
+const bad = results.filter((r) => !r.ok);
+console.log(`\n=== CONTEXT ===`);
+console.log(JSON.stringify({
+  root, checked: results.length, failed: bad.length,
+  verdict: bad.length === 0 ? 'INTACT' : 'DEGRADED',
+  degraded: bad.map((r) => r.name),
+}, null, 1));
+process.exit(bad.length === 0 ? 0 : 3);
