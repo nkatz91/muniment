@@ -193,6 +193,11 @@ coherent.
   licensed protection toolkits, watermarking vendors, forensics/GRC/
   insider-risk), what drives the 10-50x assurance premium, revised
   bands for the base+seats+projects model.
+- `research/external-audit-options.md` — accredited auditor and
+  certification landscape (Cure53/ToB-class boutiques, SOC 2/ISO 27001
+  bodies, pentest cost bands) plus the free paths that unlock only
+  with a public repo (OSTIF, Alpha-Omega, HackerOne CE, university
+  capstones) — sequenced from $0 self-audit to enterprise attestations.
 
 ## Sources (key)
 
