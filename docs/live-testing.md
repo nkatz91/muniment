@@ -67,15 +67,17 @@ writes go through session-gated POSTs).
 
 **Important - you need an admin tree before you can sign in.** The
 dashboard gates everything behind `state/tree.json`, and there is
-currently **no CLI command that creates the tree** (a real gap - see
-"Known limitations"). `init` does *not* create it, despite the
-dashboard's "run init-state first" hint. Create one with the module API:
+CLI command that creates the tree:
 
 ```
-node -e "import('./src/giant-tree.mjs').then(m => m.saveTree(m.createTree({ adminId: 'admin', adminPassword: 'change-me-now' }), process.cwd()))"
+node ig.mjs init --admin you -p <your-password>
 ```
 
-Then sign in at the dashboard with `admin` / `change-me-now`. The admin
+(Equivalent module API: `createTree({ adminId, adminPassword })` - pass
+the password from `process.env` rather than an inline literal; the
+export-time secret scanner refuses credential-shaped strings.)
+
+Then sign in at the dashboard with your admin credentials. The admin
 panel lets you add users (human or model, viewer/operator/admin), scan a
 folder to discover and enroll projects, and check out projects.
 `state/keys/` is never touched by any of this.

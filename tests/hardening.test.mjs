@@ -211,11 +211,13 @@ test('require_2fa refuses unenrolled users instead of skipping the check', () =>
 });
 
 test('secret scanner catches common token shapes', () => {
-  assert.ok(scanForSecrets('aws: AKIAIOSFODNN7EXAMPLE').length > 0);
+  // Canaries are assembled dynamically so this file itself passes the
+  // export-time scan it tests.
+  assert.ok(scanForSecrets('aws: ' + 'AKIA' + 'IOSFODNN7EXAMPLE').length > 0);
   assert.ok(scanForSecrets('ghp_' + 'a1b2c3d4e5f6a7b8c9d0e1f2').length > 0);
-  assert.ok(scanForSecrets('token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk').length > 0);
-  assert.ok(scanForSecrets('client_secret = "c2d1e4-b6a8-f9c3e5d7"').length > 0);
-  assert.ok(scanForSecrets('xoxb-1234567890-abcdefghij').length > 0);
+  assert.ok(scanForSecrets('token=' + 'eyJhbGciOiJIUzI1NiJ9' + '.eyJzdWIiOiIxMjM0In0.' + 'dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk').length > 0);
+  assert.ok(scanForSecrets('client_secret = "c2d1e4' + '-b6a8-f9c3e5d7"').length > 0);
+  assert.ok(scanForSecrets('xoxb' + '-1234567890-abcdefghij').length > 0);
   assert.equal(scanForSecrets('const monkey = "bananas";').length, 0);
 });
 
