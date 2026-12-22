@@ -100,7 +100,7 @@ Sending proprietary code or project state to a contractor, external agent, or li
 
 ### Plan Notes
 - **What `ig-sink` sees:** The licensing service verifies Ed25519 signatures and stores anchor heads, signed grants, and holder receipts. It never sees plaintext project content or private keys.
-- **How seat caps work:** When a grant names a `registry_url`, receiving copies sign a registration with their Ed25519 holder key. Within `max_holders` and plan limits, the sink issues a signed seat receipt stored in `state/registry-receipt.json`. Over-cap registrations are refused a receipt (HTTP 403); the copy is not bricked, but runs unattested and attributable.
+- **How seat caps work:** When a grant names a `registry_url`, receiving copies sign a registration with their Ed25519 holder key. Within `max_holders` and plan limits, the sink issues a seat receipt (a sha256 fingerprint, not a sink signature) stored in `state/registry-receipt.json`. Over-cap registrations are refused a receipt (HTTP 403); the copy is not bricked, but runs unattested and attributable.
 - **Self-hosted option:** `ig sink` (`dist/ig-sink.mjs`) can also be run on your own infrastructure with `--seed` to register project public keys and plan limits.
 - **Taxes & billing:** Checkout and global sales tax are handled by our Merchant of Record (`[MOR_PROVIDER: Lemon Squeezy / Paddle]`).
 
@@ -291,7 +291,7 @@ No. A legitimately signed older bundle replays cleanly if re-imported. `exported
 `ig-sink` performs three jobs:
 1. **Anchor store (`POST /anchor`):** Stores signed audit-chain heads monotonically per project. Any sequence number lower than the stored head is refused as a rollback.
 2. **Grant registry (`POST /grant`):** Verifies signed grants against seeded licensor public keys and enforces plan limits (`max_grants`, `max_holders_per_grant`, `max_seats_total`).
-3. **Holder registry (`POST /register`):** Enforces `max_holders` by issuing signed seat receipts up to the cap and refusing over-cap requests (HTTP 403).
+3. **Holder registry (`POST /register`):** Enforces `max_holders` by issuing seat receipts (sha256 fingerprints) up to the cap and refusing over-cap requests (HTTP 403).
 
 `ig-sink` never accepts public keys over the wire (accounts are seeded by the operator) and never sees plaintext project content. It does not brick copies that fail to register or never contact the registry — those copies simply hold no seat receipt and run unattested.
 
