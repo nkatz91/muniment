@@ -208,6 +208,80 @@ switch (cmd) {
     } else fail('usage: ig locker <list|declare|approve|refuse-tool|request|decide|checkout|return>');
     break;
   }
+  case 'comment': {
+    // ig comment add|list|moderate|queue
+    const C = await import('./src/giant-comments.mjs');
+    const t = await treeModules();
+    const tree = t.loadTree(ROOT);
+    const sub = args[0];
+    const token = await authenticateUser(tree, ROOT);
+    if (sub === 'add') {
+      const qs = flag('--questions') ? JSON.parse(flag('--questions')) : (flag('--question') ? [flag('--question')] : []);
+      out(C.addComment(tree, ROOT, token, {
+        project_id: flag('--project') || fail('--project required'),
+        task_id: flag('--task') || null,
+        text: flag('--text') || flag('--comment') || '',
+        questions: qs,
+        tool_requests: flag('--tool-request') ? [{ tool_id: flag('--tool-request') }] : [],
+      }));
+    } else if (sub === 'list') {
+      out({ comments: C.listComments(tree, ROOT, token, {
+        project_id: flag('--project') || fail('--project required'),
+        task_id: flag('--task') || null,
+      }) });
+    } else if (sub === 'moderate') {
+      out(C.moderateComment(tree, ROOT, token, {
+        project_id: flag('--project') || fail('--project required'),
+        comment_id: args[1] || fail('usage: ig comment moderate <comment_id> --project <id> --display|--edit <text>|--sensitive'),
+        verdict: has('--display') ? 'display' : has('--edit') ? 'edit' : has('--sensitive') ? 'sensitive' : fail('needs --display|--edit|--sensitive'),
+        edited_text: flag('--edit') || null,
+      }));
+    } else if (sub === 'queue') {
+      out({ pending: C.moderationQueue(tree, ROOT, token) });
+    } else fail('usage: ig comment <add|list|moderate|queue>');
+    break;
+  }
+  case 'hand-in': {
+    // ig hand-in <task_id> --completed|--blocked|--decision|--review|--failed
+    //   [--comment t] [--question q] [--request-tool id | --new-tool --cap c --note n]
+    const { reportOutcome } = await import('./src/giant-coordinator.mjs');
+    const C = await import('./src/giant-comments.mjs');
+    const L = await import('./src/giant-locker-gov.mjs');
+    const t = await treeModules();
+    const tree = t.loadTree(ROOT);
+    const taskId = args[0] || fail('usage: ig hand-in <task_id> --completed|... -u u -p pw');
+    const kind = ['completed', 'blocked', 'decision', 'review', 'failed']
+      .find((k) => has(`--${k}`)) || fail('needs a terminal kind (--completed|--blocked|--decision|--review|--failed)');
+    const token = await authenticateUser(tree, ROOT);
+    const { user: actor } = t.verifySession(tree, token);
+    const project_id = flag('--project') || Object.keys(tree.projects).find((p) => actor.assigned.includes(p))
+      || fail('--project required (no assigned project found)');
+    const projRoot = tree.projects[project_id]?.canonical_root || ROOT;
+    const result = reportOutcome(projRoot, taskId, kind, { source: actor.kind === 'model' ? 'devin' : 'human' });
+    const tool_requests = [];
+    if (flag('--request-tool')) tool_requests.push({ tool_id: flag('--request-tool') });
+    if (has('--new-tool')) tool_requests.push({ capability: flag('--cap'), note: flag('--note') || '' });
+    let comment = null;
+    if (flag('--comment') || flag('--question') || tool_requests.length) {
+      comment = C.addComment(tree, ROOT, token, {
+        project_id, task_id: taskId,
+        text: flag('--comment') || '',
+        questions: flag('--question') ? [flag('--question')] : [],
+        tool_requests,
+      });
+    }
+    // Mint REAL locker requests for each tool ask so they route to the
+    // project's admin queue (not just comment metadata).
+    const minted = [];
+    for (const r of tool_requests) {
+      minted.push(L.requestTool(tree, ROOT, token, {
+        tool_id: r.tool_id || null, capability: r.capability || null,
+        project_id, note: r.note || '', comment: flag('--comment') || '',
+      }));
+    }
+    out({ task: result.task, event: result.event, comment, requests: minted });
+    break;
+  }
   case 'demo': run('scripts/demo-loop.mjs', args); break;
   case 'serve': run('src/giant-serve.mjs', args); break;
   case 'launch': run('src/giant-launch.mjs', args); break;
