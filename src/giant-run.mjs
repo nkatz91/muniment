@@ -174,6 +174,9 @@ export function runPass(tree, root, actorToken, { project_id }) {
     if (blockedBy) { done(`parked:hard-dependency(${blockedBy})`); continue; }
 
     let task = registry.tasks[d.id];
+    // Re-evaluation gate: a scope change flagged this task - it parks
+    // until a human clears the flag (ig scope eval-clear).
+    if (task && task.reeval_pending) { done('parked:re-eval'); continue; }
     if (!task) {
       if (d.requires.human_input === true) { done('parked:human-input'); continue; }
       task = addTask(registry, { taskId: d.id, name: d.name });

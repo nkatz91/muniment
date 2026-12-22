@@ -399,7 +399,32 @@ switch (cmd) {
         project_id: flag('--project') || fail('--project required'),
         deliverables: JSON.parse(readFileSync(resolve(file), 'utf8')),
       }));
-    } else fail('usage: ig scope <policy|deliverables> --project <id>');
+    } else if (sub === 'request' || sub === 'requests' || sub === 'decide' || sub === 'eval-clear') {
+      // governed scope-change workflow
+      const CR = await import('./src/giant-scopecr.mjs');
+      const project_id = flag('--project') || fail('--project required');
+      if (sub === 'request') {
+        const { readFileSync } = await import('node:fs');
+        out(CR.submitScopeChange(tree, ROOT, token, {
+          project_id,
+          summary: flag('--summary') || fail('--summary required'),
+          deliverables: flag('--deliverables') ? JSON.parse(readFileSync(resolve(flag('--deliverables')), 'utf8')) : null,
+          run_policy: flag('--policy') ? JSON.parse(readFileSync(resolve(flag('--policy')), 'utf8')) : null,
+          docs: flag('--doc') ? [{ name: flag('--doc'), text: readFileSync(resolve(flag('--doc')), 'utf8') }] : [],
+        }));
+      } else if (sub === 'requests') {
+        out({ requests: CR.listScopeRequests(tree, ROOT, token, { project_id }) });
+      } else if (sub === 'decide') {
+        out(CR.decideScopeChange(tree, ROOT, token, {
+          project_id, request_id: args[1] || fail('usage: ig scope decide <request_id> --approve|--refuse'),
+          approve: has('--approve'), reason: flag('--reason') || '',
+        }));
+      } else {
+        out(CR.clearReeval(tree, ROOT, token, {
+          project_id, task_id: args[1] || fail('usage: ig scope eval-clear <task_id>'),
+        }));
+      }
+    } else fail('usage: ig scope <policy|deliverables|request|requests|decide|eval-clear> --project <id>');
     break;
   }
   case 'demo': run('scripts/demo-loop.mjs', args); break;
