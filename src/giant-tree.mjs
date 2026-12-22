@@ -63,6 +63,7 @@ const RESTRICTED_ACTIONS = new Set([
   'suspect-quarantine', 'disclosure-cap', 'grant-master', 'verdict-failed',
   'comment-sensitive', 'tool-refused', 'tool-request-refused',
   'tool-material-seal', 'tool-materialize', 'tool-material-revoke',
+  'heartbeats-enabled', 'heartbeats-disabled',
 ]);
 const SENSITIVE_CLASS = {
   'remove-user': 'employee-records', 'lock-user': 'employee-records',

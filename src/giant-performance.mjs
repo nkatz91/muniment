@@ -15,13 +15,13 @@
 // (tree.performance_heartbeats) - sensitive under EU works-council law;
 // recorded as policy, collected by a later gate.
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readAudit } from './giant-audit.mjs';
 import { replay } from './giant-events.mjs';
 import { trustScore } from './giant-trust.mjs';
 import {
-  verifySession, isTop, canDo, treeAudit,
+  verifySession, isTop, isAdminFor, canDo, treeAudit, saveTree,
 } from './giant-tree.mjs';
 
 function fail(message) {
@@ -136,6 +136,83 @@ function taskStats(canonical_root, user) {
   };
 }
 
+// ---- heartbeats ------------------------------------------------------------------
+// Opt-in liveness, tree-level: master/owner enables collection with an
+// expected cadence; workers ping while they hold work. Heartbeats live
+// in state/heartbeats.jsonl per project - INTERNAL ONLY. Events carry no
+// actor field and bundles export fixed sections, so this file is the
+// only place user-attributed liveness may live. Not audited - a
+// heartbeat is telemetry, not a governance act. The whole feature is
+// off unless an owner turns it on: surveillance is opt-in by policy.
+
+export function setHeartbeatPolicy(tree, root, actorToken, { enabled = false, expected_ms = 15 * 60 * 1000 } = {}) {
+  const { user: actor } = verifySession(tree, actorToken);
+  if (!isTop(actor)) fail('heartbeat collection is master/owner policy');
+  tree.performance_heartbeats = enabled
+    ? { enabled: true, expected_ms, set_by: actor.user_id, set_at: new Date().toISOString() }
+    : { enabled: false };
+  saveTree(tree, root);
+  treeAudit(root, {
+    actor: actor.user_id,
+    action: enabled ? 'heartbeats-enabled' : 'heartbeats-disabled',
+    target: `expected_ms:${expected_ms}`,
+  });
+  return tree.performance_heartbeats;
+}
+
+function heartbeatsPath(canonical_root) {
+  return join(canonical_root, 'state', 'heartbeats.jsonl');
+}
+
+export function heartbeat(tree, root, actorToken, { project_id, task_id = null } = {}) {
+  const { user: actor } = verifySession(tree, actorToken);
+  if (!tree.performance_heartbeats || !tree.performance_heartbeats.enabled)
+    fail('heartbeat collection is not enabled (owner policy: performance_heartbeats)');
+  const p = tree.projects[project_id];
+  if (!p) fail(`unknown project '${project_id}'`);
+  if (p.lifecycle && p.lifecycle !== 'active')
+    fail(`project '${project_id}' is ${p.lifecycle}`);
+  if (!actor.assigned.includes(project_id) && !isAdminFor(actor, project_id) && !isTop(actor))
+    fail(`not a member of '${project_id}'`);
+  const rec = { user_id: actor.user_id, project_id, task_id, at: new Date().toISOString() };
+  mkdirSync(join(p.canonical_root, 'state'), { recursive: true });
+  appendFileSync(heartbeatsPath(p.canonical_root), JSON.stringify(rec) + '\n');
+  return rec;
+}
+
+function lastHeartbeat(canonical_root, user_id) {
+  const p = heartbeatsPath(canonical_root);
+  if (!existsSync(p)) return null;
+  let last = null;
+  for (const line of readFileSync(p, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const r = JSON.parse(line);
+      if (r.user_id === user_id) last = r.at;
+    } catch { /* corrupt line - skip */ }
+  }
+  return last;
+}
+
+// Per-subject heartbeat view for reports: assigned projects only, with
+// staleness vs the owner's expected cadence.
+function heartbeatView(tree, root, user, at = Date.now()) {
+  const policy = tree.performance_heartbeats;
+  if (!policy || !policy.enabled) return null;
+  const out = {};
+  for (const pid of user.assigned || []) {
+    const proj = tree.projects[pid];
+    if (!proj) continue;
+    const last = lastHeartbeat(proj.canonical_root, user.user_id);
+    out[pid] = {
+      last_at: last,
+      expected_ms: policy.expected_ms,
+      stale: !last || (at - Date.parse(last)) > policy.expected_ms * 2,
+    };
+  }
+  return out;
+}
+
 // ---- reports ---------------------------------------------------------------------
 
 export function userReport(tree, root, actorToken, { user_id, at = Date.now() }) {
@@ -162,6 +239,7 @@ export function userReport(tree, root, actorToken, { user_id, at = Date.now() })
     status: subject.status,
     generated_at: new Date(at).toISOString(),
     sessions, checkouts, per_project, trust,
+    heartbeats: heartbeatView(tree, root, subject, at),
     manager_comments: comments,
     note: 'signed_in_time is session-bound presence, not keystroke activity',
   };
@@ -186,6 +264,7 @@ export function teamReport(tree, root, actorToken, { at = Date.now() } = {}) {
       checkouts: checkouts.checkouts,
       checkout_time_ms: checkouts.checkout_time_ms,
       trust_band: trust.band, trust_score: trust.score,
+      heartbeats: heartbeatView(tree, root, u, at),
     });
   }
   return { generated_at: new Date(at).toISOString(), rows };

@@ -373,7 +373,24 @@ switch (cmd) {
         user_id: args[1] || fail('usage: ig perf comment <user> --text "..."'),
         text: flag('--text') || fail('--text required'),
       }));
-    } else fail('usage: ig perf <report <user>|team|comment <user> --text s>');
+    } else if (sub === 'heartbeat-policy') {
+      // master/owner: enable liveness collection with an expected cadence
+      out(P.setHeartbeatPolicy(tree, ROOT, token, {
+        enabled: has('--on'), expected_ms: flag('--expected-ms') ? +flag('--expected-ms') : undefined,
+      }));
+    } else fail('usage: ig perf <report <user>|team|comment <user> --text s|heartbeat-policy --on|--off>');
+    break;
+  }
+  case 'heartbeat': {
+    // ig heartbeat <project> [--task t] -u u -p pw - opt-in liveness ping
+    const P = await import('./src/giant-performance.mjs');
+    const t = await treeModules();
+    const tree = t.loadTree(ROOT);
+    const token = await authenticateUser(tree, ROOT);
+    out(P.heartbeat(tree, ROOT, token, {
+      project_id: args[0] || fail('usage: ig heartbeat <project> [--task t]'),
+      task_id: flag('--task') || null,
+    }));
     break;
   }
   case 'spend': {

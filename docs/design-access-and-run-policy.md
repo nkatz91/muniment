@@ -395,6 +395,42 @@ RECOMMENDATION: **Paddle.** Your model is literally its headline feature
 set; cheaper effective rate; manual invoicing covers the contract tier.
 Revisit Stripe MP only if volume justifies custom pricing.
 
+**Pricing re-anchor (research, 2026-12-22 — `research/pricing-reanchor.md`).**
+Forensic attribution is a price *dimension*, not a higher price *level* —
+yet. The $10k+ tools (FTK, AXIOM, Vanta, Proofpoint ITM) sell
+vendor-certified provability through quote-sales; ours is self-generated
+machinery *for* provability. The legitimate anchor is licensed protection
+toolkits: VMProtect sells code protection to indies at $999-2,499
+one-time — same product shape, 10-30x a dev seat-year.
+
+| Band | Shape | Anchor |
+| --- | --- | --- |
+| Solo | $29-59/mo base (~5 projects) + $10-20/seat + project rooms | under VMProtect-personal's $400-700/yr annualized |
+| Company | $150-400/mo (~10 seats, 15 projects) + seat/room items | beats Digify $150 / Imatag ~$300 on capability; under the $500 quote floor |
+| Per-deliverable | $149-299 ONE-TIME per protected handoff, invite-minted | HelpRange Deal Room Pass; monetizes freelancers' per-contract sales; inverts "first deliverable free" into a promo |
+| Contract | $25k+/yr negotiated | SCA/insider-risk entry quotes |
+| Assurance | **not priced yet** | becomes real with hosted anchor + monitoring — then Vanta-class anchors apply |
+
+Structural:
+- **JetBrains perpetual-fallback** — 12-month continuity → perpetual on
+  installed version. Customers keep their audit chains; honest fit for a
+  licensed toolkit.
+- **Metered deliveries = the assurance bridge** — Imatag's per-asset×copy
+  model maps to sealed travelers; a per-delivery line item unlocks when
+  the sink can attest delivery counts.
+- **Marketing ceiling**: do NOT anchor against $10k+ tools ("who
+  certifies your evidence?" is unanswerable yet). Capability-level claim:
+  *"DocSend charges $250/mo and can't mark code; we mark every file and
+  prove the chain."*
+- Paddle metering (verified 2026-12-22): usage-based billing exists but
+  is **early-access/waitlisted** and is a *prepaid-credit* model
+  (allowances grant a balance per period; meters draw it down — no
+  per-unit invoice charges). Per-deliverable v1 therefore ships as
+  **prepaid packs** (one-time price + allowance) or manual invoice;
+  native metering when Paddle UBB reaches GA.
+- Remaining opens: Company band needs the verified-org declaration;
+  $29 vs $59 settles on invite-trial conversion data, not research.
+
 ## 9. Open questions for owner
 
 RESOLVED:

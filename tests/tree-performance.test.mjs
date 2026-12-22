@@ -7,7 +7,7 @@ import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, assignProject, grantCap, checkout, checkin,
 } from '../src/giant-tree.mjs';
-import { userReport, teamReport, addManagerComment } from '../src/giant-performance.mjs';
+import { userReport, teamReport, addManagerComment, setHeartbeatPolicy, heartbeat } from '../src/giant-performance.mjs';
 import { addTask, createRegistry, saveRegistry } from '../src/giant-identity.mjs';
 import { emitEvent } from '../src/giant-events.mjs';
 import { verifyAudit } from '../src/giant-audit.mjs';
@@ -94,5 +94,52 @@ test('team roll-up + manager comments are manager-only', () => {
     assert.equal(rep.manager_comments[0].sensitive, 'employee-records');
     // worker cannot comment on their own record
     assert.throws(() => addManagerComment(tree(), dir, wTok, { user_id: 'worker', text: 'x' }), /performance-view|own record/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('heartbeats: owner-gated collection, member pings, stale flag in reports', () => {
+  const { dir, tree, oTok, wTok, mTok } = setup();
+  try {
+    // off by default: workers cannot be pinged silently
+    assert.throws(
+      () => heartbeat(tree(), dir, wTok, { project_id: 'proj-a' }),
+      /not enabled/,
+    );
+    // non-top cannot set the policy (surveillance is owner business)
+    assert.throws(
+      () => setHeartbeatPolicy(tree(), dir, mTok, { enabled: true }),
+      /master\/owner/,
+    );
+    // owner enables at a 5-minute cadence
+    const pol = setHeartbeatPolicy(tree(), dir, oTok, { enabled: true, expected_ms: 5 * 60 * 1000 });
+    assert.equal(pol.enabled, true);
+    // worker pings; non-member refused
+    const rec = heartbeat(tree(), dir, wTok, { project_id: 'proj-a', task_id: 'task-1' });
+    assert.equal(rec.user_id, 'worker');
+    assert.throws(
+      () => heartbeat(tree(), dir, wTok, { project_id: 'nope' }),
+      /unknown project|not a member/,
+    );
+    // manager sees last_at + fresh status in the report
+    const rep = userReport(tree(), dir, mTok, { user_id: 'worker' });
+    assert.equal(rep.heartbeats['proj-a'].last_at, rec.at);
+    assert.equal(rep.heartbeats['proj-a'].stale, false);
+    // far-future read marks it stale (>2x cadence without a ping)
+    const repLater = userReport(tree(), dir, mTok, {
+      user_id: 'worker', at: Date.now() + 20 * 60 * 1000,
+    });
+    assert.equal(repLater.heartbeats['proj-a'].stale, true);
+    // team report carries the same view
+    const team = teamReport(tree(), dir, mTok, {});
+    const row = team.rows.find((r) => r.user_id === 'worker');
+    assert.equal(row.heartbeats['proj-a'].last_at, rec.at);
+    // the heartbeat log never lands in the audit chain
+    assert.ok(verifyAudit(join(dir, 'state', 'audit.jsonl')).ok);
+    // owner turns collection back off; the door closes again
+    setHeartbeatPolicy(tree(), dir, oTok, { enabled: false });
+    assert.throws(
+      () => heartbeat(tree(), dir, wTok, { project_id: 'proj-a' }),
+      /not enabled/,
+    );
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
