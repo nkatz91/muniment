@@ -19,8 +19,23 @@ import { TIERS, verifyFiles } from './giant-files.mjs';
 import { enforceDisclosureCap } from './giant-disclosure.mjs';
 import { recordVerdict } from './giant-trust.mjs';
 
-export const TREE_SCHEMA = 'tree/1.0';
-export const CLEARANCES = ['viewer', 'operator', 'admin'];
+export const TREE_SCHEMA = 'tree/2.0';
+// Five-level ladder: admin is PROJECT-SCOPED (user.admin_scope lists the
+// project_ids they administer); master is global admin; owner is tree
+// root - the admin_id minted at createTree, sole granter of master.
+export const CLEARANCES = ['viewer', 'operator', 'admin', 'master', 'owner'];
+
+// Closed capability registry - unknown caps are refused at write.
+export const CAPS = [
+  'invite-users', 'revoke-invites', 'remove-users', 'manage-access',
+  'run-policy', 'assign-projects', 'view-changelog', 'performance-view',
+  'issue-licenses',
+  'locker-add', 'locker-add-org', 'locker-use', 'locker-approve',
+  'create-project', 'delete-project',
+];
+// These caps only resolve for master/owner clearance - granting them to
+// anyone below master is refused (org project lifecycle is not delegable).
+const MASTER_ONLY_CAPS = new Set(['create-project', 'delete-project']);
 export const USER_KINDS = ['human', 'model'];
 export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const PBKDF2 = { iterations: 120000, keylen: 32, digest: 'sha256' };
@@ -70,8 +85,22 @@ export function createTree({ adminId, adminPassword }) {
     checkouts: {},
     invites: {},
   };
-  addUser(tree, { user_id: adminId, kind: 'human', password: adminPassword, clearance: 'admin' });
+  addUser(tree, { user_id: adminId, kind: 'human', password: adminPassword, clearance: 'owner' });
   return tree;
+}
+
+// tree/1.0 -> 2.0 migration: the creator (admin_id) becomes 'owner',
+// other 'admin' users become 'master' (preserves their existing powers),
+// and every user gains grants + admin_scope fields.
+function migrateTree(t) {
+  if (t.schema === TREE_SCHEMA) return t;
+  for (const [id, u] of Object.entries(t.users || {})) {
+    if (u.clearance === 'admin') u.clearance = (id === t.admin_id) ? 'owner' : 'master';
+    if (!Array.isArray(u.grants)) u.grants = [];
+    if (!Array.isArray(u.admin_scope)) u.admin_scope = [];
+  }
+  t.schema = TREE_SCHEMA;
+  return t;
 }
 
 export function loadTree(root) {
@@ -80,7 +109,9 @@ export function loadTree(root) {
   let t;
   try { t = JSON.parse(readFileSync(p, 'utf8')); }
   catch (e) { fail(`cannot load tree: ${e.message}`); }
-  if (!t || t.schema !== TREE_SCHEMA) fail(`bad tree schema at ${p}`);
+  if (!t) fail(`bad tree schema at ${p}`);
+  migrateTree(t);
+  if (t.schema !== TREE_SCHEMA) fail(`bad tree schema at ${p}`);
   if (!t.invites) t.invites = {}; // schema-1.0 trees predate invites
   return t;
 }
@@ -88,6 +119,9 @@ export function loadTree(root) {
 export function saveTree(tree, root) {
   const p = treePath(root);
   const lock = `${p}.writelock`;
+  // The lock file lives inside state/ - create the dir BEFORE acquiring,
+  // else first-save on a fresh tree throws ENOENT reported as 'locked'.
+  mkdirSync(dirname(p), { recursive: true });
   // Re-entrant: if this process already holds the span lock (checkout /
   // checkin), just write - release stays with the span owner.
   const own = !heldLocks.has(lock);
@@ -98,7 +132,6 @@ export function saveTree(tree, root) {
     try { writeSync(fd, `${process.pid}\n`); } finally { closeSync(fd); }
   }
   try {
-    mkdirSync(dirname(p), { recursive: true });
     const tmp = `${p}.tmp-${process.pid}`;
     writeFileSync(tmp, JSON.stringify(tree, null, 2) + '\n', 'utf8');
     renameSync(tmp, p);
@@ -200,6 +233,8 @@ export function addUser(tree, { user_id, kind = 'human', password, public_key = 
   const u = {
     user_id, kind, clearance,
     assigned: [],
+    grants: [],          // [{cap, scope, granted_by, granted_at}]
+    admin_scope: [],     // project_ids this user administers (clearance 'admin')
     status: 'active',
     created_at: new Date().toISOString(),
   };
@@ -209,6 +244,125 @@ export function addUser(tree, { user_id, kind = 'human', password, public_key = 
   return u;
 }
 
+// ---- capability grants -----------------------------------------------------
+// Clearance says who you are; caps say what you may do. master/owner hold
+// every cap at '*' implicitly. A scoped admin's implied powers reach only
+// admin_scope projects.
+
+export function isTop(user) {
+  return user.clearance === 'master' || user.clearance === 'owner';
+}
+
+// Does this user administer `projectId`? master/owner administer all.
+export function isAdminFor(user, projectId) {
+  if (isTop(user)) return true;
+  if (user.clearance !== 'admin') return false;
+  return (user.admin_scope || []).includes(projectId);
+}
+
+// Can `user` exercise `cap` at `scope` ('*' or a project_id)?
+export function canDo(user, cap, scope = '*') {
+  if (!CAPS.includes(cap)) fail(`unknown capability '${cap}'`);
+  if (MASTER_ONLY_CAPS.has(cap))
+    return isTop(user); // non-delegable below master - grants don't help
+  if (isTop(user)) return true;
+  for (const g of user.grants || []) {
+    if (g.cap !== cap) continue;
+    if (g.scope === '*' || g.scope === scope) return true;
+  }
+  return false;
+}
+
+// Grant a cap to a user. The granter must hold `manage-access` at the
+// scope AND hold the cap being granted (no delegation escalation).
+export function grantCap(tree, root, actorToken, { user_id, cap, scope = '*' }) {
+  const { user: actor } = verifySession(tree, actorToken);
+  if (!CAPS.includes(cap)) fail(`unknown capability '${cap}'`);
+  if (scope !== '*' && !tree.projects[scope]) fail(`unknown project '${scope}'`);
+  if (MASTER_ONLY_CAPS.has(cap) && !isTop(actor))
+    fail(`'${cap}' is not delegable below master`);
+  if (!canDo(actor, 'manage-access', scope) && !canDo(actor, 'manage-access', '*'))
+    fail('manage-access required to grant capabilities');
+  if (!canDo(actor, cap, scope) && !canDo(actor, cap, '*'))
+    fail(`cannot grant '${cap}' - you do not hold it at scope '${scope}'`);
+  const u = tree.users[user_id];
+  if (!u) fail(`unknown user '${user_id}'`);
+  if (MASTER_ONLY_CAPS.has(cap) && !isTop(u))
+    fail(`'${cap}' only resolves for master/owner clearance`);
+  if (!(u.grants || []).some((g) => g.cap === cap && g.scope === scope)) {
+    u.grants.push({ cap, scope, granted_by: actor.user_id, granted_at: new Date().toISOString() });
+  }
+  saveTree(tree, root);
+  signedAudit(root, { actor: actor.user_id, action: 'grant-cap', target: `${user_id}:${cap}@${scope}` });
+  return u;
+}
+
+export function revokeCap(tree, root, actorToken, { user_id, cap, scope = '*' }) {
+  const { user: actor } = verifySession(tree, actorToken);
+  if (!canDo(actor, 'manage-access', scope) && !canDo(actor, 'manage-access', '*'))
+    fail('manage-access required to revoke capabilities');
+  const u = tree.users[user_id];
+  if (!u) fail(`unknown user '${user_id}'`);
+  u.grants = (u.grants || []).filter((g) => !(g.cap === cap && (scope === '*' || g.scope === scope)));
+  saveTree(tree, root);
+  signedAudit(root, { actor: actor.user_id, action: 'revoke-cap', target: `${user_id}:${cap}@${scope}` });
+  return u;
+}
+
+// Promote a user to master. OWNER ONLY, and the harm warning is a hard
+// gate: master means all projects, all users, org-tool approval, project
+// deletion. Skipping the acknowledgment is refused.
+export const MASTER_WARNING =
+  'master access means: every project, every user, org tool approval, ' +
+  'project deletion. Grant only to someone you trust with the whole tree.';
+export function grantMaster(tree, root, actorToken, { user_id, acknowledge_master = false }) {
+  const { user: actor } = verifySession(tree, actorToken);
+  if (actor.clearance !== 'owner') fail('owner clearance required to grant master');
+  if (!acknowledge_master) fail(`refusing without --acknowledge-master: ${MASTER_WARNING}`);
+  const u = tree.users[user_id];
+  if (!u) fail(`unknown user '${user_id}'`);
+  u.clearance = 'master';
+  saveTree(tree, root);
+  signedAudit(root, { actor: actor.user_id, action: 'grant-master', target: user_id });
+  return u;
+}
+
+// Tombstone a user - never hard-deleted: audit attribution must stay
+// resolvable, and the id can't be re-registered to squash old history.
+// Owner can't be removed; nobody removes a higher-clearance user.
+export function removeUser(tree, root, actorToken, { user_id }) {
+  const { user: actor } = verifySession(tree, actorToken);
+  if (!canDo(actor, 'remove-users', '*'))
+    fail('remove-users capability required');
+  const u = tree.users[user_id];
+  if (!u) fail(`unknown user '${user_id}'`);
+  if (u.clearance === 'owner') fail('the owner cannot be removed');
+  if (CLEARANCES.indexOf(u.clearance) >= CLEARANCES.indexOf(actor.clearance))
+    fail('cannot remove a user at or above your clearance');
+  u.status = 'removed';
+  u.removed_at = new Date().toISOString();
+  u.removed_by = actor.user_id;
+  saveTree(tree, root);
+  signedAudit(root, { actor: actor.user_id, action: 'remove-user', target: user_id });
+  return u;
+}
+
+export function unassignProject(tree, root, actorToken, { user_id, project_id }) {
+  const { user: actor } = verifySession(tree, actorToken);
+  if (!isAdminFor(actor, project_id) && !canDo(actor, 'assign-projects', project_id)
+      && !canDo(actor, 'assign-projects', '*'))
+    fail('admin-for-project or assign-projects required');
+  const u = tree.users[user_id];
+  if (!u) fail(`unknown user '${user_id}'`);
+  const p = tree.projects[project_id];
+  if (!p) fail(`unknown project '${project_id}'`);
+  p.assigned_users = p.assigned_users.filter((x) => x !== user_id);
+  u.assigned = (u.assigned || []).filter((x) => x !== project_id);
+  saveTree(tree, root);
+  signedAudit(root, { actor: actor.user_id, action: 'unassign', target: `${user_id}->${project_id}` });
+  return p;
+}
+
 // ---- invites ---------------------------------------------------------------
 // Admin issues a single-use, expiring invite token. The invitee redeems it
 // with their own password. Rescinding kills the invite before redemption.
@@ -216,10 +370,22 @@ export function addUser(tree, { user_id, kind = 'human', password, public_key = 
 
 export function issueInvite(tree, root, adminToken, { user_id, kind = 'human', clearance = 'viewer', projects = [], ttlMs = 48 * 60 * 60 * 1000 }) {
   const { user: admin } = verifySession(tree, adminToken);
-  if (admin.clearance !== 'admin') fail('admin clearance required');
+  const scoped = admin.clearance === 'admin'
+    && projects.every((p) => (admin.admin_scope || []).includes(p));
+  if (!isTop(admin) && !canDo(admin, 'invite-users') && !scoped)
+    fail('invite-users capability or admin clearance required');
   validateSlugId(user_id, 'user_id');
   if (!USER_KINDS.includes(kind)) fail(`bad kind '${kind}'`);
-  if (!CLEARANCES.includes(clearance)) fail(`bad clearance '${clearance}'`);
+  if (!CLEARANCES.includes(clearance) || clearance === 'owner')
+    fail(`bad clearance '${clearance}'`);
+  // An invite can never mint powers the inviter doesn't hold: scoped
+  // admins can only invite within their ladder rung and their projects.
+  if (!isTop(admin)) {
+    if (CLEARANCES.indexOf(clearance) >= CLEARANCES.indexOf('master'))
+      fail('only master/owner can invite master-level users');
+    if (admin.clearance === 'admin' && CLEARANCES.indexOf(clearance) > CLEARANCES.indexOf('admin'))
+      fail(`cannot invite at clearance above your own`);
+  }
   if (tree.users[user_id]) fail(`user '${user_id}' already exists`);
   for (const p of projects) {
     if (!tree.projects[p]) fail(`unknown project '${p}'`);
@@ -256,7 +422,8 @@ export function redeemInvite(tree, root, token, { password, public_key = null })
 // Rescind by invite token OR by pending user_id.
 export function rescindInvite(tree, root, adminToken, query) {
   const { user: admin } = verifySession(tree, adminToken);
-  if (admin.clearance !== 'admin') fail('admin clearance required');
+  if (!isTop(admin) && !canDo(admin, 'revoke-invites') && !canDo(admin, 'invite-users'))
+    fail('revoke-invites capability or admin clearance required');
   let key = tokenHash(String(query || ''));
   if (!tree.invites[key]) {
     key = Object.keys(tree.invites).find((k) => tree.invites[k].user_id === query);
@@ -272,7 +439,7 @@ export function rescindInvite(tree, root, adminToken, query) {
 export function lockUser(tree, userId, locked = true) {
   const u = tree.users[userId];
   if (!u) fail(`unknown user '${userId}'`);
-  if (userId === tree.admin_id) fail('cannot lock out the head admin');
+  if (userId === tree.admin_id) fail('cannot lock out the owner');
   u.status = locked ? 'locked-out' : 'active';
   return u;
 }
@@ -282,7 +449,9 @@ export function lockUser(tree, userId, locked = true) {
 // becoming admin.
 export function grantTier(tree, root, adminToken, userId, tier) {
   const { user: admin } = verifySession(tree, adminToken);
-  if (admin.clearance !== 'admin') fail('admin clearance required');
+  // Tier grants affect file visibility across ALL projects - master/owner
+  // or manage-access at '*' only.
+  if (!isTop(admin) && !canDo(admin, 'manage-access', '*')) fail('admin clearance required');
   if (tier !== null && !TIERS.includes(tier)) fail(`bad tier '${tier}'`);
   const u = tree.users[userId];
   if (!u) fail(`unknown user '${userId}'`);
@@ -365,7 +534,7 @@ export function registerTreeProject(tree, root, { project_id, canonical_root, re
 // is this project actually doing" line.
 export function setProjectStatus(tree, root, adminToken, { project_id, status_line, next_steps }) {
   const { user: admin } = verifySession(tree, adminToken);
-  if (admin.clearance !== 'admin') fail('admin clearance required');
+  if (!isAdminFor(admin, project_id)) fail('admin clearance for this project required');
   const p = tree.projects[project_id];
   if (!p) fail(`unknown project '${project_id}'`);
   if (status_line !== undefined) {
@@ -384,7 +553,9 @@ export function setProjectStatus(tree, root, adminToken, { project_id, status_li
 
 export function assignProject(tree, root, adminToken, { user_id, project_id }) {
   const { user: admin } = verifySession(tree, adminToken);
-  if (admin.clearance !== 'admin') fail('admin clearance required');
+  if (!isAdminFor(admin, project_id) && !canDo(admin, 'assign-projects', project_id)
+      && !canDo(admin, 'assign-projects', '*'))
+    fail('admin-for-project or assign-projects required');
   if (!tree.users[user_id]) fail(`unknown user '${user_id}'`);
   const p = tree.projects[project_id];
   if (!p) fail(`unknown project '${project_id}'`);
@@ -400,7 +571,7 @@ export function canAccessProject(tree, user, projectId) {
   const p = tree.projects[projectId];
   if (!p) fail(`unknown project '${projectId}'`);
   if (user.status !== 'active') return false;
-  if (user.clearance === 'admin') return true;
+  if (isAdminFor(user, projectId)) return true;
   if (p.assigned_users.includes(user.user_id)) return true;
   return CLEARANCES.indexOf(user.clearance) >= CLEARANCES.indexOf(p.required_clearance)
     && CLEARANCES.indexOf(user.clearance) >= CLEARANCES.indexOf('operator');
@@ -411,7 +582,7 @@ export function canAccessProject(tree, user, projectId) {
 // viewer->public, operator->internal, admin->restricted; 'confidential'
 // is reachable ONLY by explicit grant - IP protection by default.
 
-const CLEARANCE_TIER = { viewer: 'public', operator: 'internal', admin: 'restricted' };
+const CLEARANCE_TIER = { viewer: 'public', operator: 'internal', admin: 'restricted', master: 'restricted', owner: 'restricted' };
 
 export function effectiveTier(user) {
   const base = CLEARANCE_TIER[user.clearance] || 'public';

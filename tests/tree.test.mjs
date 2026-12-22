@@ -9,6 +9,7 @@ import {
   checkout, checkin, enroll2fa, totpNow,
   issueInvite, redeemInvite, rescindInvite, grantTier, visibleFiles,
   assertFileAllowed, verifyCheckout, sweepExpiredCheckouts,
+  grantCap, revokeCap, grantMaster, removeUser, unassignProject,
 } from '../src/giant-tree.mjs';
 import { loadDisclosure } from '../src/giant-disclosure.mjs';
 import { trustScore } from '../src/giant-trust.mjs';
@@ -111,7 +112,7 @@ test('admin actions require admin session; audit chain records ops', () => {
     const opTok = authenticate(tree, dir, { user_id: 'op-1', password: 'o' });
     assert.throws(
       () => assignProject(tree, dir, opTok, { user_id: 'op-2', project_id: 'p-one' }),
-      /admin clearance/,
+      /admin-for-project|admin clearance|assign-projects/,
     );
     const audit = verifyAudit(join(dir, 'state', 'audit.jsonl'));
     assert.equal(audit.ok, true);
@@ -306,5 +307,94 @@ test('trust ledger: drifted checkin degrades score, clean accrues', () => {
     checkin(tree, dir, co2.checkout_token);
     s = trustScore(dir, 'nate');
     assert.ok(s.score > 0.78);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('tree/1.0 migrates: creator->owner, admins->master, fields appear', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'giant-mig-'));
+  try {
+    const t = {
+      schema: 'tree/1.0', admin_id: 'nate', created_at: new Date().toISOString(),
+      users: {
+        nate: { user_id: 'nate', kind: 'human', clearance: 'admin', status: 'active', assigned: [] },
+        sub: { user_id: 'sub', kind: 'human', clearance: 'admin', status: 'active', assigned: [] },
+      },
+      projects: {}, sessions: {}, checkouts: {},
+    };
+    mkdirSync(join(dir, 'state'), { recursive: true });
+    writeFileSync(join(dir, 'state', 'tree.json'), JSON.stringify(t));
+    const m = loadTree(dir);
+    assert.equal(m.users.nate.clearance, 'owner');
+    assert.equal(m.users.sub.clearance, 'master');
+    assert.deepEqual(m.users.nate.grants, []);
+    assert.ok(Array.isArray(m.users.nate.admin_scope));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('cap grants: scoped admin, manage-access delegation, no escalation', async () => {
+  const T = await import('../src/giant-tree.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'giant-caps-'));
+  try {
+    const tree = T.createTree({ adminId: 'nate', adminPassword: APW });
+    T.addUser(tree, { user_id: 'proj-admin', kind: 'human', password: 'p', clearance: 'admin' });
+    T.addUser(tree, { user_id: 'pleb', kind: 'human', password: 'p', clearance: 'viewer' });
+    tree.users['proj-admin'].admin_scope = ['p-one'];
+    T.registerTreeProject(tree, dir, { project_id: 'p-one', canonical_root: dir });
+    T.registerTreeProject(tree, dir, { project_id: 'p-two', canonical_root: dir });
+    T.saveTree(tree, dir);
+
+    const tok = T.authenticate(tree, dir, { user_id: 'nate', password: APW });
+    // owner grants pleb a project-scoped cap
+    T.grantCap(tree, dir, tok, { user_id: 'pleb', cap: 'assign-projects', scope: 'p-one' });
+    const plebTok = T.authenticate(tree, dir, { user_id: 'pleb', password: 'p' });
+    // pleb can assign on p-one but NOT p-two (scope enforced)
+    T.assignProject(tree, dir, plebTok, { user_id: 'pleb', project_id: 'p-one' });
+    assert.throws(() => T.assignProject(tree, dir, plebTok, { user_id: 'pleb', project_id: 'p-two' }),
+      /assign-projects|admin-for-project/);
+    // pleb cannot grant a cap they don't hold (no delegation escalation)
+    assert.throws(() => T.grantCap(tree, dir, plebTok, { user_id: 'proj-admin', cap: 'view-changelog' }),
+      /manage-access|do not hold/);
+    // master-only cap refuses to resolve for non-master grantee
+    assert.throws(() => T.grantCap(tree, dir, tok, { user_id: 'pleb', cap: 'create-project' }),
+      /only resolves for master\/owner/);
+    // revoke works
+    T.revokeCap(tree, dir, tok, { user_id: 'pleb', cap: 'assign-projects', scope: 'p-one' });
+    assert.throws(() => T.assignProject(tree, dir, plebTok, { user_id: 'pleb', project_id: 'p-one' }),
+      /assign-projects|admin-for-project/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('master grant: owner only + acknowledgment gate', async () => {
+  const T = await import('../src/giant-tree.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'giant-master-'));
+  try {
+    const tree = T.createTree({ adminId: 'nate', adminPassword: APW });
+    T.addUser(tree, { user_id: 'm2', kind: 'human', password: 'p', clearance: 'operator' });
+    T.saveTree(tree, dir);
+    const tok = T.authenticate(tree, dir, { user_id: 'nate', password: APW });
+    assert.throws(() => T.grantMaster(tree, dir, tok, { user_id: 'm2' }), /acknowledge-master/);
+    T.grantMaster(tree, dir, tok, { user_id: 'm2', acknowledge_master: true });
+    assert.equal(tree.users.m2.clearance, 'master');
+    // master cannot grant master
+    const m2Tok = T.authenticate(tree, dir, { user_id: 'm2', password: 'p' });
+    assert.throws(() => T.grantMaster(tree, dir, m2Tok, { user_id: 'nate', acknowledge_master: true }),
+      /owner clearance/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('removeUser tombstones; owner and equal-rank are protected', async () => {
+  const T = await import('../src/giant-tree.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'giant-tomb-'));
+  try {
+    const tree = T.createTree({ adminId: 'nate', adminPassword: APW });
+    T.addUser(tree, { user_id: 'm2', kind: 'human', password: 'p', clearance: 'viewer' });
+    T.saveTree(tree, dir);
+    const tok = T.authenticate(tree, dir, { user_id: 'nate', password: APW });
+    T.removeUser(tree, dir, tok, { user_id: 'm2' });
+    assert.equal(tree.users.m2.status, 'removed');
+    // tombstoned user fails auth
+    assert.throws(() => T.authenticate(tree, dir, { user_id: 'm2', password: 'p' }), /removed|not active/);
+    // owner cannot be removed
+    assert.throws(() => T.removeUser(tree, dir, tok, { user_id: 'nate' }), /owner/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

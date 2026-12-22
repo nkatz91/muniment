@@ -14,7 +14,14 @@ import { replay } from './giant-events.mjs';
 import {
   loadTree, saveTree, addUser, authenticate, verifySession,
   registerTreeProject, assignProject, checkout, checkin, lockUser,
+  isTop, canDo,
 } from './giant-tree.mjs';
+
+// Admin-panel actions map to capabilities: master/owner hold all caps
+// implicitly; a project-scoped admin sees the panel but each action still
+// checks its own cap.
+const isAdminish = (user) => user.clearance === 'admin' || isTop(user);
+const adminGate = (user, cap) => (canDo(user, cap) ? null : `${cap} required`);
 import { discover } from './giant-discover.mjs';
 import { loadProjectSigningKey } from './giant-scope.mjs';
 import { scanProjectFiles } from './giant-files.mjs';
@@ -112,7 +119,7 @@ async function load(){
   if(s.needs_setup){root.innerHTML='<div class="card"><h2>Setup</h2><div class="ev">no tree initialized - run init-state first</div></div>';logincard.style.display='none';return;}
   logincard.style.display='none';
   if(!document.getElementById('next')){root.innerHTML=DASH;root.querySelectorAll('[data-dismiss-fr]').forEach(b=>b.onclick=()=>{firstRun.style.display='none'});}
-  if(s.viewer_clearance==='admin'){admincard.style.display='block';renderAdmin(s);}else{admincard.style.display='none';}
+  if(['admin','master','owner'].includes(s.viewer_clearance)){admincard.style.display='block';renderAdmin(s);}else{admincard.style.display='none';}
   document.getElementById('next').textContent = s.next;
   document.getElementById('projects').innerHTML = s.projects.map(p =>
     '<div class="task"><span>'+esc(p.project_id)+'</span><span class="mono">'+esc(p.threads.active)+' active &middot; '+esc(p.threads.suspect)+' suspect</span></div>').join('') || '<div class="ev">none</div>';
@@ -305,19 +312,19 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
           }
           case '/api/admin/users': {
             const { user } = session();
-            if (user.clearance !== 'admin') return { error: 'admin required' };
+            if (!isAdminish(user)) return { error: 'admin required' };
             return treeStatus(root);
           }
           case '/api/admin/add-user': {
             const { user } = session();
-            if (user.clearance !== 'admin') return { error: 'admin required' };
+            const g = adminGate(user, 'invite-users'); if (g) return { error: g };
             const u = addUser(tree, body);
             saveTree(tree, root);
             return { added: u.user_id };
           }
           case '/api/admin/lock-user': {
             const { user } = session();
-            if (user.clearance !== 'admin') return { error: 'admin required' };
+            const g = adminGate(user, 'remove-users'); if (g) return { error: g };
             const r = lockUser(tree, body.user_id, body.locked !== false);
             saveTree(tree, root);
             return r;
@@ -327,19 +334,19 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
           }
           case '/api/admin/intent': {
             const { user } = session();
-            if (user.clearance !== 'admin') return { error: 'admin required' };
+            if (!isAdminish(user)) return { error: 'admin required' };
             if (typeof body.text !== 'string' || body.text.length > 500) return { error: 'bad intent' };
             appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: 'session-goal', target: body.text, signingKey: loadProjectSigningKey(root) });
             return { ok: true };
           }
           case '/api/admin/discover': {
             const { user } = session();
-            if (user.clearance !== 'admin') return { error: 'admin required' };
+            if (!isAdminish(user)) return { error: 'admin required' };
             return discover(body.path || '');
           }
           case '/api/admin/enroll': {
             const { user } = session();
-            if (user.clearance !== 'admin') return { error: 'admin required' };
+            const g = adminGate(user, 'create-project'); if (g) return { error: g };
             const p = registerTreeProject(tree, root, {
               project_id: body.project_id,
               canonical_root: body.canonical_root,
@@ -384,7 +391,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
         s.viewer_clearance = user.clearance;
         res.end(JSON.stringify(s));
       } else {
-        if (user.clearance !== 'admin') { res.writeHead(403); res.end(JSON.stringify({ error: 'admin required' })); return; }
+        if (!canDo(user, 'view-changelog')) { res.writeHead(403); res.end(JSON.stringify({ error: 'view-changelog required' })); return; }
         const { entries } = readAudit(join(root, 'state', 'audit.jsonl'));
         res.end(JSON.stringify(entries.slice(-20), null, 2));
       }

@@ -83,7 +83,7 @@ test('admin endpoints: auth, add-user, assign, checkout round trip', async () =>
       { headers: { 'x-ig-session': token } })).json();
     assert.equal(s.tree.projects[0].state, 'checked-out');
     assert.equal(s.tree.users.length, 2);
-    assert.equal(s.viewer_clearance, 'admin');
+    assert.equal(s.viewer_clearance, 'owner');
   } finally {
     if (server) await new Promise((r) => server.close(r));
     rmSync(dir, { recursive: true, force: true });
