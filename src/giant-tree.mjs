@@ -50,8 +50,32 @@ function auditPath(root) { return join(root, 'state', 'audit.jsonl'); }
 // Audit entries are signed with the project key when one exists on this
 // copy - imported copies (no keys) append unsigned entries, which
 // verifiers report separately rather than silently trusting.
+// Changelog ACL: entries carry visibility + a sensitive class as
+// non-chain fields (signature-covered). Error-class and employee-record
+// actions default to restricted so a person's mistakes/records are never
+// company-visible by default. Classification is automatic at append time.
+const RESTRICTED_ACTIONS = new Set([
+  'checkout-denied', 'remove-user', 'lock-user', 'unlock-user',
+  'suspect-quarantine', 'disclosure-cap', 'grant-master', 'verdict-failed',
+  'comment-sensitive', 'tool-refused', 'tool-request-refused',
+]);
+const SENSITIVE_CLASS = {
+  'remove-user': 'employee-records', 'lock-user': 'employee-records',
+  'unlock-user': 'employee-records',
+  'checkout-denied': 'security', 'suspect-quarantine': 'security',
+  'disclosure-cap': 'security', 'grant-master': 'administration',
+};
+export function classifyAction(action) {
+  return {
+    visibility: RESTRICTED_ACTIONS.has(action) ? 'restricted' : 'public',
+    sensitive: SENSITIVE_CLASS[action] || null,
+  };
+}
 function signedAudit(root, entry) {
-  return appendAudit(auditPath(root), { ...entry, signingKey: loadProjectSigningKey(root) });
+  return appendAudit(auditPath(root), {
+    ...entry, signingKey: loadProjectSigningKey(root),
+    extra: classifyAction(entry.action),
+  });
 }
 
 // Cross-process mutual exclusion spanning load->mutate->save. saveTree's

@@ -282,6 +282,28 @@ switch (cmd) {
     out({ task: result.task, event: result.event, comment, requests: minted });
     break;
   }
+  case 'changelog': {
+    // ig changelog view|download|retention|sweep -u u -p pw
+    const CL = await import('./src/giant-changelog.mjs');
+    const t = await treeModules();
+    const tree = t.loadTree(ROOT);
+    const token = await authenticateUser(tree, ROOT);
+    const sub = args[0];
+    if (sub === 'view' || !sub) {
+      out(CL.readChangelog(tree, ROOT, token, { limit: Number(flag('--limit') || 200) }));
+    } else if (sub === 'download') {
+      out(CL.downloadChangelog(tree, ROOT, token,
+        args[1] || fail('usage: ig changelog download <out.json>')));
+    } else if (sub === 'retention') {
+      out(CL.setRetention(tree, ROOT, token, {
+        sensitive_class: flag('--class') || fail('--class required (employee-records|security|administration)'),
+        days: Number(flag('--days') || fail('--days required')),
+      }));
+    } else if (sub === 'sweep') {
+      out(CL.sweepRetention(tree, ROOT, token, {}));
+    } else fail('usage: ig changelog <view|download|retention|sweep>');
+    break;
+  }
   case 'demo': run('scripts/demo-loop.mjs', args); break;
   case 'serve': run('src/giant-serve.mjs', args); break;
   case 'launch': run('src/giant-launch.mjs', args); break;

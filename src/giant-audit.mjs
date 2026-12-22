@@ -90,7 +90,10 @@ function acquireLock(path) {
 // signingKey: {privatePem, key_id} - entries are signed when available.
 // Copies that hold no private key (imported worker copies) append unsigned
 // entries, which verifiers count separately.
-export function appendAudit(path, { actor, action, target, ts, signingKey = null } = {}) {
+// extra: non-chain fields (visibility, sensitive class, ...) - they do NOT
+// alter entryHash (legacy field set) but ARE covered by sig where signed,
+// so classification flags are tamper-evident without breaking old chains.
+export function appendAudit(path, { actor, action, target, ts, signingKey = null, extra = null } = {}) {
   if (typeof actor !== 'string' || !actor.trim()) fail('actor required');
   if (typeof action !== 'string' || !action.trim()) fail('action required');
   // The lock file lives next to the log - its parent may not exist yet on
@@ -104,13 +107,13 @@ export function appendAudit(path, { actor, action, target, ts, signingKey = null
     closeSync(lfd);
   } catch (e) { try { rmSync(lock, { force: true }); } catch { /* noop */ } throw e; }
   try {
-    return appendLocked(path, { actor, action, target, ts, signingKey });
+    return appendLocked(path, { actor, action, target, ts, signingKey, extra });
   } finally {
     rmSync(lock, { force: true });
   }
 }
 
-function appendLocked(path, { actor, action, target, ts, signingKey }) {
+function appendLocked(path, { actor, action, target, ts, signingKey, extra }) {
   const { entries } = readAudit(path);
   const prev = entries.length ? entries[entries.length - 1] : null;
   const e = {
@@ -120,6 +123,12 @@ function appendLocked(path, { actor, action, target, ts, signingKey }) {
     prev_hash: prev ? prev.hash : GENESIS,
   };
   e.hash = entryHash(e);
+  if (extra && typeof extra === 'object') {
+    for (const [k, v] of Object.entries(extra)) {
+      if (k in e || k === 'sig' || k === 'signer') continue; // no field clobber
+      e[k] = v;
+    }
+  }
   if (signingKey && signingKey.privatePem) {
     e.signer = signingKey.key_id;
     e.sig = entrySignature(e, signingKey.privatePem);
