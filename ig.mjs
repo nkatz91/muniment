@@ -160,6 +160,54 @@ switch (cmd) {
     } else fail(`unknown tree subcommand '${sub}'`);
     break;
   }
+  case 'locker': {
+    // ig locker list|declare|approve|request|decide|checkout|return -u u -p pw
+    const L = await import('./src/giant-locker-gov.mjs');
+    const t = await treeModules();
+    const tree = t.loadTree(ROOT);
+    const sub = args[0];
+    const token = await authenticateUser(tree, ROOT);
+    if (sub === 'list' || sub === 'ls') {
+      out(L.listLocker(tree, ROOT, token, { project_id: flag('--project') || null }));
+    } else if (sub === 'declare') {
+      // ig locker declare <tool-id> --cap <capability> [--org] [--note str]
+      out(L.declareLockerTool(tree, ROOT, token, {
+        tool_id: args[1] || fail('usage: ig locker declare <tool-id> --cap <capability> [--org]'),
+        capability: flag('--cap') || fail('--cap required (one of: shell browser network-read network-write credentials payment deploy audio desktop)'),
+        note: flag('--note') || '', org: has('--org'),
+      }));
+    } else if (sub === 'approve' || sub === 'refuse-tool') {
+      // master/owner activates or refuses a pending org declaration
+      out(L.decideLockerTool(tree, ROOT, token, {
+        tool_id: args[1] || fail('usage: ig locker approve|refuse-tool <tool-id>'),
+        approve: sub === 'approve', reason: flag('--reason') || '',
+      }));
+    } else if (sub === 'request') {
+      // ig locker request <tool-id> --project <id>  |  --new --cap <capability> --note str
+      out(L.requestTool(tree, ROOT, token, {
+        tool_id: has('--new') ? null : (args[1] || fail('usage: ig locker request <tool-id> --project <id> | --new --cap <c> --note <s>')),
+        capability: flag('--cap'), project_id: flag('--project') || fail('--project required'),
+        comment: flag('--comment') || '', note: flag('--note') || '',
+      }));
+    } else if (sub === 'decide') {
+      // ig locker decide <request_id> --fulfill | --refuse [--reason s]
+      out(L.decideToolRequest(tree, ROOT, token, {
+        request_id: args[1] || fail('usage: ig locker decide <request_id> --fulfill|--refuse [--with-tool <id>]'),
+        fulfill: has('--fulfill'), reason: flag('--reason') || '',
+        with_tool: flag('--with-tool') || null,
+      }));
+    } else if (sub === 'checkout') {
+      out(L.checkoutTool(tree, ROOT, token, {
+        tool_id: args[1] || fail('usage: ig locker checkout <tool-id> --project <id>'),
+        project_id: flag('--project') || fail('--project required'),
+      }));
+    } else if (sub === 'return') {
+      out(L.returnTool(tree, ROOT, token, {
+        tool_id: args[1] || fail('usage: ig locker return <tool-id>'),
+      }));
+    } else fail('usage: ig locker <list|declare|approve|refuse-tool|request|decide|checkout|return>');
+    break;
+  }
   case 'demo': run('scripts/demo-loop.mjs', args); break;
   case 'serve': run('src/giant-serve.mjs', args); break;
   case 'launch': run('src/giant-launch.mjs', args); break;

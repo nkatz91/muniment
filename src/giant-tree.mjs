@@ -99,9 +99,14 @@ function migrateTree(t) {
     if (!Array.isArray(u.grants)) u.grants = [];
     if (!Array.isArray(u.admin_scope)) u.admin_scope = [];
   }
+  if (!t.locker) t.locker = { tools: {}, requests: {} };
   t.schema = TREE_SCHEMA;
   return t;
 }
+
+// Export for governed-resource modules (locker-gov) that share the same
+// signed audit chain rather than writing unsigned side-logs.
+export function treeAudit(root, entry) { signedAudit(root, entry); }
 
 export function loadTree(root) {
   const p = treePath(root);
