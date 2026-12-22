@@ -1,4 +1,12 @@
-# Admin Tree - Design Spec v1 (2026-12-21)
+# Admin Tree - Design Spec v2 (2026-12-22)
+
+> **v2 deltas** (all implemented, `tree/2.0` schema with automatic
+> migration of `tree/1.0`): five-rung clearance, scoped admins,
+> capability grants, governed + materializing locker, comment
+> moderation, changelog ACL, performance records, spend budgets,
+> project lifecycle, scope-change requests, run policy + watch mode,
+> intake planner, forensic watermarking, opt-in heartbeats. Details in
+> §v2 below; v1 text follows with inline corrections marked *v2*.
 
 From Nate: the dashboard is an *admin* surface with a full suite of
 controls. Requirements, translated:
@@ -23,9 +31,21 @@ session, a Gemini checkpoint reviewer, a Codex worker).
   `user.two_factor` gates both session auth AND can be required again
   per-checkout via `project.require_2fa`. `kind: 'external'` is the
   reserved slot for Cloud Council or another provider later.
-- clearance: `viewer < operator < admin` (tree-level)
+- clearance: `viewer < operator < admin < master < owner` (tree-level).
+  *v2:* `admin` is **project-scoped** (`admin_scope: [project_ids]` -
+  admin on one project may not be admin on all); `master` holds all
+  caps across all projects but can only be granted by `owner`
+  (the `admin_id` at tree creation), and granting it requires an
+  explicit harm acknowledgment. Capability grants (`grants[]` on the
+  user, `{cap, scope}`) sit orthogonal to clearance: `invite-users`,
+  `manage-access`, `locker-add`, `locker-add-org`, `locker-use`,
+  `locker-approve`, `view-changelog`, `performance-view`, `run-policy`,
+  `create-project`, `delete-project`. master/owner hold all caps at
+  `*`; the project create/delete caps never delegate below master.
 - assigned: explicit per-project assignment list
 - status: active / locked-out (hard deny, even for assigned projects)
+  / removed (*v2:* tombstone - auth, sessions, invites, and seat
+  counts all refuse)
 
 ### Invites and user management
 - Admins issue single-use, expiring invite tokens (`igi_`). Clearance and
@@ -81,11 +101,97 @@ The core verb. `checkout(session, project_id)`:
 `checkin(token)` returns the project to available. A checked-out
 project refuses a second checkout (first-come lock; admin can force).
 
-### Power tools locker (interface v1)
-Projects declare the tools they need BY NAME: {tool_id, capability,
-required}. The locker is the future secrets store: two-factor unlock,
-per-project permissions, revocation, audit. v1 stores declarations only -
-no secret material anywhere in the tree.
+### Power tools locker (interface v2 - governed + materializing)
+Declarations are **owned**: `owner: '<user_id>' | 'org'`. Self-adds need
+`locker-add`; org declarations need `locker-add-org` and land
+`pending-approval` - only master/owner activates them, and the declarant
+cannot self-approve (four-eyes is structural). Taking out needs
+`locker-use` + live project assignment. Requests (`tool-requested` /
+`new-tool-requested`) route to the requesting project's admins; a
+requester never decides their own request.
+
+**Materialization (the reserved gate, now real):** declarations are
+non-secret; tool *material* (the credential/config) is sealed at rest
+to the tree lockbox x25519 key (`state/keys/lockbox.*`, armored like
+every private key). `materialize` is the ceremony: live project
+checkout + held tool + **enrolled TOTP with a replay-proof code** +
+registered delivery key → the lockbox opens the material and re-seals
+it to the WORKER's key. The grant is time-boxed (≤24h), audited, and
+revocable by holder/project-admin/top; expired or revoked grants
+refuse to open. Plaintext exists only on the holder's side of the seal.
+
+### Project lifecycle (v2)
+Every project carries `lifecycle`: `proposed` (future work) / `active` /
+`finished` / `canceled` / `archived`. Non-active projects refuse
+checkouts and run passes; archiving is master/owner-only and hides the
+project from non-admin eyes. `ig tree projects` groups by state.
+
+### Deliverables, run policy, spend (v2)
+The signed scope manifest carries `deliverables[]` - each with
+`requires: {decisions, tools, human_input, depends_on, questions}` -
+and `run_policy` (`barrier` | `auto` | `auto-skip`, `skip[]`, and a
+hard-coded `never` list no policy can override). `ig run` is a bounded
+coordinator pass; `--watch` is the daemon (pass on event-stream change,
+fresh tree per pass, fatal stop when the project leaves active).
+Undeclared deliverables refuse auto modes; undeclared decision names
+and missing recommendations park `indeterminate` - fail closed.
+
+Spend is a per-project ledger (`state/spend.json`, travels with the
+traveler): three currencies - money (`currency`), tool-use units,
+time ms. Caps live on the project (`total`, `per_deliverable`,
+`time_cap_ms`, `tool_cap_units`); over-budget is currently a flag,
+not a block.
+
+### Scope-change requests (v2)
+Perimeter changes are governed: submit needs project-admin+ and may
+attach sha256'd supporting docs; decide is master/owner only. Approved
+deliverable-`requires` changes flag in-flight tasks `reeval_pending` -
+the runner parks them (`parked:re-eval`) until `ig scope eval-clear`.
+The request log is append-only and travels with the project.
+
+### Comments + questions (v2)
+`ig comment` records per-project comments with a moderation lifecycle
+(`pending-review` → `display` | `edit` | `sensitive`); originals are
+always preserved, edits render "edited by admin", sensitive is visible
+to admin/master/owner + the author. `ig hand-in` composes the terminal
+report + comments + questions + tool requests in one receipt - routes
+to that project's admins.
+
+### Changelog ACL + lanes (v2)
+Audit entries auto-classify `visibility` + `sensitive` class
+(`employee-records`/`security`/`administration`) at append; the
+restricted lane needs `view-changelog` or admin reach. `--self` is the
+subject-access lane: entries where you're actor/target render in full
+to you. Retention sweeps tombstone expired sensitive comments and
+manager comments (`employee-records`) and drop expired heartbeats
+(`telemetry`, 90d) while keeping metadata shells - the audit chain
+itself never sweeps; records it points at expire.
+
+### Performance records (v2)
+Manager-only (`performance-view` or admin/top) reports from existing
+signals: session time, checkout pairs, task durations from events,
+trust score, opt-in heartbeats (`performance_heartbeats` owner policy -
+collection refuses until an owner turns it on). Subjects can never
+read their own record.
+
+### Forensic watermarking (v2)
+Licensed exports embed an invisible per-recipient mark
+(`sha256(serial+licensee+project)`) as zero-width base-4 symbols at
+keyed redundant positions in every shipped file. `ig verify-suspect`
+decodes a surviving mark to name the recipient, or falls back to
+mark-free shingle similarity against `state/marks.json` (the evidence
+registry - stays home, never exports). Every copy attributable; the
+audit chain + registry is the chain-of-custody substrate.
+
+### Intake planner (v2)
+`ig plan scan|submit` - deterministic zero-dep analyzer (stack markers,
+component dirs, LOC, signals) drafts a plan-draft/1.0 manifest with
+deliverables + requires + effort bands. Optional LLM backend
+(chat-completions-compatible endpoint via `--backend/--model` or
+`GIANT_PLAN_BACKEND`/`GIANT_PLAN_MODEL`) proposes on top of the same
+scan; output is validated by the manifest validators and falls back to
+deterministic on any failure. `ig plan submit` lands the draft as a
+scope-change request - **the machine proposes, a human signs.**
 
 ### Continuity saver (the kill shot)
 A project on a tree can be **completely removed from one computer,
