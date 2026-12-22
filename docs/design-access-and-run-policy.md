@@ -1,7 +1,11 @@
 # Design: capability grants, run policy, roster seats, changelog ACL
 
-Status: draft for owner review. Builds on `docs/admin-tree.md` and the
-signed scope manifest (`src/giant-scope.mjs`). Nothing here is implemented.
+Status: IMPLEMENTED (commits `b6b442a`..`35fd26d`). Builds on
+`docs/admin-tree.md` and the signed scope manifest (`src/giant-scope.mjs`).
+Modules: `giant-tree.mjs` (clearance ladder + caps + roster),
+`giant-locker-gov.mjs`, `giant-comments.mjs`, `giant-changelog.mjs`,
+`giant-performance.mjs`, `giant-bundle.mjs` (anonymization),
+`giant-run.mjs` + `giant-scope.mjs` (deliverables + run policy).
 
 Three user-facing requirements merged into one design because they share
 the same enforcement point (the admin tree):

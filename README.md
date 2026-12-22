@@ -71,6 +71,32 @@ node ig.mjs send out --licensee client-x --content --delivery-pub their-x25519.p
 Or run `iron-giant.ps1` for the guided first-run. See
 `docs/live-testing.md` for the full tester runbook.
 
+## Access + run policy
+
+Five-level clearance (`viewer < operator < admin < master < owner`) plus
+grantable capabilities. `admin` is project-scoped; `master` is global;
+`owner` is the tree root and sole granter of master.
+
+```powershell
+node ig.mjs tree roster                          # seats: humans used vs plan cap
+node ig.mjs tree invite <id> -c viewer --projects a -u nate -p <pw>
+node ig.mjs tree grant <id> --cap invite-users --project a -u nate -p <pw>
+node ig.mjs tree master <id> --acknowledge-master -u nate -p <pw>
+node ig.mjs tree remove <id> -u nate -p <pw>     # tombstone, audit survives
+node ig.mjs locker list|declare|request|decide|checkout -u u -p <pw>
+node ig.mjs comment add|moderate|queue ...       # hand-in moderation queue
+node ig.mjs changelog view|download|retention|sweep -u u -p <pw>
+node ig.mjs perf report <user>|team -u u -p <pw> # manager-only
+node ig.mjs scope policy --project a --mode auto-skip --skip decision,review
+node ig.mjs scope deliverables --project a --file deliverables.json
+node ig.mjs run <project> -u u -p <pw>           # bounded coordinator pass
+node ig.mjs hand-in <task> --completed --comment "..." --request-tool <id>
+```
+
+Design: `docs/design-access-and-run-policy.md`. Exports anonymize human
+identity automatically - travelers carry role labels + `orig_hash`
+commitments, never names.
+
 ## Layout
 
 ```
