@@ -106,6 +106,8 @@ export function runPass(tree, root, actorToken, { project_id }) {
   gate(actor, project_id);
   const proj = tree.projects[project_id];
   if (!proj) fail(`unknown project '${project_id}'`);
+  if (proj.lifecycle && proj.lifecycle !== 'active')
+    fail(`project '${project_id}' is ${proj.lifecycle} - only active projects run`);
   const pdir = proj.canonical_root;
   const signed = loadScope(pdir);
   const deliverables = (signed && signed.manifest.deliverables) || [];

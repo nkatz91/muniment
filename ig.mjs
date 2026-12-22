@@ -95,7 +95,7 @@ switch (cmd) {
     const sub = args[0];
     const uid = args[1];
     const projs = flag('--projects') ? flag('--projects').split(',') : [];
-    if (!sub) fail('usage: ig tree <roster|users|invite|grant|revoke|master|remove|unassign|set-admin> ... [-u u -p pw]');
+    if (!sub) fail('usage: ig tree <roster|users|projects|set-state|invite|grant|revoke|master|remove|unassign|set-admin> ... [-u u -p pw]');
     if (sub === 'roster') { out(t.roster(tree, ROOT)); break; }
     if (sub === 'users') {
       out({ users: Object.values(tree.users).map((u) => ({
@@ -105,7 +105,18 @@ switch (cmd) {
       break;
     }
     const token = await authenticateUser(tree, ROOT);
-    if (sub === 'invite') {
+    if (sub === 'projects') {
+      // grouped collections: proposed/active/finished/canceled/archived
+      out(t.listProjectsByLifecycle(tree, ROOT, token));
+    } else if (sub === 'set-state') {
+      // ig tree set-state <project> --proposed|--active|--finished|--canceled|--archived
+      const lc = ['proposed', 'active', 'finished', 'canceled', 'archived']
+        .find((l) => has(`--${l}`)) || fail('needs --proposed|--active|--finished|--canceled|--archived');
+      out(t.setLifecycle(tree, ROOT, token, {
+        project_id: uid || fail('usage: ig tree set-state <project> --<state>'),
+        lifecycle: lc,
+      }));
+    } else if (sub === 'invite') {
       if (!uid) fail('usage: ig tree invite <user-id> [-c clearance] [--projects a,b] [--kind human|model]');
       const inv = t.issueInvite(tree, ROOT, token, {
         user_id: uid, kind: flag('--kind') || 'human',
@@ -321,6 +332,41 @@ switch (cmd) {
         text: flag('--text') || fail('--text required'),
       }));
     } else fail('usage: ig perf <report <user>|team|comment <user> --text s>');
+    break;
+  }
+  case 'spend': {
+    // ig spend set|add|report --project <id> -u u -p pw
+    const S = await import('./src/giant-spend.mjs');
+    const t = await treeModules();
+    const tree = t.loadTree(ROOT);
+    const token = await authenticateUser(tree, ROOT);
+    const sub = args[0];
+    const project_id = flag('--project') || fail('--project required');
+    if (sub === 'set') {
+      const per = flag('--deliverable-cap') // "dl-a:100,dl-b:50"
+        ? Object.fromEntries(flag('--deliverable-cap').split(',').map((kv) => kv.split(':').map((x) => x.trim())))
+        : {};
+      out(S.setBudget(tree, ROOT, token, {
+        project_id, currency: flag('--currency') || 'USD',
+        total: flag('--total') ? Number(flag('--total')) : null,
+        per_deliverable: per,
+        time_cap_ms: flag('--time-cap-ms') ? Number(flag('--time-cap-ms')) : null,
+        tool_cap_units: flag('--tool-cap') ? Number(flag('--tool-cap')) : null,
+      }));
+    } else if (sub === 'add') {
+      // ig spend add --project a --currency 12.50 | --tool shell --units 3 | --time-ms 3600000 [--deliverable dl-a]
+      out(S.recordSpend(tree, ROOT, token, {
+        project_id, deliverable: flag('--deliverable') || null,
+        kind: flag('--currency') ? 'currency' : flag('--tool') ? 'tool' : flag('--time-ms') ? 'time' : fail('needs --currency|--tool|--time-ms'),
+        amount: flag('--currency') ? Number(flag('--currency')) : null,
+        tool_id: flag('--tool') || null,
+        units: flag('--units') ? Number(flag('--units')) : null,
+        ms: flag('--time-ms') ? Number(flag('--time-ms')) : null,
+        note: flag('--note') || '',
+      }));
+    } else if (sub === 'report') {
+      out(S.spendReport(tree, ROOT, token, { project_id }));
+    } else fail('usage: ig spend <set|add|report> --project <id>');
     break;
   }
   case 'run': {

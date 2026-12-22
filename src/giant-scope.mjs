@@ -164,8 +164,16 @@ export function validateDeliverables(deliverables) {
     const r = d.requires;
     if (r === undefined) continue;
     if (!r || typeof r !== 'object') fail(`deliverable '${d.id}' has a malformed requires block`);
-    for (const k of ['decisions', 'tools']) {
+    for (const k of ['decisions', 'tools', 'questions']) {
       if (r[k] !== undefined && !Array.isArray(r[k])) fail(`${d.id}.requires.${k} must be an array`);
+    }
+    // questions: named open questions the deliverable needs answered -
+    // routed to the project's admin queue like locker requests.
+    if (Array.isArray(r.questions)) {
+      for (const q of r.questions) {
+        if (!q || typeof q !== 'object' || !SLUG_PATTERN.test(q.id || '') || typeof q.text !== 'string')
+          fail(`${d.id}.requires.questions entries need {id, text}`);
+      }
     }
     if (r.depends_on !== undefined) {
       if (!Array.isArray(r.depends_on)) fail(`${d.id}.requires.depends_on must be an array`);

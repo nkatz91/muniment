@@ -37,6 +37,10 @@ export const CAPS = [
 // anyone below master is refused (org project lifecycle is not delegable).
 const MASTER_ONLY_CAPS = new Set(['create-project', 'delete-project']);
 export const USER_KINDS = ['human', 'model'];
+// Project lifecycle: 'active' is the working set. 'proposed' = future
+// projects (declared, not staffed); 'finished' = delivered; 'canceled' =
+// stopped; 'archived' = sealed record (master/owner only to move).
+export const PROJECT_LIFECYCLES = ['proposed', 'active', 'finished', 'canceled', 'archived'];
 export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const PBKDF2 = { iterations: 120000, keylen: 32, digest: 'sha256' };
 
@@ -124,8 +128,52 @@ function migrateTree(t) {
     if (!Array.isArray(u.admin_scope)) u.admin_scope = [];
   }
   if (!t.locker) t.locker = { tools: {}, requests: {} };
+  for (const p of Object.values(t.projects || {})) {
+    if (!p.lifecycle) p.lifecycle = 'active';
+    if (p.budget === undefined) p.budget = null;
+  }
   t.schema = TREE_SCHEMA;
   return t;
+}
+
+// ---- project lifecycle ----------------------------------------------------------
+// Future/finished/canceled/archived collections. Lifecycle is separate
+// from `state` (available/checked-out) - a project can be archived while
+// technically still checked out; the sweep clears that separately.
+export function setLifecycle(tree, root, actorToken, { project_id, lifecycle }) {
+  const { user: actor } = verifySession(tree, actorToken);
+  if (!PROJECT_LIFECYCLES.includes(lifecycle)) fail(`bad lifecycle '${lifecycle}'`);
+  const p = tree.projects[project_id];
+  if (!p) fail(`unknown project '${project_id}'`);
+  // Archiving seals the record - master/owner only. Everything else is a
+  // project-admin act (or top).
+  if (lifecycle === 'archived' && !isTop(actor))
+    fail('only master/owner can archive a project');
+  if (lifecycle !== 'archived' && !isAdminFor(actor, project_id) && !isTop(actor)
+    && !canDo(actor, 'manage-access', project_id))
+    fail('project admin or manage-access required');
+  p.lifecycle = lifecycle;
+  p.lifecycle_set_by = actor.user_id;
+  p.lifecycle_at = new Date().toISOString();
+  saveTree(tree, root);
+  signedAudit(root, { actor: actor.user_id, action: 'project-lifecycle', target: `${project_id}:${lifecycle}` });
+  return p;
+}
+
+// Grouped view: {proposed:[], active:[], finished:[], canceled:[], archived:[]}
+export function listProjectsByLifecycle(tree, root, actorToken) {
+  const { user: actor } = verifySession(tree, actorToken);
+  const out = Object.fromEntries(PROJECT_LIFECYCLES.map((l) => [l, []]));
+  for (const p of Object.values(tree.projects)) {
+    // Archived projects are visible to top + their admins only.
+    if (p.lifecycle === 'archived' && !isTop(actor) && !isAdminFor(actor, p.project_id)) continue;
+    out[p.lifecycle || 'active'].push({
+      project_id: p.project_id, required_clearance: p.required_clearance,
+      assigned: p.assigned_users.length, state: p.state,
+      status_line: p.status_line,
+    });
+  }
+  return out;
 }
 
 // Export for governed-resource modules (locker-gov) that share the same
@@ -558,9 +606,10 @@ export function verifySession(tree, token, at = Date.now()) {
 
 // ---- project ACL (project gate) --------------------------------------------
 
-export function registerTreeProject(tree, root, { project_id, canonical_root, required_clearance = 'viewer', description_ref = null, locker_tools = [], content_policy = [], require_2fa = false, disclosure_cap = 1 }) {
+export function registerTreeProject(tree, root, { project_id, canonical_root, required_clearance = 'viewer', description_ref = null, locker_tools = [], content_policy = [], require_2fa = false, disclosure_cap = 1, lifecycle = 'active' }) {
   validateSlugId(project_id, 'project_id');
   if (!CLEARANCES.includes(required_clearance)) fail(`bad clearance '${required_clearance}'`);
+  if (!PROJECT_LIFECYCLES.includes(lifecycle)) fail(`bad lifecycle '${lifecycle}'`);
   validateToolList(locker_tools);
   for (const r of content_policy) {
     if (!r || typeof r.pattern !== 'string' || !TIERS.includes(r.tier))
@@ -578,6 +627,7 @@ export function registerTreeProject(tree, root, { project_id, canonical_root, re
     require_2fa,
     disclosure_cap,
     state: 'available',
+    lifecycle,
     status_line: null,
     next_steps: [],
     registered_at: new Date().toISOString(),
@@ -699,6 +749,12 @@ export function checkout(tree, root, token, projectId, { ttlMs = 4 * 60 * 60 * 1
       fail(`access denied: '${projectId}' not assigned and clearance insufficient`);
     }
     const p = proj;
+    // Lifecycle gate: only 'active' projects take checkouts. Proposed /
+    // finished / canceled / archived projects are closed to work.
+    if (p.lifecycle && p.lifecycle !== 'active') {
+      signedAudit(root, { actor: user.user_id, action: 'checkout-denied', target: projectId });
+      fail(`project '${projectId}' is ${p.lifecycle} - checkouts are closed`);
+    }
     if (p.state === 'checked-out' && p.checked_out_by !== user.user_id)
       fail(`project '${projectId}' is checked out by '${p.checked_out_by}'`);
     const coToken = `igc_${randomBytes(24).toString('hex')}`;
