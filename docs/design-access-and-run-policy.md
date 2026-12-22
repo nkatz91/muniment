@@ -297,63 +297,44 @@ RESOLVED:
    agent work may ship verbatim; tools export as capabilities only;
    real data travels only via admin-downloaded flagged records.**
 
-STILL OPEN (researched — recommendations below, owner sign-off needed):
+6. **Are capability names themselves exportable?** (RESOLVED)
+   DECISION (owner-approved): export **`required` capabilities only**,
+   collapse optional tools to a count. `assessNeeds` needs the required
+   set for the receiver-side readiness report; optional-tool shape is
+   pure disclosure with no receiver need.
+   RESEARCH BASIS: capability/tool enumeration is a rated attack surface
+   (Bright Security: "MCP Tool Inventory Disclosure" = Medium finding —
+   enumerated names enable targeted prompt injection, attack-path
+   prioritization, infra inference). Our exposure is a licensed receiver
+   not a public endpoint — but the combination leak
+   (`credentials`+`deploy`+`payment` sketches a payments pipeline) is the
+   part worth denying.
 
-6. **Are capability names themselves exportable?**
-   RESEARCH: capability/tool enumeration is a recognized attack surface.
-   Bright Security rates "MCP Tool Inventory Disclosure" a *Medium*
-   finding — enumerated tool names enable targeted prompt injection
-   ("exact tool names are far more likely to succeed than generic
-   attempts"), capability-priority attack paths, and infra inference.
-   Context matters: our exposure is a licensed receiver, not an
-   unauthenticated endpoint — lower severity — but the enum names
-   (`shell`, `network-read`) are low-entropy; the leak is in the
-   *combination* (`credentials`+`deploy`+`payment` sketches a payments
-   pipeline).
-   RECOMMENDATION: export **`required` capabilities only**, collapse
-   optional tools to a count. Functional reason: `assessNeeds` needs the
-   required set for the machine-readiness report on the receiver's side —
-   it can't work with zero manifest. Optional-tool shape is the part
-   that's pure disclosure with no receiver need.
+7. **`decision` with no `recommendation` under auto-skip?** (RESOLVED)
+   DECISION (owner-approved): **park**, tagged `indeterminate`, surfaced
+   for human review. A worker that can't recommend has no basis for
+   auto-approval — and if missing recommendations still proceeded,
+   workers could learn to withhold them to skip deliberation.
+   RESEARCH BASIS: unanimous fail-closed consensus — AWS Agentic AI Lens
+   AGENTREL02-BP05 (ambiguous → reviewers or safe defaults, never
+   proceed); Microsoft Agent Governance Toolkit ADR-0030
+   (`require_approval` is suspended, not allowed — fail closed on
+   timeout/malformed; "an uncertain result becomes indeterminate and
+   escalates instead of being retried blindly").
 
-7. **`decision` with no `recommendation` under auto-skip?**
-   RESEARCH: unanimous industry consensus is **fail closed**.
-   AWS Well-Architected Agentic AI Lens (AGENTREL02-BP05): ambiguous
-   cases escalate to reviewers or "fall back to safe defaults," never
-   proceed. Microsoft Agent Governance Toolkit ADR-0030:
-   `require_approval` is a *suspended* decision — "fail closed on
-   timeout, malformed responses"; "an uncertain result becomes
-   indeterminate and escalates instead of being retried blindly."
-   Rowset's HITL model: approve/edit/reject/expire — indeterminate
-   escalates.
-   RECOMMENDATION: **park** (fail closed), tagged `indeterminate` and
-   surfaced as needing human review — the same escalated-not-retried
-   shape the frameworks converge on. A worker that can't recommend has
-   no business being auto-approved.
-
-8. **Performance "time" fidelity?**
-   RESEARCH — two bodies of evidence:
-   (a) *Technical:* WakaTime's model — heartbeats on file-change/save +
-   every 2min typing; durations computed from gaps against a configurable
-   timeout (default 15m; they tell billers to raise it to ~30m because
-   typing-time ≠ work-time). Precision is ±16ms on Windows, but an
-   ActivityWatch-vs-WakaTime side-by-side logged 52m vs 1h47m for the
-   same day — honest trackers disagree >2x because *definitions* drive
-   the number, not resolution. Session-bound time isn't "wrong," it's a
-   different (coarser, defensible) definition.
-   (b) *Legal:* GDPR Art. 88 + WP29 Opinion 2/2017 — workplace monitoring
-   must be *least intrusive* and proportionate. Germany §87 BetrVG:
-   works-council co-determination is *required* before deploying tech
-   designed to monitor employee performance. France: CSE must be
-   consulted first. Spain *requires* working-hours registration — but
-   that's attendance, not surveillance. Fine-grained heartbeats push the
-   product toward the regulated-surveillance end for EU customers.
-   RECOMMENDATION: **two-tier.** Ship session-bound (signed-in) +
-   deliverable-time (active→terminal, already meaningful) as the default
-   — coarse, defensible, proportionate. Add `performance_heartbeats` as
-   an opt-in per-project flag (`sensitive` class, doc-noted that EU
-   deployment may need works-council consultation). Default stays
-   legal-safe; fidelity is an informed admin choice.
+8. **Performance "time" fidelity?** (RESOLVED)
+   DECISION (owner-approved): **two-tier.** Default = session-bound
+   (signed-in) + deliverable-time (active→terminal). Opt-in
+   `performance_heartbeats` per-project flag, `sensitive` class, doc-noted
+   that EU deployment may need works-council consultation.
+   RESEARCH BASIS: (a) technical — WakaTime heartbeats, ±16ms precision,
+   but honest trackers disagree >2x on the same day (AW 52m vs WakaTime
+   1h47m): definitions drive the number, not resolution; (b) legal —
+   GDPR Art. 88 + WP29 Opinion 2/2017 require least-intrusive,
+   proportionate monitoring; Germany §87 BetrVG mandates works-council
+   co-determination before performance-monitoring tech; France requires
+   CSE consultation; Spain requires attendance clocking (not
+   surveillance). Coarse default keeps the product legal-safe.
 
 9. **Category vocabulary** (RESOLVED): the verified-handoff object is a
    **"traveler"** — an artifact that moves between machines carrying its
