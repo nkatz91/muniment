@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { inspectCandidate, discover } from '../src/giant-discover.mjs';
+import { inspectCandidate, discover } from '../src/mun-discover.mjs';
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'igdisc-'));
@@ -46,7 +46,7 @@ test('inspectCandidate flags managed projects', () => {
   try {
     const c = inspectCandidate(join(root, 'managed-proj'));
     assert.equal(c.confidence, 'managed');
-    assert.ok(c.signals.includes('iron giant registry'));
+    assert.ok(c.signals.includes('Muniment registry'));
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

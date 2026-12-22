@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path';
 import {
   createTask, assignTask, reportOutcome, reviewVerdict, statusView,
   loadProject,
-} from '../src/giant-coordinator.mjs';
-import { checkIsolation } from '../src/giant-isolation.mjs';
+} from '../src/mun-coordinator.mjs';
+import { checkIsolation } from '../src/mun-isolation.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 

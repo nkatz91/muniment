@@ -1,8 +1,8 @@
-// giant-changelog.mjs - changelog ACL: filtered views over the signed
+// mun-changelog.mjs - changelog ACL: filtered views over the signed
 // audit chain, cap-gated downloads, and configurable retention classes.
 //
 // Visibility filters PRESENTATION ONLY - the hash chain on disk is
-// complete and ig-verify always sees it. Entries carry:
+// complete and mun-verify always sees it. Entries carry:
 //   visibility: 'public' | 'restricted'   (auto-classified at append)
 //   sensitive:  null | 'employee-records' | 'security' | 'administration'
 //
@@ -14,13 +14,13 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { readAudit } from './giant-audit.mjs';
+import { readAudit } from './mun-audit.mjs';
 import {
   verifySession, isAdminFor, isTop, canDo, saveTree, treeAudit,
-} from './giant-tree.mjs';
+} from './mun-tree.mjs';
 
 function fail(message) {
-  throw new Error(`giant-changelog: ${message}`);
+  throw new Error(`mun-changelog: ${message}`);
 }
 
 export const SENSITIVE_CLASSES = ['employee-records', 'security', 'administration', 'telemetry'];

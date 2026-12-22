@@ -7,13 +7,13 @@ import { createServer } from 'node:http';
 import {
   attestAnchor, verifyAnchor, publishAnchor, recordAnchor,
   loadAnchors, chainHead,
-} from '../src/giant-anchor.mjs';
-import { appendAudit } from '../src/giant-audit.mjs';
-import { ensureProjectKeys } from '../src/giant-scope.mjs';
-import { createRegistry, saveRegistry } from '../src/giant-identity.mjs';
+} from '../src/mun-anchor.mjs';
+import { appendAudit } from '../src/mun-audit.mjs';
+import { ensureProjectKeys } from '../src/mun-scope.mjs';
+import { createRegistry, saveRegistry } from '../src/mun-identity.mjs';
 
 function projDir() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-anc-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-anc-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const reg = createRegistry({ projectId: 'anc-proj', name: 'Anc Proj', root: dir });
   saveRegistry(reg, join(dir, 'state', 'registry.json'));

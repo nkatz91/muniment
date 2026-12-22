@@ -2,7 +2,7 @@
 
 Date: 2026-12-22 · Author: Devin research thread · Status: inventory + sequenced recommendation
 
-Purpose: who outside the local network can credibly audit Iron Giant —
+Purpose: who outside the local network can credibly audit Muniment —
 accredited auditors, what certifications exist, what they cost, and
 which paths are free. Companion to `research/audit-toolchain.md` (the
 self-run tooling) and `research/pricing-reanchor.md` (the assurance
@@ -18,7 +18,7 @@ university programs simultaneously.
 
 ## 1. Accredited auditors — where they are and what they cost
 
-### Boutiques that fit Iron Giant's shape (crypto + source + licensing)
+### Boutiques that fit Muniment's shape (crypto + source + licensing)
 
 | Firm | Where | Shape | Reported cost |
 | --- | --- | --- | --- |
@@ -35,7 +35,7 @@ AI-driven autonomous tests: $3k–4k (fast but miss business-logic
 flaws — for a licensing/authorization product, business logic IS the
 surface, so autonomous-only is insufficient).
 
-The fit read: Iron Giant's audit surface is **code + crypto + custom
+The fit read: Muniment's audit surface is **code + crypto + custom
 authorization logic**, not a web app — Cure53/ToB-class boutiques are
 the natural vendors; platform PTaaS is the wrong shape.
 
@@ -46,7 +46,7 @@ the natural vendors; platform PTaaS is the wrong shape.
   list prices); typical startup year-one total $25k–60k including the
   compliance platform + pentest + 100–300 internal hours. SOC 2 attests
   the *service organization's* controls — premature for a solo,
-  local-first vendor; it becomes relevant if the ig-sink hosted service
+  local-first vendor; it becomes relevant if the mun-sink hosted service
   sells to enterprises.
 - **ISO/IEC 27001:2022**: certification bodies charge ~$8k–17k for the
   Stage 1+2 audit at small-company headcounts (auditor-days are fixed
@@ -127,8 +127,8 @@ auditors who help. Assessment:
 | Enterprise phase | SOC 2 Type 2 / ISO 27001 only when hosted sink sells to orgs that ask | $25k–60k/yr |
 
 The honest ordering argument: the trust-boundary is ~6 modules — a
-*scoped* boutique review of just `giant-license`, `giant-seal`,
-`giant-tree` (cap gates), `giant-bundle`, `giant-mark` is a days-not-
+*scoped* boutique review of just `mun-license`, `mun-seal`,
+`mun-tree` (cap gates), `mun-bundle`, `mun-mark` is a days-not-
 weeks engagement at the low end of the market, and it's the only
 external claim ("independently reviewed") that would let the marketing
 say something the research says never to claim without basis.

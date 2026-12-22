@@ -55,7 +55,7 @@ thread. Fail closed.
 
 ### Launch new thread
 
-1. Operator picks a project in the master launcher (or `giant launch <slug>`).
+1. Operator picks a project in the master launcher (or `mun launch <slug>`).
 2. Launcher verifies project identity + perimeter signature.
 3. Launcher emits a **launch pack**: the seed bundle + canonical prompt
    header (project identity, current task, blocker, next action, rules).

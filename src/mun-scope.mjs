@@ -1,4 +1,4 @@
-// giant-scope.mjs - signed scope manifests: the project perimeter.
+// mun-scope.mjs - signed scope manifests: the project perimeter.
 // Ed25519 via node:crypto only. Private keys live under state/keys/ and are
 // NEVER exported into bundles or events. Manifests declare allowed
 // directories, tools, models, network/paid flags, approver, and
@@ -11,17 +11,17 @@ import {
   writeFileSync, readFileSync, existsSync, mkdirSync, realpathSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { SLUG_PATTERN } from './giant-identity.mjs';
+import { SLUG_PATTERN } from './mun-identity.mjs';
 import {
   encryptKeyPem, isEncryptedKey, loadPrivateKeyPem, keyIsLocked,
   resolvePassphrase,
-} from './giant-keys.mjs';
+} from './mun-keys.mjs';
 
 export const SCOPE_SCHEMA = 'scope/1.0';
 const FORBIDDEN_MANIFEST_FIELDS = new Set(['private_key', 'secret', 'token', 'password']);
 
 function fail(message) {
-  throw new Error(`giant-scope: ${message}`);
+  throw new Error(`mun-scope: ${message}`);
 }
 
 export function canonicalize(obj) {
@@ -43,7 +43,7 @@ export function canonicalize(obj) {
 // Generates a project signing keypair. Returns public PEM + key id; the
 // private key is written under state/keys/ (project-local, never bundled)
 // with owner-only permissions - armored when a passphrase is supplied
-// (see giant-keys.mjs). The public half is always re-derived from
+// (see mun-keys.mjs). The public half is always re-derived from
 // the private key so a stale or swapped .pub file cannot misattribute
 // signatures.
 export function ensureProjectKeys(root, projectId, { passphrase } = {}) {

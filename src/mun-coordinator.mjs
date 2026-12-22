@@ -1,4 +1,4 @@
-// giant-coordinator.mjs - the minimal coordinator: ties registry, events,
+// mun-coordinator.mjs - the minimal coordinator: ties registry, events,
 // and status into one bounded assign -> work -> report -> review loop.
 // Fails closed: wrong directory, unknown task, illegal transition all throw.
 
@@ -6,12 +6,12 @@ import { join, resolve } from 'node:path';
 import {
   loadRegistry, saveRegistry, addTask, transitionTask, resolveTask,
   resolveProjectRoot,
-} from './giant-identity.mjs';
-import { emitEvent, replay, contentRef } from './giant-events.mjs';
-import { summarize, nextAction } from './giant-status.mjs';
+} from './mun-identity.mjs';
+import { emitEvent, replay, contentRef } from './mun-events.mjs';
+import { summarize, nextAction } from './mun-status.mjs';
 
 function fail(message) {
-  throw new Error(`giant-coordinator: ${message}`);
+  throw new Error(`mun-coordinator: ${message}`);
 }
 
 export function projectPaths(root) {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { summarize, nextAction } from '../src/giant-status.mjs';
+import { summarize, nextAction } from '../src/mun-status.mjs';
 
 function row(overrides = {}) {
   return {
@@ -89,6 +89,6 @@ test('task slugs appear only when safe', () => {
 });
 
 test('nextAction handles empty history', () => {
-  assert.equal(nextAction([]), 'No Iron Giant handoff events recorded.');
+  assert.equal(nextAction([]), 'No Muniment handoff events recorded.');
   assert.match(nextAction([row({ kind: 'decision' })]), /decide how to proceed/);
 });

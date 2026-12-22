@@ -23,14 +23,14 @@ attempted — treat those as the next surface to check in person.
   break "because the handoff only passes the final answer, not the
   constraints that produced it." The community's own fix: **treat
   handoffs as first-class inspectable work objects — explicit state
-  passed and validated, not hoped to persist.** That is Iron Giant's
+  passed and validated, not hoped to persist.** That is Muniment's
   core model, independently rediscovered by the audience. [S2][S3]
 - Memory-framework fatigue: r/LocalLLaMA benchmarking threads report
   Mem0/Zep costing 14–77× a long-context baseline while scoring ~30%
   *worse* on recall; recurring verdict — "the interesting problem isn't
   storing memories, it's deciding what's worth keeping." The community
   is converging on boring file state (DECISIONS.md, HANDOFF.md,
-  Postgres) over LLM-extracted memory. Validates Iron Giant's
+  Postgres) over LLM-extracted memory. Validates Muniment's
   deterministic-files-over-magic-memory architecture. [S4][S5]
 
 ### Secrets exposure — the #2 discomfort
@@ -43,7 +43,7 @@ attempted — treat those as the next surface to check in person.
 - Community-accepted answer shape: "approved fixed executable +
   arguments, short-lived scoped credential, injected at run time" —
   i.e., a locker with least-privilege semantics, which is exactly what
-  `project-iron-giant.md` calls the power-tools/locker interface.
+  `project-muniment.md` calls the power-tools/locker interface.
   Feature-level validation, not yet a standalone product niche. [S6]
 
 ### "Prove my work / protect my deliverable" — a real paying niche
@@ -73,7 +73,7 @@ attempted — treat those as the next surface to check in person.
   flat $10–79/mo) all shipped — every one converging on the same shape:
   single binary/container, SQLite/Postgres, Ed25519-signed offline
   tokens, Stripe webhook → key, device limits. The crowd has
-  independently specified Iron Giant's licensing crypto design. [S15][S16][S17]
+  independently specified Muniment's licensing crypto design. [S15][S16][S17]
 - Key signal inside that wave: every one of them licenses **an
   application at runtime** (your app checks a key). **None of them
   license a deliverable** (the artifact itself is the product). That is
@@ -95,17 +95,17 @@ attempted — treat those as the next surface to check in person.
 | Compliance circles (EU AI Act Art. 12/19, CMMC/HIPAA eng) | Regulated deployers | Mandatory automatic event logs + ≥6-month retention; tamper-evidence literally specified |
 | Enterprise on-prem discourse (IBM Bob, "air-gapped agent" guides) | Regulated/deep-pocket buyers | "Signed licence file checked on machine, revocation list applied by hand" — our model, enterprise-priced |
 
-## 3. Niches Iron Giant fits (ranked by fit × emptiness)
+## 3. Niches Muniment fits (ranked by fit × emptiness)
 
 | # | Niche | Why we fit | Who's there | Verdict |
 |---|---|---|---|---|
 | 1 | **Deliverable licensing for freelance/agency code+context** — ship work product as sealed, licensed artifacts with an acceptance receipt | This *is* the product (grant + seal + holder registry + `license-accepted` chain) | Proxae/Certelo sell hash timestamps only; licensing SaaSes gate apps, not deliverables | **Primary wedge — empty seat** |
-| 2 | **Dispute-grade agent-work receipts** ("did the agent do what was billed") | Hash-chained audit + signed exports + `ig-verify` INTACT = answers the three dispute questions | dev.to/DIY receipt tools only | Strong adjacent pitch; needs a one-file "receipt view" UX |
+| 2 | **Dispute-grade agent-work receipts** ("did the agent do what was billed") | Hash-chained audit + signed exports + `mun-verify` INTACT = answers the three dispute questions | dev.to/DIY receipt tools only | Strong adjacent pitch; needs a one-file "receipt view" UX |
 | 3 | **Game-asset/script seller licensing** (FiveM, Unity assets, mod scenes) | Attributable copies + holder registry + signed grants = "prove this leaked copy came from that buyer" — their literal forum ask | KeyAuth (key bookkeeping only, check ships in the code), Cfx escrow, obfuscators | **Real gap** — but: price-sensitive buyers, piracy-normalized culture, and our honest boundary ("attributable, not prevented") must be the pitch or it reads as overclaim |
-| 4 | **Licensing layer for the MCP/tool economy** | Sellers on MCPize/WEFARO/MCP Store need key checks + seats; ig-sink is a grant registry | The marketplaces themselves bundle the check today | Watch — becomes relevant if the "sell context packs / deliverable bundles to agents" model grows; we could be the neutral licensing layer for sellers who leave marketplaces |
-| 5 | **EU AI Act / compliance logging for agent deployers** | Art. 12 wants automatic lifecycle event logs; Art. 19 wants ≥6-mo retention; our audit chain is tamper-evident by construction | Cloud SIEM advice, bespoke logging | Viable as a *selling point* into regulated buyers, not a standalone product (Iron Giant isn't an AI system itself) |
+| 4 | **Licensing layer for the MCP/tool economy** | Sellers on MCPize/WEFARO/MCP Store need key checks + seats; mun-sink is a grant registry | The marketplaces themselves bundle the check today | Watch — becomes relevant if the "sell context packs / deliverable bundles to agents" model grows; we could be the neutral licensing layer for sellers who leave marketplaces |
+| 5 | **EU AI Act / compliance logging for agent deployers** | Art. 12 wants automatic lifecycle event logs; Art. 19 wants ≥6-mo retention; our audit chain is tamper-evident by construction | Cloud SIEM advice, bespoke logging | Viable as a *selling point* into regulated buyers, not a standalone product (Muniment isn't an AI system itself) |
 | 6 | **Secrets locker for agents** | Locker interface + no-secrets-in-bundles is exactly the community's wished-for shape | KeePassXC wrappers, proxy injectors, authsome/notme — all DIY | Feature, not product; fold into the perimeter story |
-| 7 | **Self-hosted indie license server** | ig-sink does holder seats/registry | **Crowded**: Keygate, seatkey, MinMaxKey, KeyForge, CoolBeans, Keyfern, Marquekey all landed 2026 | **Avoid head-on** — compete on deliverables (#1), not on "another license server" |
+| 7 | **Self-hosted indie license server** | mun-sink does holder seats/registry | **Crowded**: Keygate, seatkey, MinMaxKey, KeyForge, CoolBeans, Keyfern, Marquekey all landed 2026 | **Avoid head-on** — compete on deliverables (#1), not on "another license server" |
 | 8 | **Air-gapped/regulated control plane** | Zero-dep, Node-only, no telemetry, offline grants | ATX Arxion (enterprise-priced on-prem agent platform w/ hash-chained audit + signed licences — closest institutional competitor found), IBM Bob | Keep as premium segment; don't lead with it |
 
 ## 4. Market gaps the community surfaces that nobody fills

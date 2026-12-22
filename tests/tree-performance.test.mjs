@@ -6,16 +6,16 @@ import { join } from 'node:path';
 import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, assignProject, grantCap, checkout, checkin,
-} from '../src/giant-tree.mjs';
-import { userReport, teamReport, addManagerComment, setHeartbeatPolicy, heartbeat } from '../src/giant-performance.mjs';
-import { addTask, createRegistry, saveRegistry } from '../src/giant-identity.mjs';
-import { emitEvent } from '../src/giant-events.mjs';
-import { verifyAudit } from '../src/giant-audit.mjs';
+} from '../src/mun-tree.mjs';
+import { userReport, teamReport, addManagerComment, setHeartbeatPolicy, heartbeat } from '../src/mun-performance.mjs';
+import { addTask, createRegistry, saveRegistry } from '../src/mun-identity.mjs';
+import { emitEvent } from '../src/mun-events.mjs';
+import { verifyAudit } from '../src/mun-audit.mjs';
 
 const APW = 'admin-' + 'pw-123';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-perf-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-perf-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const tree = createTree({ adminId: 'nate', adminPassword: APW });
   addUser(tree, { user_id: 'worker', kind: 'human', password: 'w-pw', clearance: 'operator' });

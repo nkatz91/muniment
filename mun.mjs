@@ -1,23 +1,23 @@
 #!/usr/bin/env node
-// ig.mjs - the Iron Giant CLI. One entry point for the whole product:
+// mun.mjs - the Muniment CLI. One entry point for the whole product:
 //
-//   node ig.mjs init                      seed registry + launcher + scope
-//   node ig.mjs status                    what is happening / blocked / next
-//   node ig.mjs serve                     dashboard at http://127.0.0.1:4173
-//   node ig.mjs launch ...                master launcher (list|launch|pack|resume|suspect|adjudicate|scan)
-//   node ig.mjs checkout <proj> -u <user> -p <pw> [--ttl <ms>]
-//   node ig.mjs checkin <co_token>
-//   node ig.mjs export <out.igb.json> [--content]
-//   node ig.mjs grant <licensee-id> [--rights a,b] [--ttl <ms>] [--delivery-pub <pem>]
-//   node ig.mjs send <outdir> --licensee <id> [--content] [--delivery-pub <pem>]
+//   node mun.mjs init                      seed registry + launcher + scope
+//   node mun.mjs status                    what is happening / blocked / next
+//   node mun.mjs serve                     dashboard at http://127.0.0.1:4173
+//   node mun.mjs launch ...                master launcher (list|launch|pack|resume|suspect|adjudicate|scan)
+//   node mun.mjs checkout <proj> -u <user> -p <pw> [--ttl <ms>]
+//   node mun.mjs checkin <co_token>
+//   node mun.mjs export <out.mnb.json> [--content]
+//   node mun.mjs grant <licensee-id> [--rights a,b] [--ttl <ms>] [--delivery-pub <pem>]
+//   node mun.mjs send <outdir> --licensee <id> [--content] [--delivery-pub <pem>]
 //                                         grant + bundle + signer.pub.pem + pin instructions
-//   node ig.mjs receive <bundle> <dir> [--pin k --pubkey f] [--confirm]
-//   node ig.mjs verify <dir>              context integrity audit (imported copy)
-//   node ig.mjs probe <dir>               workability probe (imported copy)
-//   node ig.mjs anchor [--publish <url>]  sign + record (+ publish) chain-head attestation
-//   node ig.mjs keys [--delivery | --encrypt --key-pass <pw> | --release --key-pass <pw>]
-//   node ig.mjs sink [--port n] [--state dir] [--seed json]  licensing service (anchors+grants+holders)
-//   node ig.mjs test                      run the full suite
+//   node mun.mjs receive <bundle> <dir> [--pin k --pubkey f] [--confirm]
+//   node mun.mjs verify <dir>              context integrity audit (imported copy)
+//   node mun.mjs probe <dir>               workability probe (imported copy)
+//   node mun.mjs anchor [--publish <url>]  sign + record (+ publish) chain-head attestation
+//   node mun.mjs keys [--delivery | --encrypt --key-pass <pw> | --release --key-pass <pw>]
+//   node mun.mjs sink [--port n] [--state dir] [--seed json]  licensing service (anchors+grants+holders)
+//   node mun.mjs test                      run the full suite
 
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,7 @@ const [, , cmd, ...args] = process.argv;
 const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const has = (name) => args.includes(name);
 const out = (v) => console.log(JSON.stringify(v, null, 2));
-const fail = (m) => { console.error(`ig: ${m}`); process.exit(1); };
+const fail = (m) => { console.error(`mun: ${m}`); process.exit(1); };
 
 // Run a sibling tool with the same node; pass through its exit code.
 function run(script, scriptArgs) {
@@ -38,7 +38,7 @@ function run(script, scriptArgs) {
 }
 
 async function treeModules() {
-  return await import('./src/giant-tree.mjs');
+  return await import('./src/mun-tree.mjs');
 }
 
 async function authenticateUser(tree, root) {
@@ -53,8 +53,8 @@ switch (cmd) {
   case 'init': {
     // Seed project state, then optionally create the admin tree so the
     // dashboard and checkout flow are usable immediately:
-    //   ig init                       project files only
-    //   ig init --admin <id> -p <pw>  also creates tree + admin user
+    //   mun init                       project files only
+    //   mun init --admin <id> -p <pw>  also creates tree + admin user
     const r = spawnSync(process.execPath, [join(ROOT, 'scripts', 'init-state.mjs')], { stdio: 'inherit', cwd: ROOT });
     if (r.status !== 0) process.exit(r.status);
     const admin = flag('--admin');
@@ -73,11 +73,11 @@ switch (cmd) {
   }
 
   case 'user': {
-    // ig user <id> [-c clearance] [-p password] - add a tree user
+    // mun user <id> [-c clearance] [-p password] - add a tree user
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
     const userId = args[0];
-    if (!userId) fail('usage: ig user <id> [-c viewer|operator|admin] [-p <pw>]');
+    if (!userId) fail('usage: mun user <id> [-c viewer|operator|admin] [-p <pw>]');
     t.addUser(tree, {
       user_id: userId,
       password: flag('-p') || flag('--password') || undefined,
@@ -95,7 +95,7 @@ switch (cmd) {
     const sub = args[0];
     const uid = args[1];
     const projs = flag('--projects') ? flag('--projects').split(',') : [];
-    if (!sub) fail('usage: ig tree <roster|users|projects|set-state|invite|grant|revoke|master|remove|unassign|set-admin> ... [-u u -p pw]');
+    if (!sub) fail('usage: mun tree <roster|users|projects|set-state|invite|grant|revoke|master|remove|unassign|set-admin> ... [-u u -p pw]');
     if (sub === 'roster') { out(t.roster(tree, ROOT)); break; }
     if (sub === 'users') {
       out({ users: Object.values(tree.users).map((u) => ({
@@ -109,47 +109,47 @@ switch (cmd) {
       // grouped collections: proposed/active/finished/canceled/archived
       out(t.listProjectsByLifecycle(tree, ROOT, token));
     } else if (sub === 'set-state') {
-      // ig tree set-state <project> --proposed|--active|--finished|--canceled|--archived
+      // mun tree set-state <project> --proposed|--active|--finished|--canceled|--archived
       const lc = ['proposed', 'active', 'finished', 'canceled', 'archived']
         .find((l) => has(`--${l}`)) || fail('needs --proposed|--active|--finished|--canceled|--archived');
       out(t.setLifecycle(tree, ROOT, token, {
-        project_id: uid || fail('usage: ig tree set-state <project> --<state>'),
+        project_id: uid || fail('usage: mun tree set-state <project> --<state>'),
         lifecycle: lc,
       }));
     } else if (sub === 'invite') {
-      if (!uid) fail('usage: ig tree invite <user-id> [-c clearance] [--projects a,b] [--kind human|model]');
+      if (!uid) fail('usage: mun tree invite <user-id> [-c clearance] [--projects a,b] [--kind human|model]');
       const inv = t.issueInvite(tree, ROOT, token, {
         user_id: uid, kind: flag('--kind') || 'human',
         clearance: flag('-c') || flag('--clearance') || 'viewer', projects: projs,
       });
       out({ invite: inv });
     } else if (sub === 'grant') {
-      if (!uid) fail('usage: ig tree grant <user-id> --cap <cap> [--project <id>]');
+      if (!uid) fail('usage: mun tree grant <user-id> --cap <cap> [--project <id>]');
       out(t.grantCap(tree, ROOT, token, {
         user_id: uid, cap: flag('--cap') || fail('--cap required'),
         scope: flag('--project') || '*',
       }));
     } else if (sub === 'revoke') {
-      if (!uid) fail('usage: ig tree revoke <user-id> --cap <cap> [--project <id>]');
+      if (!uid) fail('usage: mun tree revoke <user-id> --cap <cap> [--project <id>]');
       out(t.revokeCap(tree, ROOT, token, {
         user_id: uid, cap: flag('--cap') || fail('--cap required'),
         scope: flag('--project') || '*',
       }));
     } else if (sub === 'master') {
-      if (!uid) fail('usage: ig tree master <user-id> --acknowledge-master');
+      if (!uid) fail('usage: mun tree master <user-id> --acknowledge-master');
       out(t.grantMaster(tree, ROOT, token, {
         user_id: uid, acknowledge_master: has('--acknowledge-master'),
       }));
     } else if (sub === 'remove') {
-      if (!uid) fail('usage: ig tree remove <user-id>');
+      if (!uid) fail('usage: mun tree remove <user-id>');
       out(t.removeUser(tree, ROOT, token, { user_id: uid }));
     } else if (sub === 'unassign') {
-      if (!uid) fail('usage: ig tree unassign <user-id> --project <id>');
+      if (!uid) fail('usage: mun tree unassign <user-id> --project <id>');
       out(t.unassignProject(tree, ROOT, token, {
         user_id: uid, project_id: flag('--project') || fail('--project required'),
       }));
     } else if (sub === 'set-admin') {
-      if (!uid || !projs.length) fail('usage: ig tree set-admin <user-id> --projects a,b');
+      if (!uid || !projs.length) fail('usage: mun tree set-admin <user-id> --projects a,b');
       const u = tree.users[uid];
       if (!u) fail(`unknown user '${uid}'`);
       // Setting someone's admin reach is a manage-access act at '*' - a
@@ -161,8 +161,8 @@ switch (cmd) {
       u.clearance = 'admin';
       u.admin_scope = projs;
       t.saveTree(tree, ROOT);
-      const { appendAudit } = await import('./src/giant-audit.mjs');
-      const { loadProjectSigningKey } = await import('./src/giant-scope.mjs');
+      const { appendAudit } = await import('./src/mun-audit.mjs');
+      const { loadProjectSigningKey } = await import('./src/mun-scope.mjs');
       appendAudit(join(ROOT, 'state', 'audit.jsonl'), {
         actor: actor.user_id, action: 'set-admin',
         target: `${uid}:[${projs.join(',')}]`, signingKey: loadProjectSigningKey(ROOT),
@@ -172,8 +172,8 @@ switch (cmd) {
     break;
   }
   case 'locker': {
-    // ig locker list|declare|approve|request|decide|checkout|return -u u -p pw
-    const L = await import('./src/giant-locker-gov.mjs');
+    // mun locker list|declare|approve|request|decide|checkout|return -u u -p pw
+    const L = await import('./src/mun-locker-gov.mjs');
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
     const sub = args[0];
@@ -181,89 +181,89 @@ switch (cmd) {
     if (sub === 'list' || sub === 'ls') {
       out(L.listLocker(tree, ROOT, token, { project_id: flag('--project') || null }));
     } else if (sub === 'declare') {
-      // ig locker declare <tool-id> --cap <capability> [--org] [--note str]
+      // mun locker declare <tool-id> --cap <capability> [--org] [--note str]
       out(L.declareLockerTool(tree, ROOT, token, {
-        tool_id: args[1] || fail('usage: ig locker declare <tool-id> --cap <capability> [--org]'),
+        tool_id: args[1] || fail('usage: mun locker declare <tool-id> --cap <capability> [--org]'),
         capability: flag('--cap') || fail('--cap required (one of: shell browser network-read network-write credentials payment deploy audio desktop)'),
         note: flag('--note') || '', org: has('--org'),
       }));
     } else if (sub === 'approve' || sub === 'refuse-tool') {
       // master/owner activates or refuses a pending org declaration
       out(L.decideLockerTool(tree, ROOT, token, {
-        tool_id: args[1] || fail('usage: ig locker approve|refuse-tool <tool-id>'),
+        tool_id: args[1] || fail('usage: mun locker approve|refuse-tool <tool-id>'),
         approve: sub === 'approve', reason: flag('--reason') || '',
       }));
     } else if (sub === 'request') {
-      // ig locker request <tool-id> --project <id>  |  --new --cap <capability> --note str
+      // mun locker request <tool-id> --project <id>  |  --new --cap <capability> --note str
       out(L.requestTool(tree, ROOT, token, {
-        tool_id: has('--new') ? null : (args[1] || fail('usage: ig locker request <tool-id> --project <id> | --new --cap <c> --note <s>')),
+        tool_id: has('--new') ? null : (args[1] || fail('usage: mun locker request <tool-id> --project <id> | --new --cap <c> --note <s>')),
         capability: flag('--cap'), project_id: flag('--project') || fail('--project required'),
         comment: flag('--comment') || '', note: flag('--note') || '',
       }));
     } else if (sub === 'decide') {
-      // ig locker decide <request_id> --fulfill | --refuse [--reason s]
+      // mun locker decide <request_id> --fulfill | --refuse [--reason s]
       out(L.decideToolRequest(tree, ROOT, token, {
-        request_id: args[1] || fail('usage: ig locker decide <request_id> --fulfill|--refuse [--with-tool <id>]'),
+        request_id: args[1] || fail('usage: mun locker decide <request_id> --fulfill|--refuse [--with-tool <id>]'),
         fulfill: has('--fulfill'), reason: flag('--reason') || '',
         with_tool: flag('--with-tool') || null,
       }));
     } else if (sub === 'checkout') {
       out(L.checkoutTool(tree, ROOT, token, {
-        tool_id: args[1] || fail('usage: ig locker checkout <tool-id> --project <id>'),
+        tool_id: args[1] || fail('usage: mun locker checkout <tool-id> --project <id>'),
         project_id: flag('--project') || fail('--project required'),
       }));
     } else if (sub === 'return') {
       out(L.returnTool(tree, ROOT, token, {
-        tool_id: args[1] || fail('usage: ig locker return <tool-id>'),
+        tool_id: args[1] || fail('usage: mun locker return <tool-id>'),
       }));
     } else if (sub === 'seal') {
-      // ig locker seal <tool-id> --text <s> | --file <f>   (owner / master for org tools)
-      const M = await import('./src/giant-materialize.mjs');
+      // mun locker seal <tool-id> --text <s> | --file <f>   (owner / master for org tools)
+      const M = await import('./src/mun-materialize.mjs');
       const text = flag('--text')
         || (flag('--file') ? (await import('node:fs')).readFileSync(resolve(flag('--file')), 'utf8')
-          : fail('usage: ig locker seal <tool-id> --text <secret> | --file <path>'));
+          : fail('usage: mun locker seal <tool-id> --text <secret> | --file <path>'));
       out(M.sealMaterial(tree, ROOT, token, {
-        tool_id: args[1] || fail('usage: ig locker seal <tool-id> --text|--file'),
+        tool_id: args[1] || fail('usage: mun locker seal <tool-id> --text|--file'),
         plaintext: text,
       }));
     } else if (sub === 'register-key') {
-      // ig locker register-key [--pub <path>] - publish your delivery pubkey to the tree
-      const M = await import('./src/giant-materialize.mjs');
+      // mun locker register-key [--pub <path>] - publish your delivery pubkey to the tree
+      const M = await import('./src/mun-materialize.mjs');
       const pubPath = flag('--pub') || join(ROOT, 'state', 'keys', 'delivery.x25519.pub');
       const { readFileSync } = await import('node:fs');
       out(M.registerDeliveryKey(tree, ROOT, token, { publicPem: readFileSync(pubPath, 'utf8') }));
     } else if (sub === 'materialize') {
       // the ceremony: hold the tool + 2FA + delivery key -> sealed grant
-      const M = await import('./src/giant-materialize.mjs');
+      const M = await import('./src/mun-materialize.mjs');
       out(M.materialize(tree, ROOT, token, {
-        tool_id: args[1] || fail('usage: ig locker materialize <tool-id> --project <id> --totp <code>'),
+        tool_id: args[1] || fail('usage: mun locker materialize <tool-id> --project <id> --totp <code>'),
         project_id: flag('--project') || fail('--project required'),
         second_factor: flag('--totp') || fail('--totp required - materialization is a 2FA ceremony'),
         keyPass: flag('--key-pass'), ttlMs: flag('--ttl') ? +flag('--ttl') : undefined,
       }));
     } else if (sub === 'revoke') {
-      const M = await import('./src/giant-materialize.mjs');
+      const M = await import('./src/mun-materialize.mjs');
       out(M.revokeMaterial(tree, ROOT, token, {
-        tool_id: args[1] || fail('usage: ig locker revoke <tool-id> <grant-id> [--reason s]'),
+        tool_id: args[1] || fail('usage: mun locker revoke <tool-id> <grant-id> [--reason s]'),
         grant_id: args[2] || fail('grant id required'),
         reason: flag('--reason') || '',
       }));
     } else if (sub === 'grants') {
-      const M = await import('./src/giant-materialize.mjs');
+      const M = await import('./src/mun-materialize.mjs');
       out(M.materialGrants(tree, token, { tool_id: args[1] || null }));
     } else if (sub === 'open') {
-      // ig locker open <tool-id> - decrypt your live grant's material locally
-      const M = await import('./src/giant-materialize.mjs');
+      // mun locker open <tool-id> - decrypt your live grant's material locally
+      const M = await import('./src/mun-materialize.mjs');
       out({ material: M.openGrantMaterial(tree, ROOT, token, {
-        tool_id: args[1] || fail('usage: ig locker open <tool-id>'),
+        tool_id: args[1] || fail('usage: mun locker open <tool-id>'),
         keyPass: flag('--key-pass'),
       }) });
-    } else fail('usage: ig locker <list|declare|approve|refuse-tool|request|decide|checkout|return|seal|register-key|materialize|revoke|grants|open>');
+    } else fail('usage: mun locker <list|declare|approve|refuse-tool|request|decide|checkout|return|seal|register-key|materialize|revoke|grants|open>');
     break;
   }
   case 'comment': {
-    // ig comment add|list|moderate|queue
-    const C = await import('./src/giant-comments.mjs');
+    // mun comment add|list|moderate|queue
+    const C = await import('./src/mun-comments.mjs');
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
     const sub = args[0];
@@ -285,24 +285,24 @@ switch (cmd) {
     } else if (sub === 'moderate') {
       out(C.moderateComment(tree, ROOT, token, {
         project_id: flag('--project') || fail('--project required'),
-        comment_id: args[1] || fail('usage: ig comment moderate <comment_id> --project <id> --display|--edit <text>|--sensitive'),
+        comment_id: args[1] || fail('usage: mun comment moderate <comment_id> --project <id> --display|--edit <text>|--sensitive'),
         verdict: has('--display') ? 'display' : has('--edit') ? 'edit' : has('--sensitive') ? 'sensitive' : fail('needs --display|--edit|--sensitive'),
         edited_text: flag('--edit') || null,
       }));
     } else if (sub === 'queue') {
       out({ pending: C.moderationQueue(tree, ROOT, token) });
-    } else fail('usage: ig comment <add|list|moderate|queue>');
+    } else fail('usage: mun comment <add|list|moderate|queue>');
     break;
   }
   case 'hand-in': {
-    // ig hand-in <task_id> --completed|--blocked|--decision|--review|--failed
+    // mun hand-in <task_id> --completed|--blocked|--decision|--review|--failed
     //   [--comment t] [--question q] [--request-tool id | --new-tool --cap c --note n]
-    const { reportOutcome } = await import('./src/giant-coordinator.mjs');
-    const C = await import('./src/giant-comments.mjs');
-    const L = await import('./src/giant-locker-gov.mjs');
+    const { reportOutcome } = await import('./src/mun-coordinator.mjs');
+    const C = await import('./src/mun-comments.mjs');
+    const L = await import('./src/mun-locker-gov.mjs');
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
-    const taskId = args[0] || fail('usage: ig hand-in <task_id> --completed|... -u u -p pw');
+    const taskId = args[0] || fail('usage: mun hand-in <task_id> --completed|... -u u -p pw');
     const kind = ['completed', 'blocked', 'decision', 'review', 'failed']
       .find((k) => has(`--${k}`)) || fail('needs a terminal kind (--completed|--blocked|--decision|--review|--failed)');
     const token = await authenticateUser(tree, ROOT);
@@ -336,8 +336,8 @@ switch (cmd) {
     break;
   }
   case 'changelog': {
-    // ig changelog view|download|retention|sweep -u u -p pw
-    const CL = await import('./src/giant-changelog.mjs');
+    // mun changelog view|download|retention|sweep -u u -p pw
+    const CL = await import('./src/mun-changelog.mjs');
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
     const token = await authenticateUser(tree, ROOT);
@@ -350,7 +350,7 @@ switch (cmd) {
       }));
     } else if (sub === 'download') {
       out(CL.downloadChangelog(tree, ROOT, token,
-        args[1] || fail('usage: ig changelog download <out.json>')));
+        args[1] || fail('usage: mun changelog download <out.json>')));
     } else if (sub === 'retention') {
       out(CL.setRetention(tree, ROOT, token, {
         sensitive_class: flag('--class') || fail('--class required (employee-records|security|administration|telemetry)'),
@@ -358,23 +358,23 @@ switch (cmd) {
       }));
     } else if (sub === 'sweep') {
       out(CL.sweepRetention(tree, ROOT, token, {}));
-    } else fail('usage: ig changelog <view|download|retention|sweep>');
+    } else fail('usage: mun changelog <view|download|retention|sweep>');
     break;
   }
   case 'perf': {
-    // ig perf report <user>|team|comment <user> --text "..." -u u -p pw
-    const P = await import('./src/giant-performance.mjs');
+    // mun perf report <user>|team|comment <user> --text "..." -u u -p pw
+    const P = await import('./src/mun-performance.mjs');
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
     const token = await authenticateUser(tree, ROOT);
     const sub = args[0];
     if (sub === 'report') {
-      out(P.userReport(tree, ROOT, token, { user_id: args[1] || fail('usage: ig perf report <user>') }));
+      out(P.userReport(tree, ROOT, token, { user_id: args[1] || fail('usage: mun perf report <user>') }));
     } else if (sub === 'team') {
       out(P.teamReport(tree, ROOT, token, {}));
     } else if (sub === 'comment') {
       out(P.addManagerComment(tree, ROOT, token, {
-        user_id: args[1] || fail('usage: ig perf comment <user> --text "..."'),
+        user_id: args[1] || fail('usage: mun perf comment <user> --text "..."'),
         text: flag('--text') || fail('--text required'),
       }));
     } else if (sub === 'heartbeat-policy') {
@@ -382,24 +382,24 @@ switch (cmd) {
       out(P.setHeartbeatPolicy(tree, ROOT, token, {
         enabled: has('--on'), expected_ms: flag('--expected-ms') ? +flag('--expected-ms') : undefined,
       }));
-    } else fail('usage: ig perf <report <user>|team|comment <user> --text s|heartbeat-policy --on|--off>');
+    } else fail('usage: mun perf <report <user>|team|comment <user> --text s|heartbeat-policy --on|--off>');
     break;
   }
   case 'heartbeat': {
-    // ig heartbeat <project> [--task t] -u u -p pw - opt-in liveness ping
-    const P = await import('./src/giant-performance.mjs');
+    // mun heartbeat <project> [--task t] -u u -p pw - opt-in liveness ping
+    const P = await import('./src/mun-performance.mjs');
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
     const token = await authenticateUser(tree, ROOT);
     out(P.heartbeat(tree, ROOT, token, {
-      project_id: args[0] || fail('usage: ig heartbeat <project> [--task t]'),
+      project_id: args[0] || fail('usage: mun heartbeat <project> [--task t]'),
       task_id: flag('--task') || null,
     }));
     break;
   }
   case 'spend': {
-    // ig spend set|add|report --project <id> -u u -p pw
-    const S = await import('./src/giant-spend.mjs');
+    // mun spend set|add|report --project <id> -u u -p pw
+    const S = await import('./src/mun-spend.mjs');
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
     const token = await authenticateUser(tree, ROOT);
@@ -417,7 +417,7 @@ switch (cmd) {
         tool_cap_units: flag('--tool-cap') ? Number(flag('--tool-cap')) : null,
       }));
     } else if (sub === 'add') {
-      // ig spend add --project a --currency 12.50 | --tool shell --units 3 | --time-ms 3600000 [--deliverable dl-a]
+      // mun spend add --project a --currency 12.50 | --tool shell --units 3 | --time-ms 3600000 [--deliverable dl-a]
       out(S.recordSpend(tree, ROOT, token, {
         project_id, deliverable: flag('--deliverable') || null,
         kind: flag('--currency') ? 'currency' : flag('--tool') ? 'tool' : flag('--time-ms') ? 'time' : fail('needs --currency|--tool|--time-ms'),
@@ -429,16 +429,16 @@ switch (cmd) {
       }));
     } else if (sub === 'report') {
       out(S.spendReport(tree, ROOT, token, { project_id }));
-    } else fail('usage: ig spend <set|add|report> --project <id>');
+    } else fail('usage: mun spend <set|add|report> --project <id>');
     break;
   }
   case 'plan': {
-    // ig plan scan <dir> | ig plan submit <dir> --project <id> --summary "..." -u u -p pw
-    const P = await import('./src/giant-plan.mjs');
+    // mun plan scan <dir> | mun plan submit <dir> --project <id> --summary "..." -u u -p pw
+    const P = await import('./src/mun-plan.mjs');
     const sub = args[0];
-    const dir = args[1] ? resolve(args[1]) : fail('usage: ig plan <scan|submit> <dir> [--backend <url> --model <m>]');
-    // deterministic by default; --backend/--model or GIANT_PLAN_BACKEND/
-    // GIANT_PLAN_MODEL plug in a chat-completions-compatible endpoint
+    const dir = args[1] ? resolve(args[1]) : fail('usage: mun plan <scan|submit> <dir> [--backend <url> --model <m>]');
+    // deterministic by default; --backend/--model or MUNIMENT_PLAN_BACKEND/
+    // MUNIMENT_PLAN_MODEL plug in a chat-completions-compatible endpoint
     const pOpts = { project_id: flag('--project') || basename(dir),
                     backend: flag('--backend'), model: flag('--model') };
     if (sub === 'scan' || sub === 'draft') {
@@ -446,7 +446,7 @@ switch (cmd) {
     } else if (sub === 'submit') {
       // the analyzer proposes; submitScopeChange (admin+) carries it into
       // the governed queue for a human to sign
-      const CR = await import('./src/giant-scopecr.mjs');
+      const CR = await import('./src/mun-scopecr.mjs');
       const t = await treeModules();
       const tree = t.loadTree(ROOT);
       const token = await authenticateUser(tree, ROOT);
@@ -457,25 +457,25 @@ switch (cmd) {
         deliverables: draft.deliverables,
         docs: [{ name: 'plan-draft.json', text: JSON.stringify(draft, null, 2) }],
       }));
-    } else fail('usage: ig plan <scan|submit> <dir>');
+    } else fail('usage: mun plan <scan|submit> <dir>');
     break;
   }
   case 'verify-suspect': {
-    // ig verify-suspect <file> - forensic check: decode any surviving
+    // mun verify-suspect <file> - forensic check: decode any surviving
     // recipient mark, then mark-free similarity vs the delivery registry
-    const M = await import('./src/giant-mark.mjs');
+    const M = await import('./src/mun-mark.mjs');
     const { readFileSync } = await import('node:fs');
-    const file = args[0] ? resolve(args[0]) : fail('usage: ig verify-suspect <file>');
+    const file = args[0] ? resolve(args[0]) : fail('usage: mun verify-suspect <file>');
     out(M.verifySuspect(ROOT, readFileSync(file, 'utf8')));
     break;
   }
   case 'run': {
-    // ig run <project> [-u u -p pw] [--watch --interval ms --passes n --idle n]
-    const R = await import('./src/giant-run.mjs');
+    // mun run <project> [-u u -p pw] [--watch --interval ms --passes n --idle n]
+    const R = await import('./src/mun-run.mjs');
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
     const token = await authenticateUser(tree, ROOT);
-    const project_id = args[0] || fail('usage: ig run <project> [--watch] -u u -p pw');
+    const project_id = args[0] || fail('usage: mun run <project> [--watch] -u u -p pw');
     if (has('--watch')) {
       out(await R.runWatch(tree, ROOT, token, {
         project_id,
@@ -489,8 +489,8 @@ switch (cmd) {
     break;
   }
   case 'scope': {
-    // ig scope policy|deliverables --project <id> -u u -p pw
-    const R = await import('./src/giant-run.mjs');
+    // mun scope policy|deliverables --project <id> -u u -p pw
+    const R = await import('./src/mun-run.mjs');
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
     const token = await authenticateUser(tree, ROOT);
@@ -502,7 +502,7 @@ switch (cmd) {
         skip: flag('--skip') ? flag('--skip').split(',') : [],
       }));
     } else if (sub === 'deliverables') {
-      // ig scope deliverables --project <id> --file <deliverables.json>
+      // mun scope deliverables --project <id> --file <deliverables.json>
       const { readFileSync } = await import('node:fs');
       const file = flag('--file') || fail('--file <deliverables.json> required');
       out(R.setDeliverables(tree, ROOT, token, {
@@ -511,7 +511,7 @@ switch (cmd) {
       }));
     } else if (sub === 'request' || sub === 'requests' || sub === 'decide' || sub === 'eval-clear') {
       // governed scope-change workflow
-      const CR = await import('./src/giant-scopecr.mjs');
+      const CR = await import('./src/mun-scopecr.mjs');
       const project_id = flag('--project') || fail('--project required');
       if (sub === 'request') {
         const { readFileSync } = await import('node:fs');
@@ -526,31 +526,31 @@ switch (cmd) {
         out({ requests: CR.listScopeRequests(tree, ROOT, token, { project_id }) });
       } else if (sub === 'decide') {
         out(CR.decideScopeChange(tree, ROOT, token, {
-          project_id, request_id: args[1] || fail('usage: ig scope decide <request_id> --approve|--refuse'),
+          project_id, request_id: args[1] || fail('usage: mun scope decide <request_id> --approve|--refuse'),
           approve: has('--approve'), reason: flag('--reason') || '',
         }));
       } else {
         out(CR.clearReeval(tree, ROOT, token, {
-          project_id, task_id: args[1] || fail('usage: ig scope eval-clear <task_id>'),
+          project_id, task_id: args[1] || fail('usage: mun scope eval-clear <task_id>'),
         }));
       }
-    } else fail('usage: ig scope <policy|deliverables|request|requests|decide|eval-clear> --project <id>');
+    } else fail('usage: mun scope <policy|deliverables|request|requests|decide|eval-clear> --project <id>');
     break;
   }
   case 'demo': run('scripts/demo-loop.mjs', args); break;
-  case 'serve': run('src/giant-serve.mjs', args); break;
-  case 'launch': run('src/giant-launch.mjs', args); break;
-  case 'receive': run('dist/ig-receive.mjs', args); break;
-  case 'sink': run('dist/ig-sink.mjs', args); break;
-  case 'verify': run('dist/ig-verify.mjs', args); break;
-  case 'probe': run('dist/ig-probe.mjs', args); break;
+  case 'serve': run('src/mun-serve.mjs', args); break;
+  case 'launch': run('src/mun-launch.mjs', args); break;
+  case 'receive': run('dist/mun-receive.mjs', args); break;
+  case 'sink': run('dist/mun-sink.mjs', args); break;
+  case 'verify': run('dist/mun-verify.mjs', args); break;
+  case 'probe': run('dist/mun-probe.mjs', args); break;
   case 'test': {
     const r = spawnSync(process.execPath, ['--test', 'tests/*.test.mjs'], { stdio: 'inherit', cwd: ROOT });
     process.exit(r.status ?? 1);
   }
 
   case 'status': {
-    const { buildStatus } = await import('./src/giant-serve.mjs');
+    const { buildStatus } = await import('./src/mun-serve.mjs');
     const s = buildStatus(ROOT);
     out({
       next: s.next, audit_ok: s.audit_ok,
@@ -565,7 +565,7 @@ switch (cmd) {
     const tree = t.loadTree(ROOT);
     const token = await authenticateUser(tree, ROOT);
     const projectId = args[0];
-    if (!projectId) fail('usage: ig checkout <project_id> -u <user> -p <pw> [--ttl <ms>]');
+    if (!projectId) fail('usage: mun checkout <project_id> -u <user> -p <pw> [--ttl <ms>]');
     const ttl = flag('--ttl') ? Number(flag('--ttl')) : undefined;
     out(t.checkout(tree, ROOT, token, projectId, ttl ? { ttlMs: ttl } : {}));
     break;
@@ -575,25 +575,25 @@ switch (cmd) {
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
     const token = args[0];
-    if (!token) fail('usage: ig checkin <checkout_token>');
+    if (!token) fail('usage: mun checkin <checkout_token>');
     out(t.checkin(tree, ROOT, token));
     break;
   }
 
   case 'export': {
-    const { writeBundle } = await import('./src/giant-bundle.mjs');
+    const { writeBundle } = await import('./src/mun-bundle.mjs');
     const outPath = args[0];
-    if (!outPath) fail('usage: ig export <out.igb.json> [--content]');
+    if (!outPath) fail('usage: mun export <out.mnb.json> [--content]');
     out(writeBundle(ROOT, resolve(outPath), { includeContent: has('--content'), keyPass: flag('--key-pass') }));
     break;
   }
 
   case 'grant': {
-    const { issueGrant } = await import('./src/giant-license.mjs');
-    const { loadLicensorKeys } = await import('./src/giant-scope.mjs');
-    const { loadRegistry } = await import('./src/giant-identity.mjs');
+    const { issueGrant } = await import('./src/mun-license.mjs');
+    const { loadLicensorKeys } = await import('./src/mun-scope.mjs');
+    const { loadRegistry } = await import('./src/mun-identity.mjs');
     const licenseeId = args[0];
-    if (!licenseeId) fail('usage: ig grant <licensee-id> [--rights a,b] [--ttl <ms>] [--delivery-pub <pem>] [--key-pass <pw>]');
+    if (!licenseeId) fail('usage: mun grant <licensee-id> [--rights a,b] [--ttl <ms>] [--delivery-pub <pem>] [--key-pass <pw>]');
     const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
     const { privatePem, key_id } = loadLicensorKeys(ROOT, reg.project.project_id, { passphrase: flag('--key-pass') });
     const { readFileSync } = await import('node:fs');
@@ -633,15 +633,15 @@ switch (cmd) {
     // The productized transfer: mint a grant, embed (and optionally seal)
     // it in a signed bundle, and emit everything the receiver needs -
     // bundle + signer pubkey + exact pin instructions.
-    const { exportBundle } = await import('./src/giant-bundle.mjs');
-    const { issueGrant } = await import('./src/giant-license.mjs');
-    const { loadLicensorKeys } = await import('./src/giant-scope.mjs');
-    const { loadRegistry } = await import('./src/giant-identity.mjs');
+    const { exportBundle } = await import('./src/mun-bundle.mjs');
+    const { issueGrant } = await import('./src/mun-license.mjs');
+    const { loadLicensorKeys } = await import('./src/mun-scope.mjs');
+    const { loadRegistry } = await import('./src/mun-identity.mjs');
     const { readFileSync } = await import('node:fs');
     const outdir = args[0];
     const licensee = flag('--licensee');
     if (!outdir || !licensee)
-      fail('usage: ig send <outdir> --licensee <id> [--content] [--delivery-pub <pem>] [--ttl <ms>] [--rights a,b] [--key-pass <pw>]');
+      fail('usage: mun send <outdir> --licensee <id> [--content] [--delivery-pub <pem>] [--ttl <ms>] [--rights a,b] [--key-pass <pw>]');
     const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
     const { privatePem, publicPem, key_id } = loadLicensorKeys(ROOT, reg.project.project_id, { passphrase: flag('--key-pass') });
     const registryUrl = flag('--registry');
@@ -678,7 +678,7 @@ switch (cmd) {
     }
     const dir = resolve(outdir);
     mkdirSync(dir, { recursive: true });
-    const bundlePath = join(dir, `${reg.project.project_id}.igb.json`);
+    const bundlePath = join(dir, `${reg.project.project_id}.mnb.json`);
     writeFileSync(bundlePath, JSON.stringify(bundle, null, 2) + '\n', 'utf8');
     const pubPath = join(dir, 'signer.pub.pem');
     writeFileSync(pubPath, publicPem, 'utf8');
@@ -690,16 +690,16 @@ switch (cmd) {
                registry },
       registry_url: registryUrl,
       receiver_instructions:
-        `node ig-receive.mjs ${bundlePath} <target-dir> --pin ${key_id} ` +
+        `node mun-receive.mjs ${bundlePath} <target-dir> --pin ${key_id} ` +
         `--pubkey ${pubPath}  # then re-run with --confirm`,
     });
     break;
   }
 
   case 'anchor': {
-    const { attestAnchor, recordAnchor, publishAnchor } = await import('./src/giant-anchor.mjs');
-    const { ensureProjectKeys } = await import('./src/giant-scope.mjs');
-    const { loadRegistry } = await import('./src/giant-identity.mjs');
+    const { attestAnchor, recordAnchor, publishAnchor } = await import('./src/mun-anchor.mjs');
+    const { ensureProjectKeys } = await import('./src/mun-scope.mjs');
+    const { loadRegistry } = await import('./src/mun-identity.mjs');
     const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
     const { privatePem, key_id } = ensureProjectKeys(ROOT, reg.project.project_id, { passphrase: flag('--key-pass') });
     const att = attestAnchor(ROOT, { project_id: reg.project.project_id, privatePem, key_id });
@@ -718,17 +718,17 @@ switch (cmd) {
     // Key management: --delivery mints a recipient delivery keypair,
     // --encrypt encrypts every plaintext key at rest, --release creates
     // the separate licensor keypair that signs bundles and grants.
-    // Bare `ig keys` lists status.
-    const { generateDeliveryKeypair } = await import('./src/giant-seal.mjs');
-    const { encryptKeysDir, isEncryptedKey } = await import('./src/giant-keys.mjs');
+    // Bare `mun keys` lists status.
+    const { generateDeliveryKeypair } = await import('./src/mun-seal.mjs');
+    const { encryptKeysDir, isEncryptedKey } = await import('./src/mun-keys.mjs');
     const { readdirSync, readFileSync } = await import('node:fs');
     const dir = join(ROOT, 'state', 'keys');
-    const pass = flag('--key-pass') || process.env.GIANT_KEY_PASSPHRASE || null;
+    const pass = flag('--key-pass') || process.env.MUNIMENT_KEY_PASSPHRASE || null;
     if (has('--holder')) {
       // Recipient-side: mint an Ed25519 holder identity for registry
       // registrations (x25519 delivery keys seal but cannot sign).
       const { generateKeyPairSync } = await import('node:crypto');
-      const { writePrivateKey } = await import('./src/giant-keys.mjs');
+      const { writePrivateKey } = await import('./src/mun-keys.mjs');
       const privPath = join(dir, 'holder.ed25519.pem');
       if (existsSync(privPath) && !has('--force'))
         fail('holder key exists - pass --force to rotate (breaks existing seat registrations)');
@@ -742,7 +742,7 @@ switch (cmd) {
       break;
     }
     if (has('--delivery')) {
-      const { writePrivateKey } = await import('./src/giant-keys.mjs');
+      const { writePrivateKey } = await import('./src/mun-keys.mjs');
       const privPath = join(dir, 'delivery.x25519.pem');
       if (existsSync(privPath) && !has('--force'))
         fail('delivery key exists - pass --force to rotate (existing sealed payloads will not open)');
@@ -755,20 +755,20 @@ switch (cmd) {
       break;
     }
     if (has('--encrypt')) {
-      if (!pass) fail('ig keys --encrypt needs --key-pass <passphrase> or GIANT_KEY_PASSPHRASE');
+      if (!pass) fail('mun keys --encrypt needs --key-pass <passphrase> or MUNIMENT_KEY_PASSPHRASE');
       const done = encryptKeysDir(dir, pass);
       out({ encrypted: done,
             note: done.length
-              ? 'signing now needs --key-pass or GIANT_KEY_PASSPHRASE; audit falls back to unsigned entries without it'
+              ? 'signing now needs --key-pass or MUNIMENT_KEY_PASSPHRASE; audit falls back to unsigned entries without it'
               : 'no plaintext private keys found' });
       break;
     }
     if (has('--release')) {
       // The release key IS the licensor identity - a plaintext one defeats
       // the point of separation. Passphrase required, no silent fallback.
-      if (!pass) fail('ig keys --release requires --key-pass or GIANT_KEY_PASSPHRASE - a plaintext licensor key is refused');
-      const { ensureReleaseKeys } = await import('./src/giant-scope.mjs');
-      const { loadRegistry } = await import('./src/giant-identity.mjs');
+      if (!pass) fail('mun keys --release requires --key-pass or MUNIMENT_KEY_PASSPHRASE - a plaintext licensor key is refused');
+      const { ensureReleaseKeys } = await import('./src/mun-scope.mjs');
+      const { loadRegistry } = await import('./src/mun-identity.mjs');
       const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
       const k = ensureReleaseKeys(ROOT, reg.project.project_id, { passphrase: pass });
       out({ release_key_id: k.key_id, path: k.privPath, encrypted: Boolean(pass),
@@ -781,18 +781,18 @@ switch (cmd) {
         file: f,
         encrypted: isEncryptedKey(readFileSync(join(dir, f), 'utf8')),
       })),
-      note: 'ig keys --delivery [--key-pass] | --encrypt --key-pass <pw> | --release [--key-pass <pw>]',
+      note: 'mun keys --delivery [--key-pass] | --encrypt --key-pass <pw> | --release [--key-pass <pw>]',
     });
     break;
   }
 
   default:
-    if (cmd) console.error(`ig: unknown command '${cmd}'\n`);
-    console.log(`Iron Giant CLI
+    if (cmd) console.error(`mun: unknown command '${cmd}'\n`);
+    console.log(`Muniment CLI
 
   init [--admin <id> -p <pw>] | user <id> [-c clearance] [-p pw] | demo | serve | status | launch ...
   checkout <proj> -u <user> -p <pw> [--ttl ms] | checkin <token>
-  export <out.igb.json> [--content]
+  export <out.mnb.json> [--content]
   grant <licensee-id> [--rights a,b] [--ttl ms] [--delivery-pub pem]
   send <outdir> --licensee <id> [--content] [--delivery-pub pem]
   receive <bundle> <dir> [--pin k --pubkey f] [--confirm]

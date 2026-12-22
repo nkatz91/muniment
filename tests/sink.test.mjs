@@ -9,19 +9,19 @@ import { join, dirname } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { sign, createHash, generateKeyPairSync, createPublicKey, createPrivateKey } from 'node:crypto';
-import { canonicalize } from '../src/giant-scope.mjs';
-import { issueGrant, registerHolder } from '../src/giant-license.mjs';
-import { generateDeliveryKeypair } from '../src/giant-seal.mjs';
+import { canonicalize } from '../src/mun-scope.mjs';
+import { issueGrant, registerHolder } from '../src/mun-license.mjs';
+import { generateDeliveryKeypair } from '../src/mun-seal.mjs';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
-const SINK = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'ig-sink.mjs');
+const SINK = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'mun-sink.mjs');
 
 const ed25519 = () => generateKeyPairSync('ed25519');
 const pem = (k, type) => k.export({ type, format: 'pem' });
 
 function signedAttestation({ project_id, key_id, seq, head_hash }, privatePem) {
   const att = {
-    schema: 'ig-anchor/1.0', project_id, key_id, seq, head_hash,
+    schema: 'mun-anchor/1.0', project_id, key_id, seq, head_hash,
     attested_at: new Date().toISOString(),
   };
   att.signature = sign(null, Buffer.from(canonicalize(att)), privatePem).toString('hex');
@@ -30,7 +30,7 @@ function signedAttestation({ project_id, key_id, seq, head_hash }, privatePem) {
 
 // Start a sink on a random port with a temp state dir + seeded account.
 async function startSink({ accounts, plans } = {}) {
-  const state = mkdtempSync(join(tmpdir(), 'ig-sink-'));
+  const state = mkdtempSync(join(tmpdir(), 'mun-sink-'));
   const seed = join(state, 'seed.json');
   writeFileSync(seed, JSON.stringify({ plans: plans || {}, accounts: accounts || {} }), 'utf8');
   const port = 24000 + Math.floor(Math.random() * 20000);
@@ -113,7 +113,7 @@ test('sink: grant publish enforces plan limits; holders capped by max_holders', 
     // register seat 1 (holder signs with its Ed25519 identity key)
     const hreg = (id, priv = holderPriv, pub = holderPub) => {
       const reg = {
-        schema: 'ig-register/1.0',
+        schema: 'mun-register/1.0',
         project_id: 'proj-a', serial: grant.serial, holder_id: id,
         holder_pubkey: pub, attested_at: new Date().toISOString(),
       };
@@ -150,7 +150,7 @@ test('sink: registerHolder client writes receipt + audits', async () => {
   const sink = await startSink({
     accounts: { 'proj-a': { plan: 'deliverable', public_pem: licPub } },
   });
-  const holder = mkdtempSync(join(tmpdir(), 'ig-holder-'));
+  const holder = mkdtempSync(join(tmpdir(), 'mun-holder-'));
   try {
     const hk = ed25519();
     const holderPriv = pem(hk.privateKey, 'pkcs8');
@@ -167,7 +167,7 @@ test('sink: registerHolder client writes receipt + audits', async () => {
     assert.equal(r.seat, 1);
     assert.ok(existsSyncFile(join(holder, 'state', 'registry-receipt.json')));
     // second registration from a different copy -> refused (cap 1)
-    const holder2 = mkdtempSync(join(tmpdir(), 'ig-holder2-'));
+    const holder2 = mkdtempSync(join(tmpdir(), 'mun-holder2-'));
     try {
       mkdirSync(join(holder2, 'state'), { recursive: true });
       const r2 = await registerHolder(holder2, grant, holderPriv, { holder_id: 'acme@machine-b' });

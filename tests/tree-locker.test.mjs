@@ -6,17 +6,17 @@ import { join } from 'node:path';
 import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, assignProject, grantCap, grantMaster,
-} from '../src/giant-tree.mjs';
+} from '../src/mun-tree.mjs';
 import {
   declareLockerTool, decideLockerTool, checkoutTool,
   requestTool, decideToolRequest, listLocker,
-} from '../src/giant-locker-gov.mjs';
-import { verifyAudit } from '../src/giant-audit.mjs';
+} from '../src/mun-locker-gov.mjs';
+import { verifyAudit } from '../src/mun-audit.mjs';
 
 const APW = 'admin-' + 'pw-123';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-locker-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-locker-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const tree = createTree({ adminId: 'nate', adminPassword: APW });
   addUser(tree, { user_id: 'worker', kind: 'human', password: 'w-pw', clearance: 'operator' });

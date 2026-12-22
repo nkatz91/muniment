@@ -1,9 +1,9 @@
-// giant-locker.mjs - Power Tools Locker, interface v1. Projects declare
+// mun-locker.mjs - Power Tools Locker, interface v1. Projects declare
 // the tools they need BY NAME AND CAPABILITY. Secret values never live in
 // the tree, bundles, or events; resolution (decrypt, 2FA, revoke) is a
 // later gate. v1 answers: which power tools does this project use?
 
-import { SLUG_PATTERN } from './giant-identity.mjs';
+import { SLUG_PATTERN } from './mun-identity.mjs';
 
 export const CAPABILITIES = [
   'shell', 'browser', 'network-read', 'network-write',
@@ -11,7 +11,7 @@ export const CAPABILITIES = [
 ];
 
 function fail(message) {
-  throw new Error(`giant-locker: ${message}`);
+  throw new Error(`mun-locker: ${message}`);
 }
 
 export function declareTool({ tool_id, capability, required = false, note = '' }) {

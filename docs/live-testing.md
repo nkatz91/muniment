@@ -1,10 +1,10 @@
 # Live Testing Runbook
 
-For human testers evaluating Iron Giant on real hardware. Every command
+For human testers evaluating Muniment on real hardware. Every command
 below was checked against the actual source - if something doesn't match
 what you see, that's a bug; report it.
 
-Iron Giant is zero-dependency Node.js ESM. There is no `npm install`
+Muniment is zero-dependency Node.js ESM. There is no `npm install`
 step and no build step.
 
 ## 1. Prerequisites
@@ -13,16 +13,16 @@ step and no build step.
   `"engines": { "node": ">=22" }`).
 - A clone of the private repo (`git clone <repo-url>` - you need to have
   been granted access).
-- A terminal in the repo root (`iron-giant/`).
+- A terminal in the repo root (`muniment/`).
 
 All commands are run **from the repo root** unless stated otherwise.
-Everything also works through the unified CLI `node ig.mjs <command>`;
+Everything also works through the unified CLI `node mun.mjs <command>`;
 the underlying scripts are shown alongside where they differ.
 
 ## 2. Seed a project
 
 ```
-node ig.mjs init
+node mun.mjs init
 # equivalent: node scripts/init-state.mjs
 ```
 
@@ -42,7 +42,7 @@ Notes:
 ## 3. Prove the closed loop
 
 ```
-node ig.mjs demo
+node mun.mjs demo
 # equivalent: node scripts/demo-loop.mjs
 ```
 
@@ -58,8 +58,8 @@ completed loop just prints current status.
 ## 4. Dashboard
 
 ```
-node ig.mjs serve
-# equivalent: node src/giant-serve.mjs
+node mun.mjs serve
+# equivalent: node src/mun-serve.mjs
 ```
 
 Binds `http://127.0.0.1:4173` (localhost only, read-only GET surface;
@@ -70,7 +70,7 @@ dashboard gates everything behind `state/tree.json`, and there is
 CLI command that creates the tree:
 
 ```
-node ig.mjs init --admin you -p <your-password>
+node mun.mjs init --admin you -p <your-password>
 ```
 
 (Equivalent module API: `createTree({ adminId, adminPassword })` - pass
@@ -82,13 +82,13 @@ panel lets you add users (human or model, viewer/operator/admin), scan a
 folder to discover and enroll projects, and check out projects.
 `state/keys/` is never touched by any of this.
 
-Optional: set `GIANT_DASH_TOKEN` to additionally require
-`?token=` / `x-ig-token` on every request.
+Optional: set `MUNIMENT_DASH_TOKEN` to additionally require
+`?token=` / `x-mun-token` on every request.
 
 ## 5. Test suite
 
 ```
-node ig.mjs test
+node mun.mjs test
 # equivalent: node --test tests/*.test.mjs
 ```
 
@@ -104,11 +104,11 @@ it in a signed bundle, writes the signer's public key, and prints the
 exact receiver instructions:
 
 ```
-node ig.mjs send exports/alice --licensee alice --content
+node mun.mjs send exports/alice --licensee alice --content
 ```
 
 Produces in `exports/alice/`:
-- `iron-giant.igb.json` - the signed, checksummed bundle
+- `muniment.mnb.json` - the signed, checksummed bundle
 - `signer.pub.pem` - the sender's Ed25519 public key (share this out of
   band; it is how the receiver pins trust)
 
@@ -116,13 +116,13 @@ Options on `send`: `--content` embeds file payloads (each file is
 secret-scanned decoded before embedding; export **refuses** on
 secret-shaped content), `--delivery-pub <pem>` seals the payload to the
 licensee's X25519 delivery key (the receiver mints one with
-`node ig.mjs keys` and shares only the `.pub`), `--rights a,b` (subset
+`node mun.mjs keys` and shares only the `.pub`), `--rights a,b` (subset
 of `use,work,export,redistribute`), `--ttl <ms>`.
 
 Simpler export with no grant:
 
 ```
-node ig.mjs export exports/manual.igb.json --content
+node mun.mjs export exports/manual.mnb.json --content
 ```
 
 A licensed copy that lacks the `redistribute` right refuses to export -
@@ -130,18 +130,18 @@ that is intended.
 
 ### Receiver: pin -> confirm -> restore
 
-On the receiving machine (which needs only `dist/ig-receive.mjs` and
+On the receiving machine (which needs only `dist/mun-receive.mjs` and
 Node 18+):
 
 ```
-node dist/ig-receive.mjs iron-giant.igb.json ./restored
+node dist/mun-receive.mjs muniment.mnb.json ./restored
 # -> signature OK, then UNTRUSTED: prints the signer key_id and the exact re-run line
 
-node dist/ig-receive.mjs iron-giant.igb.json ./restored --pin <key_id> --pubkey signer.pub.pem
+node dist/mun-receive.mjs muniment.mnb.json ./restored --pin <key_id> --pubkey signer.pub.pem
 # -> verifies the pinned PEM matches the bundle signer byte-for-byte,
 #    pins it, then exits: "re-run with --confirm to unpack"
 
-node dist/ig-receive.mjs iron-giant.igb.json ./restored --pin <key_id> --pubkey signer.pub.pem --confirm
+node dist/mun-receive.mjs muniment.mnb.json ./restored --pin <key_id> --pubkey signer.pub.pem --confirm
 # -> restores state + embedded files (per-file sha256 verified), writes
 #    state/import-report.json, prints the RECOVERY report
 ```
@@ -152,14 +152,14 @@ that doesn't match the bundle signer is refused as a possible
 substitution attack. Nothing is written to `./restored` until all checks
 pass.
 
-`node ig.mjs receive <bundle> <dir> [--pin k --pubkey f] [--confirm]`
+`node mun.mjs receive <bundle> <dir> [--pin k --pubkey f] [--confirm]`
 is the same tool via the CLI.
 
 ### Receiver: audit the restored context
 
 ```
-node dist/ig-verify.mjs ./restored
-# or: node ig.mjs verify ./restored
+node dist/mun-verify.mjs ./restored
+# or: node mun.mjs verify ./restored
 ```
 
 10 checks - registry, resolvable next action, file manifest hashes,
@@ -171,34 +171,34 @@ checks listed).
 ### Receiver: prove the copy can actually work
 
 ```
-cd ./restored && node dist/ig-probe.mjs
+cd ./restored && node dist/mun-probe.mjs
 ```
 
 8 checks - identity, next action, launcher load, launch manifest,
 canonical root resolves to *this* machine, launch pack, current state,
 resume pack - ending in `WORKABLE` or `DEGRADED`.
 
-Caveat: `ig-probe.mjs` resolves the project root as the parent of its
+Caveat: `mun-probe.mjs` resolves the project root as the parent of its
 own `dist/` directory and ignores any path argument. It must be run
 *inside the restored copy*, which means the bundle needs `--content`
 (or the copy otherwise carries `dist/` + `src/`). Note that
-`node ig.mjs probe <dir>` forwards to *this* repo's `dist/ig-probe.mjs`
+`node mun.mjs probe <dir>` forwards to *this* repo's `dist/mun-probe.mjs`
 - the `<dir>` argument is ignored; it probes the repo you ran it from.
 
 ### Optional: anchor the audit chain externally
 
 ```
-node ig.mjs anchor                      # sign + record locally
-node ig.mjs anchor --publish <url>      # additionally POST to a sink
+node mun.mjs anchor                      # sign + record locally
+node mun.mjs anchor --publish <url>      # additionally POST to a sink
 ```
 
 `publishAnchor` POSTs the signed chain-head attestation to any HTTP
 endpoint you provide.
 
-### Optional: run the licensing service (`ig sink`)
+### Optional: run the licensing service (`mun sink`)
 
 ```
-node ig.mjs sink --port 4180 --state ./sink-state --seed seed.json
+node mun.mjs sink --port 4180 --state ./sink-state --seed seed.json
 ```
 
 `seed.json` registers accounts. Each account keys per role - **dev** for
@@ -225,32 +225,32 @@ both roles. Plans are limit sets (`max_grants`, `max_holders_per_grant`,
 Send a licensed copy that registers itself:
 
 ```
-node ig.mjs send <outdir> --licensee <id> --content \
+node mun.mjs send <outdir> --licensee <id> --content \
   --delivery-pub <x25519.pub> --holder-pub <ed25519.pub> \
   --registry http://127.0.0.1:4180 --key-pass <release pw>
-node ig-receive.mjs <bundle> <dir> --pin <kid> --pubkey <pem> \
+node mun-receive.mjs <bundle> <dir> --pin <kid> --pubkey <pem> \
   --delivery-key <x25519.pem> --holder-key <ed25519.pem> --confirm
 ```
 
-The receiver mints its keys with `ig keys --delivery` (x25519, seals the
-payload) and `ig keys --holder` (Ed25519, signs the seat registration).
+The receiver mints its keys with `mun keys --delivery` (x25519, seals the
+payload) and `mun keys --holder` (Ed25519, signs the seat registration).
 
 ## 7. Known limitations - expected, not bugs
 
 - **`max_holders` is enforced only through a registry.** Grants carry
-  the field; `ig-sink` enforces it when a grant names a `registry_url`.
+  the field; `mun-sink` enforces it when a grant names a `registry_url`.
   Copies that never register run unattested - recorded, not bricked.
 - **Licenses govern the product's cooperation, not physics.** A party
   holding plaintext cannot be physically stopped; the stack makes every
   grant serialized, attributable, and auditable instead.
-- **`ig-sink` ships no hosted default.** `ig sink` runs locally or on
-  your own host; `ig anchor --publish` works with any HTTP endpoint you
+- **`mun-sink` ships no hosted default.** `mun sink` runs locally or on
+  your own host; `mun anchor --publish` works with any HTTP endpoint you
   supply. No public attestation service is configured out of the box.
-- **`ig init --admin <id> -p <pw>` creates the tree.** Older docs that
+- **`mun init --admin <id> -p <pw>` creates the tree.** Older docs that
   show a `createTree` one-liner are stale.
-- **`ig probe <dir>` ignores `<dir>`** - see section 6.
+- **`mun probe <dir>` ignores `<dir>`** - see section 6.
 - **Dashboard defaults to no API token** (localhost, single-user). Set
-  `GIANT_DASH_TOKEN` on a shared machine.
+  `MUNIMENT_DASH_TOKEN` on a shared machine.
 
 ## 8. Filing feedback
 
@@ -263,4 +263,4 @@ with `--content` and whether it carried a grant.
 
 ## Local fixture
 
-`C:\IronGiant` on SUPERCOMPUETOR is a standing *imported worker copy* (created via the ComPueTor sealed-transfer live test). It is a test fixture - the canonical root is `C:\Projects\iron-giant`. Use it to exercise licensed-copy behavior (re-export refusal, disclosure ledger, `ig-verify`/`ig-probe` against an aged import).
+`C:\muniment` on SUPERCOMPUETOR is a standing *imported worker copy* (created via the ComPueTor sealed-transfer live test). It is a test fixture - the canonical root is `C:\Projects\muniment`. Use it to exercise licensed-copy behavior (re-export refusal, disclosure ledger, `mun-verify`/`mun-probe` against an aged import).

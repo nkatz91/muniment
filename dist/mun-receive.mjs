@@ -1,8 +1,9 @@
-// ig-receive.mjs - standalone Iron Giant bundle receiver. Zero
+// SPDX-License-Identifier: Apache-2.0
+// mun-receive.mjs - standalone Muniment bundle receiver. Zero
 // dependencies, Node 18+ stdlib only. Verifies and unpacks a signed
-// .igb.json bundle on a machine that has never seen the project.
+// .mnb.json bundle on a machine that has never seen the project.
 //
-//   node ig-receive.mjs <bundle.igb.json> <target-dir> [--pin <key_id> --pubkey <pem-file>] [--confirm]
+//   node mun-receive.mjs <bundle.mnb.json> <target-dir> [--pin <key_id> --pubkey <pem-file>] [--confirm]
 //
 // Flow: verify checksums -> verify Ed25519 signature -> require pinned
 // signer key (out-of-band trust) -> require --confirm -> unseal -> validate
@@ -19,8 +20,8 @@ import {
   diffieHellman, hkdfSync, createDecipheriv,
 } from 'node:crypto';
 
-const BUNDLE_FORMAT = 'irongiant-bundle/1.0';
-const fail = (m) => { console.error(`ig-receive: ${m}`); process.exit(1); };
+const BUNDLE_FORMAT = 'ironmun-bundle/1.0';
+const fail = (m) => { console.error(`mun-receive: ${m}`); process.exit(1); };
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
 function canonicalize(v) {
@@ -31,7 +32,7 @@ function canonicalize(v) {
 }
 
 const [bundlePath, targetArg, ...flags] = process.argv.slice(2);
-if (!bundlePath || !targetArg) fail('usage: node ig-receive.mjs <bundle> <target-dir> [--pin k --pubkey f] [--delivery-key pem] [--holder-key pem] [--confirm]');
+if (!bundlePath || !targetArg) fail('usage: node mun-receive.mjs <bundle> <target-dir> [--pin k --pubkey f] [--delivery-key pem] [--holder-key pem] [--confirm]');
 const targetRoot = resolve(targetArg);
 const wantConfirm = flags.includes('--confirm');
 const pinIdx = flags.indexOf('--pin');
@@ -51,7 +52,7 @@ function openSealed(sealed, privatePem) {
     secret = diffieHellman({ privateKey: createPrivateKey(privatePem), publicKey: ephPub });
   } catch (e) { fail(`ECDH failed - wrong delivery key? (${e.message})`); }
   const key = Buffer.from(hkdfSync('sha256', secret,
-    Buffer.from(sealed.salt, 'base64'), 'irongiant-seal/1.0', 32));
+    Buffer.from(sealed.salt, 'base64'), 'ironmun-seal/1.0', 32));
   const tag = Buffer.from(sealed.tag, 'base64');
   if (tag.length !== 16) fail('seal auth tag is not 128-bit - refusing');
   try {
@@ -257,7 +258,7 @@ if (grant && grant.registry_url) {
       console.log(`registry ${regUrl.hostname} is not https - registration skipped, copy runs unattested`);
     else {
     const reg = {
-      schema: 'ig-register/1.0',
+      schema: 'mun-register/1.0',
       project_id: grant.project_id, serial: grant.serial,
       // holder_id names THIS copy: machines sharing the licensee delivery
       // key claim separate seats. hostname is the human-readable handle.

@@ -1,7 +1,7 @@
-// giant-locker-gov.mjs - Locker governance, interface v1. The locker
+// mun-locker-gov.mjs - Locker governance, interface v1. The locker
 // registry lives INSIDE the signed tree (tree.locker) so ownership and
 // request history export with the project and are covered by saveTree's
-// writelock. giant-locker.mjs stays pure: declarations + machine probes.
+// writelock. mun-locker.mjs stays pure: declarations + machine probes.
 //
 // Ownership scopes: a tool is owned by its declarant (locker-add) or by
 // the organization (locker-add-org). Org tools are four-eyes - they land
@@ -12,14 +12,14 @@
 // admins: pending | fulfilled | refused.
 
 import { randomBytes } from 'node:crypto';
-import { CAPABILITIES } from './giant-locker.mjs';
-import { SLUG_PATTERN } from './giant-identity.mjs';
+import { CAPABILITIES } from './mun-locker.mjs';
+import { SLUG_PATTERN } from './mun-identity.mjs';
 import {
   verifySession, canDo, isTop, isAdminFor, saveTree, treeAudit,
-} from './giant-tree.mjs';
+} from './mun-tree.mjs';
 
 function fail(message) {
-  throw new Error(`giant-locker-gov: ${message}`);
+  throw new Error(`mun-locker-gov: ${message}`);
 }
 
 export function lockerOf(tree) {
@@ -251,6 +251,6 @@ export function listLocker(tree, root, actorToken, { project_id = null } = {}) {
 
 // ---- schema ---------------------------------------------------------------------
 // loadTree migration adds tree.locker = {tools:{}, requests:{}} for
-// tree/1.0->2.0 (see giant-tree.mjs migrateTreeV2). This guard also
+// tree/1.0->2.0 (see mun-tree.mjs migrateTreeV2). This guard also
 // protects older in-flight trees loaded by long-running servers.
 export function ensureLockerSchema(tree) { lockerOf(tree); return tree; }

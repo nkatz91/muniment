@@ -1,4 +1,4 @@
-// giant-materialize.mjs - the locker's reserved gate, interface v1.
+// mun-materialize.mjs - the locker's reserved gate, interface v1.
 // Tool DECLARATIONS are non-secret; tool MATERIAL (the actual credential
 // or config a tool represents) is sealed at rest and only ever exists as
 // plaintext on the holder's side of the seal.
@@ -25,13 +25,13 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import {
   verifySession, isTop, isAdminFor, canDo, verifyTotp, saveTree, treeAudit,
-} from './giant-tree.mjs';
-import { sealPayload, openPayload, generateDeliveryKeypair } from './giant-seal.mjs';
-import { writePrivateKey, loadPrivateKeyPem, resolvePassphrase } from './giant-keys.mjs';
-import { lockerOf, checkoutTool } from './giant-locker-gov.mjs';
+} from './mun-tree.mjs';
+import { sealPayload, openPayload, generateDeliveryKeypair } from './mun-seal.mjs';
+import { writePrivateKey, loadPrivateKeyPem, resolvePassphrase } from './mun-keys.mjs';
+import { lockerOf, checkoutTool } from './mun-locker-gov.mjs';
 
 function fail(message) {
-  throw new Error(`giant-materialize: ${message}`);
+  throw new Error(`mun-materialize: ${message}`);
 }
 
 const DEFAULT_GRANT_TTL_MS = 4 * 60 * 60 * 1000;
@@ -74,7 +74,7 @@ export function sealMaterial(tree, root, actorToken, { tool_id, plaintext }) {
     fail('only the tool owner (or master/owner for org tools) may seal material');
   const box = ensureLockbox(root);
   t.material = {
-    v: 'ig-material/1.0',
+    v: 'mun-material/1.0',
     ...sealPayload(plaintext, box.publicPem),
     sealed_by: actor.user_id, sealed_at: new Date().toISOString(),
   };
@@ -87,7 +87,7 @@ export function sealMaterial(tree, root, actorToken, { tool_id, plaintext }) {
 // ---- worker delivery key --------------------------------------------------------------
 
 // The worker registers the PUBLIC half of their delivery keypair
-// (state/keys/delivery.x25519.pub, minted by `ig keys --delivery`).
+// (state/keys/delivery.x25519.pub, minted by `mun keys --delivery`).
 // Materialization re-seals to this key - the worker opens locally.
 export function registerDeliveryKey(tree, root, actorToken, { publicPem, user_id = null }) {
   const { user: actor } = verifySession(tree, actorToken);
@@ -117,14 +117,14 @@ export function materialize(tree, root, actorToken, {
   if (ttlMs > MAX_GRANT_TTL_MS) fail(`grant ttl exceeds the ${MAX_GRANT_TTL_MS / 3600000}h ceiling`);
 
   // 2FA is part of the ceremony, not optional hardening.
-  if (!actor.two_factor) fail('materialization requires 2FA - enroll first (ig user, enroll2fa)');
+  if (!actor.two_factor) fail('materialization requires 2FA - enroll first (mun user, enroll2fa)');
   const ctr = verifyTotp(actor.two_factor.secret_b32, second_factor,
     Date.now(), actor.two_factor.last_counter ?? null);
   if (ctr === null) fail('bad or replayed second factor');
   actor.two_factor.last_counter = ctr;
 
   if (!actor.delivery_pubkey)
-    fail('no delivery key registered - run ig keys --delivery and register the .pub');
+    fail('no delivery key registered - run mun keys --delivery and register the .pub');
 
   // checkout is the authorization layer; reuse its full gate
   if (!t.checkouts[actor.user_id]) checkoutTool(tree, root, actorToken, { tool_id, project_id });

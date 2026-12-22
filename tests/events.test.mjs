@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
   makeEvent, emitEvent, replay, validateEventRow, contentRef, REF_PATTERN,
-} from '../src/giant-events.mjs';
+} from '../src/mun-events.mjs';
 
 function tmp() {
-  return mkdtempSync(join(tmpdir(), 'giant-ev-'));
+  return mkdtempSync(join(tmpdir(), 'mun-ev-'));
 }
 
 test('makeEvent builds a structured event with content ref', () => {

@@ -1,4 +1,4 @@
-// giant-plan.mjs - deterministic intake analyzer, interface v1. The
+// mun-plan.mjs - deterministic intake analyzer, interface v1. The
 // "planner" without an LLM backend: scans a submitted project directory
 // for file-shape signals and emits a DRAFT scope manifest (deliverables,
 // requires, suggested run policy, suggested budget, open questions).
@@ -8,11 +8,11 @@
 
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, basename, extname } from 'node:path';
-import { SLUG_PATTERN } from './giant-identity.mjs';
-import { validateDeliverables } from './giant-scope.mjs';
+import { SLUG_PATTERN } from './mun-identity.mjs';
+import { validateDeliverables } from './mun-scope.mjs';
 
 function fail(message) {
-  throw new Error(`giant-plan: ${message}`);
+  throw new Error(`mun-plan: ${message}`);
 }
 
 // ---- signals -------------------------------------------------------------------
@@ -212,7 +212,7 @@ export function draftManifest(scan, { project_id = 'draft-project', human_gate =
       deliverables.flatMap((d) => (d.requires.questions || []).map((x) => ({ deliverable: d.id, ...x }))),
     ),
     requires_human_signoff: true,
-    note: 'DRAFT - submit via ig scope request; a human signs the manifest',
+    note: 'DRAFT - submit via mun scope request; a human signs the manifest',
   };
 }
 
@@ -291,12 +291,12 @@ export async function planLLMDraft(scan, { url, model, timeoutMs = 60000 } = {})
   finally { clearTimeout(timer); }
 }
 
-// Async planDraft: backend given (or GIANT_PLAN_BACKEND/MODEL env set)
+// Async planDraft: backend given (or MUNIMENT_PLAN_BACKEND/MODEL env set)
 // tries the LLM first; deterministic is the floor either way.
 export async function planDraftAuto(dir, opts = {}) {
   const scan = scanProject(dir);
-  const url = opts.backend || process.env.GIANT_PLAN_BACKEND;
-  const model = opts.model || process.env.GIANT_PLAN_MODEL;
+  const url = opts.backend || process.env.MUNIMENT_PLAN_BACKEND;
+  const model = opts.model || process.env.MUNIMENT_PLAN_MODEL;
   let draft = null, backend_used = 'deterministic';
   if (url && model) {
     draft = await planLLMDraft(scan, { url, model, timeoutMs: opts.timeoutMs });

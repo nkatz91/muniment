@@ -2,7 +2,7 @@
 
 Date: 2026-12-22 · Author: Devin research thread · Status: research inventory + build recommendation
 
-Purpose: answer three questions for the Iron Giant IP-guard feature
+Purpose: answer three questions for the Muniment IP-guard feature
 (requested in the design doc's open work list):
 
 1. What does the market already sell for gated-file protection — and
@@ -44,7 +44,7 @@ comparison (accessed 2026-12-22).
   the render) — a *deterrence* mechanism, not attribution you could take
   to court over an invisible mark.
 - **Access control** — revoke, expiry, NDA gates, view-only. This is
-  gatekeeping, i.e., what Iron Giant's delivery/ceremony layer already
+  gatekeeping, i.e., what Muniment's delivery/ceremony layer already
   frames.
 - **Zero products found that fingerprint the *content itself***
   per-recipient. Digify's "persistent protection" is a file-wrapping DRM
@@ -80,7 +80,7 @@ vendor claims, because the failure modes are instructive:
 **Implication:** prevention-first products either rely on endpoint
 agents (install-required, invasive, defeated by authorized users) or
 DRM wrappers (Digify PPAD — requires the vendor's viewer to stay in the
-loop forever). Iron Giant's posture — *bound the disclosure, mark the
+loop forever). Muniment's posture — *bound the disclosure, mark the
 copy, prove the chain* — is the technically honest middle that the
 incumbent category skips.
 
@@ -89,7 +89,7 @@ incumbent category skips.
 ## 2. Forensic watermarking techniques — what survives handling
 
 The literature splits by carrier: **text/documents**, **source code**,
-and **screen/rendered content**. Iron Giant deliverables are primarily
+and **screen/rendered content**. Muniment deliverables are primarily
 code + docs, so the code and text channels matter most.
 
 ### 2a. Text/document watermarking
@@ -103,7 +103,7 @@ code + docs, so the code and text channels matter most.
   the leaker. Covers marking mechanisms, decoding under distortion,
   attacks (e.g., comparing two copies to locate marks), countermeasures,
   and the registration architecture where the distributor needn't
-  manually create each variant. **Iron Giant's traveler model maps 1:1** —
+  manually create each variant. **Muniment's traveler model maps 1:1** —
   the recipient is already identified at seal time (delivery_pubkey,
   licensee, seat), which is the hard part most systems lack.
 - **Zero-width / control-character marks** (web text): encode bits in
@@ -159,7 +159,7 @@ traitor-tracing theory:
   bound what a coalition of traitors can strip; accusations then carry
   statistical confidence, not certainty (CEUR paper17 on accusation
   models; ACM buyer-seller watermarking, doi:10.1145/2482513.2482525).
-- Practical translation for Iron Giant:
+- Practical translation for Muniment:
   - **Hide mark positions** (randomized placement per copy — trivially
     available since generation is per-seal).
   - **Redundant embedding** — repeat the fingerprint across channels so
@@ -187,7 +187,7 @@ traitor-tracing theory:
   candidates for human review — they are not proof of copying.** The
   evidence pattern is watermark *decode* → seat/seat identity, and
   similarity *score* → derivation. Two different questions, two tools.
-- For Iron Giant: a `verify-suspect <file>` command that (a) attempts
+- For Muniment: a `verify-suspect <file>` command that (a) attempts
   watermark decode, and (b) reports similarity to registered shipped
   sections — the second channel needs no mark in the file at all, just
   retained hashes/signatures of what shipped (which the audit chain
@@ -195,7 +195,7 @@ traitor-tracing theory:
 
 ### 2e. Rendered/view-only channel
 
-- When Iron Giant serves content in-session (dashboard view-only mode,
+- When Muniment serves content in-session (dashboard view-only mode,
   the spec'd `view` tier), **Digify-style visible dynamic watermarks**
   (seat email + timestamp overlaid) plus a focused-view window are the
   cheap standard. Visible marks deter; invisible marks attribute — ship
@@ -276,14 +276,14 @@ traitor-tracing theory:
   chain must produce:
   1. **Registered uniqueness**: at seal time, record *which* mark-set
      went to *which* seat/grant — the audit entry is the registration
-     record. (Iron Giant already signs this; the watermark keys just
+     record. (Muniment already signs this; the watermark keys just
      become another audited field.)
   2. **Deterministic decode**: same leaked bytes → same mark recovery,
      repeatable by a third party. Keep the decode algorithm documented
      enough that an expert can defend it under FRE 702.
   3. **Chain of custody**: the *leaked* file needs hash + acquisition
      record; the *shipped* record needs the signed grant + audit chain.
-     Iron Giant's hash-chained audit is the chain-of-custody substrate
+     Muniment's hash-chained audit is the chain-of-custody substrate
      most litigants have to reconstruct from scratch.
   4. **Corroboration posture**: watermark says *who*; similarity tools
      say *derived*; the license/grant says *unauthorized*. A court sees
@@ -304,7 +304,7 @@ traitor-tracing theory:
 
 ---
 
-## 4. Recommendations for Iron Giant
+## 4. Recommendations for Muniment
 
 1. **Ship layered marks, not one technique.** Deliverable types get
    channels: source code → SPT-based structural marks (SrcMarker/CLASP
@@ -318,7 +318,7 @@ traitor-tracing theory:
    payload = seat/grant id (pseudonymous), not a human name — decode
    resolves through the org's own records, keeping exported bundles
    anonymized per §7.
-3. **Build `ig verify-suspect <file>`**: watermark decode attempt +
+3. **Build `mun verify-suspect <file>`**: watermark decode attempt +
    similarity scoring against shipped-section fingerprints retained in
    the registry. Two independent channels — the answer a lawyer
    actually needs ("who" + "derived").
@@ -343,7 +343,7 @@ visible deterrents for office docs; DLP sells endpoint agents that fail
 against insiders; nobody in the reachable tier sells per-recipient
 forensic fingerprinting of *code and technical deliverables* with a
 signed provenance chain underneath. That combination is the empty seat —
-and Iron Giant's existing audit/grant machinery is the hard half of it
+and Muniment's existing audit/grant machinery is the hard half of it
 already built.
 
 ---

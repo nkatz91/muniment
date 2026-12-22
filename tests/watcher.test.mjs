@@ -5,18 +5,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   createLauncher, saveLauncher, registerProject, launchThread,
-} from '../src/giant-launcher.mjs';
+} from '../src/mun-launcher.mjs';
 import {
   acquireWatcher, releaseWatcher, tick, backoffMs, revive, DEFAULTS,
-} from '../src/giant-watcher.mjs';
-import { loadLauncher } from '../src/giant-launcher.mjs';
+} from '../src/mun-watcher.mjs';
+import { loadLauncher } from '../src/mun-launcher.mjs';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-watch-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-watch-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const l = createLauncher();
   registerProject(l, {
-    project_id: 'iron-giant', canonical_root: dir,
+    project_id: 'muniment', canonical_root: dir,
     approved_agents: ['devin-local'],
     recognition: { identity_prompt: 'p', forbidden_markers: [] },
   });
@@ -45,7 +45,7 @@ test('tick marks inactive threads stale; revive restores', () => {
   const dir = setup();
   try {
     const l = loadLauncher(dir);
-    const t = launchThread(l, dir, 'iron-giant', 'devin-local');
+    const t = launchThread(l, dir, 'muniment', 'devin-local');
     acquireWatcher(dir);
     const fresh = tick(dir);
     assert.deepEqual(fresh.newlyStale, []);
@@ -70,7 +70,7 @@ test('suspect and closed threads are never marked stale', () => {
   const dir = setup();
   try {
     const l = loadLauncher(dir);
-    const t = launchThread(l, dir, 'iron-giant', 'devin-local');
+    const t = launchThread(l, dir, 'muniment', 'devin-local');
     l.threads[t.thread_id].state = 'suspect';
     saveLauncher(l, dir);
     acquireWatcher(dir);

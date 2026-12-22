@@ -10,18 +10,18 @@ import {
   issueInvite, redeemInvite, rescindInvite, grantTier, visibleFiles,
   assertFileAllowed, verifyCheckout, sweepExpiredCheckouts,
   grantCap, revokeCap, grantMaster, removeUser, unassignProject,
-} from '../src/giant-tree.mjs';
-import { loadDisclosure } from '../src/giant-disclosure.mjs';
-import { trustScore } from '../src/giant-trust.mjs';
+} from '../src/mun-tree.mjs';
+import { loadDisclosure } from '../src/mun-disclosure.mjs';
+import { trustScore } from '../src/mun-trust.mjs';
 
 // Fixture password built dynamically so the file passes the bundle secret scan.
 const APW = 'admin-' + 'pw-123';
-import { scanProjectFiles } from '../src/giant-files.mjs';
-import { declareTool } from '../src/giant-locker.mjs';
-import { verifyAudit } from '../src/giant-audit.mjs';
+import { scanProjectFiles } from '../src/mun-files.mjs';
+import { declareTool } from '../src/mun-locker.mjs';
+import { verifyAudit } from '../src/mun-audit.mjs';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-tree-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-tree-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const tree = createTree({ adminId: 'nate', adminPassword: APW });
   saveTree(tree, dir);
@@ -33,7 +33,7 @@ test('tree persists; admin authenticates; bad password fails', () => {
   try {
     const t = loadTree(dir);
     const tok = authenticate(t, dir, { user_id: 'nate', password: APW });
-    assert.match(tok, /^igt_/);
+    assert.match(tok, /^mnt_/);
     assert.throws(
       () => authenticate(t, dir, { user_id: 'nate', password: 'wrong' }),
       /invalid credentials/,
@@ -54,7 +54,7 @@ test('two gates: tree session does not imply project access', () => {
     addUser(tree, { user_id: 'worker-1', kind: 'human', password: 'w-pw', clearance: 'viewer' });
     addUser(tree, { user_id: 'model-devin', kind: 'model', password: 'm-pw', clearance: 'operator' });
     registerTreeProject(tree, dir, {
-      project_id: 'iron-giant', canonical_root: dir,
+      project_id: 'muniment', canonical_root: dir,
       required_clearance: 'operator',
       locker_tools: [declareTool({ tool_id: 'shell', capability: 'shell', required: true })],
     });
@@ -65,15 +65,15 @@ test('two gates: tree session does not imply project access', () => {
     const mTok = authenticate(tree, dir, { user_id: 'model-devin', password: 'm-pw' });
 
     // viewer cannot check out an operator-clearance project
-    assert.throws(() => checkout(tree, dir, wTok, 'iron-giant'), /access denied/);
+    assert.throws(() => checkout(tree, dir, wTok, 'muniment'), /access denied/);
     // operator can (clearance gate passes)
-    const co = checkout(tree, dir, mTok, 'iron-giant');
+    const co = checkout(tree, dir, mTok, 'muniment');
     assert.match(co.checkout_token, /^igc_/);
     // second checkout by someone else refused
-    assert.throws(() => checkout(tree, dir, adminTok, 'iron-giant'), /checked out by/);
+    assert.throws(() => checkout(tree, dir, adminTok, 'muniment'), /checked out by/);
     checkin(tree, dir, co.checkout_token);
     // now admin can
-    checkout(tree, dir, adminTok, 'iron-giant');
+    checkout(tree, dir, adminTok, 'muniment');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -125,7 +125,7 @@ test('TOTP 2FA: enrolled users need a valid code; project re-auth works', () => 
   try {
     addUser(tree, { user_id: 'sec-user', kind: 'human', password: 's-pw', clearance: 'admin' });
     const { secret, uri } = enroll2fa(tree, 'sec-user');
-    assert.match(uri, /^otpauth:\/\/totp\/IronGiant:sec-user/);
+    assert.match(uri, /^otpauth:\/\/totp\/muniment:sec-user/);
     saveTree(tree, dir);
     const t2 = loadTree(dir);
     // password alone no longer suffices
@@ -135,7 +135,7 @@ test('TOTP 2FA: enrolled users need a valid code; project re-auth works', () => 
     );
     const code = totpNow(secret);
     const tok = authenticate(t2, dir, { user_id: 'sec-user', password: 's-pw', second_factor: code });
-    assert.match(tok, /^igt_/);
+    assert.match(tok, /^mnt_/);
     // wrong code rejected
     assert.throws(
       () => authenticate(t2, dir, { user_id: 'sec-user', password: 's-pw', second_factor: '000000' }),
@@ -311,7 +311,7 @@ test('trust ledger: drifted checkin degrades score, clean accrues', () => {
 });
 
 test('tree/1.0 migrates: creator->owner, admins->master, fields appear', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-mig-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-mig-'));
   try {
     const t = {
       schema: 'tree/1.0', admin_id: 'nate', created_at: new Date().toISOString(),
@@ -332,8 +332,8 @@ test('tree/1.0 migrates: creator->owner, admins->master, fields appear', () => {
 });
 
 test('cap grants: scoped admin, manage-access delegation, no escalation', async () => {
-  const T = await import('../src/giant-tree.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'giant-caps-'));
+  const T = await import('../src/mun-tree.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'mun-caps-'));
   try {
     const tree = T.createTree({ adminId: 'nate', adminPassword: APW });
     T.addUser(tree, { user_id: 'proj-admin', kind: 'human', password: 'p', clearance: 'admin' });
@@ -365,8 +365,8 @@ test('cap grants: scoped admin, manage-access delegation, no escalation', async 
 });
 
 test('master grant: owner only + acknowledgment gate', async () => {
-  const T = await import('../src/giant-tree.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'giant-master-'));
+  const T = await import('../src/mun-tree.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'mun-master-'));
   try {
     const tree = T.createTree({ adminId: 'nate', adminPassword: APW });
     T.addUser(tree, { user_id: 'm2', kind: 'human', password: 'p', clearance: 'operator' });
@@ -383,8 +383,8 @@ test('master grant: owner only + acknowledgment gate', async () => {
 });
 
 test('removeUser tombstones; owner and equal-rank are protected', async () => {
-  const T = await import('../src/giant-tree.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'giant-tomb-'));
+  const T = await import('../src/mun-tree.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'mun-tomb-'));
   try {
     const tree = T.createTree({ adminId: 'nate', adminPassword: APW });
     T.addUser(tree, { user_id: 'm2', kind: 'human', password: 'p', clearance: 'viewer' });

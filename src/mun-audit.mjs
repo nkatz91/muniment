@@ -1,4 +1,4 @@
-// giant-audit.mjs - hash-chained append-only audit log. Each entry commits
+// mun-audit.mjs - hash-chained append-only audit log. Each entry commits
 // to the previous entry's hash, so silent edits or deletions break the
 // chain detectably. Where the project signing key is available, entries are
 // additionally Ed25519-signed over their full content - the hash chain
@@ -18,7 +18,7 @@ import {
 } from 'node:fs';
 import { dirname } from 'node:path';
 import { createHash, sign, verify } from 'node:crypto';
-import { canonicalize } from './giant-scope.mjs';
+import { canonicalize } from './mun-scope.mjs';
 
 const GENESIS = '0'.repeat(64);
 // A writelock older than this is a crash leftover, not a live writer -
@@ -26,7 +26,7 @@ const GENESIS = '0'.repeat(64);
 const STALE_LOCK_MS = 5 * 60 * 1000;
 
 function fail(message) {
-  throw new Error(`giant-audit: ${message}`);
+  throw new Error(`mun-audit: ${message}`);
 }
 
 // Chain hash: legacy field set, unchanged for backward compatibility with
@@ -154,21 +154,21 @@ function appendLocked(path, { actor, action, target, ts, signingKey, extra }) {
 //   publicPem - when provided, every signed entry is signature-checked
 //               against it (unsigned entries are counted, not failed:
 //               imported copies legitimately append them).
-// Returns { ok, checked, first_bad_seq, signed, unsigned, sig_failures,
+// Returns { ok, checked, first_bad_seq, signed, unsigned, sMUN_failures,
 //           dropped, truncated }.
 export function verifyAudit(path, { publicPem = null } = {}) {
   const { entries, dropped } = readAudit(path);
-  let prev = GENESIS, signed = 0, unsigned = 0, sig_failures = 0;
+  let prev = GENESIS, signed = 0, unsigned = 0, sMUN_failures = 0;
   for (const e of entries) {
     if (e.prev_hash !== prev || entryHash(e) !== e.hash)
       return { ok: false, checked: e.seq, first_bad_seq: e.seq,
-               signed, unsigned, sig_failures, dropped, truncated: false };
+               signed, unsigned, sMUN_failures, dropped, truncated: false };
     if (e.sig) {
       signed++;
       if (publicPem && verifyEntrySignature(e, publicPem) === false) {
-        sig_failures++;
+        sMUN_failures++;
         return { ok: false, checked: e.seq, first_bad_seq: e.seq,
-                 signed, unsigned, sig_failures, dropped, truncated: false };
+                 signed, unsigned, sMUN_failures, dropped, truncated: false };
       }
     } else unsigned++;
     prev = e.hash;
@@ -191,7 +191,7 @@ export function verifyAudit(path, { publicPem = null } = {}) {
     } catch { truncated = true; }
   }
   return {
-    ok: !truncated && sig_failures === 0, checked: entries.length,
-    first_bad_seq: null, signed, unsigned, sig_failures, dropped, truncated,
+    ok: !truncated && sMUN_failures === 0, checked: entries.length,
+    first_bad_seq: null, signed, unsigned, sMUN_failures, dropped, truncated,
   };
 }

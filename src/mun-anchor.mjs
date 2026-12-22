@@ -1,4 +1,4 @@
-// giant-anchor.mjs - external anchoring for the audit chain. The chain
+// mun-anchor.mjs - external anchoring for the audit chain. The chain
 // is self-verifying but lives on our disk, which a dishonest operator
 // could truncate and re-extend. Anchoring publishes the chain head
 // (seq + hash, signed by the project key) to a place the operator does
@@ -13,14 +13,14 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, sign, verify } from 'node:crypto';
-import { canonicalize } from './giant-scope.mjs';
-import { readAudit } from './giant-audit.mjs';
+import { canonicalize } from './mun-scope.mjs';
+import { readAudit } from './mun-audit.mjs';
 
 const ANCHORS_PATH = 'state/anchors.jsonl';
 const anchorFilePath = (root) => join(root, ANCHORS_PATH);
 
 function fail(message) {
-  throw new Error(`giant-anchor: ${message}`);
+  throw new Error(`mun-anchor: ${message}`);
 }
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -39,7 +39,7 @@ export function chainHead(root) {
 export function attestAnchor(root, { project_id, privatePem, key_id }) {
   const head = chainHead(root);
   const att = {
-    schema: 'ig-anchor/1.0',
+    schema: 'mun-anchor/1.0',
     project_id, key_id,
     seq: head.seq, head_hash: head.head_hash,
     attested_at: new Date().toISOString(),
@@ -76,8 +76,8 @@ export async function publishAnchor(attestation, url) {
 // signature must verify under the project public key, and the local
 // chain must still contain that exact head - a rewritten history fails.
 export function verifyAnchor(root, attestation, publicPem) {
-  if (!attestation || attestation.schema !== 'ig-anchor/1.0')
-    fail('not an ig-anchor attestation');
+  if (!attestation || attestation.schema !== 'mun-anchor/1.0')
+    fail('not an mun-anchor attestation');
   const { signature, ...body } = attestation;
   const ok = verify(null, Buffer.from(canonicalize(body)), publicPem,
     Buffer.from(signature, 'hex'));

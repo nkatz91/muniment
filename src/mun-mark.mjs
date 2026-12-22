@@ -1,4 +1,4 @@
-// giant-mark.mjs - forensic watermarking, interface v1. Two channels:
+// mun-mark.mjs - forensic watermarking, interface v1. Two channels:
 //
 //   CHANNEL A - embedded marks. A per-recipient mark_id (derived from
 //   grant serial + licensee + project) is encoded into invisible
@@ -25,7 +25,7 @@ import { join } from 'node:path';
 import { createHash, createHmac } from 'node:crypto';
 
 function fail(message) {
-  throw new Error(`giant-mark: ${message}`);
+  throw new Error(`mun-mark: ${message}`);
 }
 
 const ZW = ['​', '‌', '‍', '﻿']; // ZWSP, ZWNJ, ZWJ, BOM - base-4 alphabet
@@ -37,7 +37,7 @@ const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
 // Per-recipient mark: who got THIS copy, bound to the license itself.
 export function markFor({ serial, licensee_id, project_id }) {
-  return sha256(`ig-mark:${serial}:${licensee_id}:${project_id}`).slice(0, 16);
+  return sha256(`mun-mark:${serial}:${licensee_id}:${project_id}`).slice(0, 16);
 }
 
 function encodeMark(markId) {
@@ -161,7 +161,7 @@ export function recordDelivery(root, { mark_id, serial, licensee_id, project_id,
 
 // ---- suspect check --------------------------------------------------------------------
 
-// ig verify-suspect <file>: decode any surviving mark (identity answer),
+// mun verify-suspect <file>: decode any surviving mark (identity answer),
 // then similarity-score against the registry (collusion/stripped answer).
 export function verifySuspect(root, suspectText) {
   const reg = loadMarks(root);

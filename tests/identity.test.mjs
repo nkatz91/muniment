@@ -6,16 +6,16 @@ import { tmpdir } from 'node:os';
 import {
   createRegistry, validateRegistry, saveRegistry, loadRegistry,
   addTask, transitionTask, resolveTask, resolveProjectRoot, validateSlug,
-} from '../src/giant-identity.mjs';
+} from '../src/mun-identity.mjs';
 
 function tmp() {
-  return mkdtempSync(join(tmpdir(), 'giant-id-'));
+  return mkdtempSync(join(tmpdir(), 'mun-id-'));
 }
 
 function reg(root) {
   return createRegistry({
-    projectId: 'iron-giant', name: 'Iron Giant', root,
-    aliases: ['giant', 'ig'],
+    projectId: 'muniment', name: 'Muniment', root,
+    aliases: ['giant', 'mun'],
   });
 }
 
@@ -24,7 +24,7 @@ test('createRegistry produces a valid registry', () => {
   try {
     const r = reg(dir);
     assert.deepEqual(validateRegistry(r), []);
-    assert.equal(r.project.project_id, 'iron-giant');
+    assert.equal(r.project.project_id, 'muniment');
     assert.equal(r.schema_version, '1.0');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
@@ -44,7 +44,7 @@ test('registry save/load round-trips and refuses invalid', () => {
     saveRegistry(r, path);
     assert.ok(existsSync(path));
     const loaded = loadRegistry(path);
-    assert.equal(loaded.project.project_id, 'iron-giant');
+    assert.equal(loaded.project.project_id, 'muniment');
     const bad = { schema_version: '9.9' };
     assert.throws(() => saveRegistry(bad, join(dir, 'bad.json')), /refusing/);
     assert.throws(() => loadRegistry(join(dir, 'missing.json')), /cannot load/);

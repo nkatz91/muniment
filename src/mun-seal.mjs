@@ -1,4 +1,4 @@
-// giant-seal.mjs - client-bound encryption for bundle payloads. The
+// mun-seal.mjs - client-bound encryption for bundle payloads. The
 // proprietary 'contents' section is sealed to the licensee's X25519
 // delivery key: an ephemeral keypair ECDH-agrees a shared secret, HKDF
 // derives an AES-256-GCM key, and the plaintext never leaves the sender
@@ -18,7 +18,7 @@ import {
 export const SEAL_ALG = 'x25519-hkdf-sha256+aes-256-gcm';
 
 function fail(message) {
-  throw new Error(`giant-seal: ${message}`);
+  throw new Error(`mun-seal: ${message}`);
 }
 
 // Recipients generate a delivery keypair once and publish only the
@@ -34,7 +34,7 @@ export function generateDeliveryKeypair() {
 
 function deriveKey(sharedSecret, salt) {
   return Buffer.from(
-    hkdfSync('sha256', sharedSecret, salt, 'irongiant-seal/1.0', 32),
+    hkdfSync('sha256', sharedSecret, salt, 'ironmun-seal/1.0', 32),
   );
 }
 

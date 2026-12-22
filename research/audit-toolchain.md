@@ -4,7 +4,7 @@ Date: 2026-12-22 · Author: Devin research thread · Status: inventory + recomme
 
 Purpose: map every audit dimension Nate asked for — security, usability,
 safety, legal, errors/fails, ADA compliance, UI ease — to free, mature
-tools that can run locally and in CI, for BOTH the Iron Giant CLI
+tools that can run locally and in CI, for BOTH the Muniment CLI
 (zero-dep Node 22+) and the future marketing site (Next.js on Vercel, per
 `docs/website-brief.md`). Every tool listed is free to use at the tiers
 described; paid upsell paths are flagged where they exist.
@@ -26,10 +26,10 @@ Convention: "gate" = fails CI; "report" = generates findings for review.
 | --- | --- | --- | --- |
 | `node --test` + `node:test` | Node built-in | The existing suite (100+ cases incl. adversarial). Free, zero install. | Local + CI |
 | `node --test --experimental-test-coverage` | Node built-in | Coverage without adding c8/nyc deps. Coarse but honest. | Local + CI |
-| fast-check | MIT | Property-based testing / mini-fuzzer: generates hostile inputs instead of hand-picked ones. Purpose-built for exactly Iron Giant's risk surface: `validateScopeManifest`, `validateDeliverables`, `validateRunPolicy`, `decryptFile`, bundle `importBundle`, arg parsing — parser/gate functions where a crafted input should never throw unhandled or produce a grant. Canonicalize round-trip properties (`canonicalize` → parse → identical hash) are classic PBT targets. | Local + CI |
-| StrykerJS (`@stryker-mutator/core`) | Apache-2.0 | Mutation testing — kills test-suite mutants to find assertions that don't actually assert. Highest value on the security-sensitive modules (`giant-license.mjs`, `giant-bundle.mjs` verify paths, `giant-tree.mjs` cap checks): a surviving mutant in `verifyGrant` = a test gap in the trust boundary. | Periodic local run (slow — not per-commit) |
+| fast-check | MIT | Property-based testing / mini-fuzzer: generates hostile inputs instead of hand-picked ones. Purpose-built for exactly Muniment's risk surface: `validateScopeManifest`, `validateDeliverables`, `validateRunPolicy`, `decryptFile`, bundle `importBundle`, arg parsing — parser/gate functions where a crafted input should never throw unhandled or produce a grant. Canonicalize round-trip properties (`canonicalize` → parse → identical hash) are classic PBT targets. | Local + CI |
+| StrykerJS (`@stryker-mutator/core`) | Apache-2.0 | Mutation testing — kills test-suite mutants to find assertions that don't actually assert. Highest value on the security-sensitive modules (`mun-license.mjs`, `mun-bundle.mjs` verify paths, `mun-tree.mjs` cap checks): a surviving mutant in `verifyGrant` = a test gap in the trust boundary. | Periodic local run (slow — not per-commit) |
 | TypeScript `tsc --noEmit --allowJs --checkJs` | Apache-2.0 | Type errors in `.mjs` via inference + JSDoc — catches undefined vars, wrong arg shapes, unreachable branches across the 30+ modules without converting anything. Zero new syntax required. | Local + CI |
-| ESLint + `eslint-plugin-security` | MIT | `detect-object-injection`, `detect-non-literal-fs-filename`, `detect-child-process` — all on-point: Iron Giant is a filesystem+exec tool where path traversal and injection are the real bugs, not XSS. | Local + CI |
+| ESLint + `eslint-plugin-security` | MIT | `detect-object-injection`, `detect-non-literal-fs-filename`, `detect-child-process` — all on-point: Muniment is a filesystem+exec tool where path traversal and injection are the real bugs, not XSS. | Local + CI |
 
 Why PBT matters here specifically: every security decision in this
 product flows through parser/validator functions on untrusted input
@@ -39,10 +39,10 @@ makes `checkAccess` return truthy without a valid session."
 
 ### 1b. Security (SAST, secrets, supply-chain posture)
 
-| Tool | License | What it catches | Fit for Iron Giant |
+| Tool | License | What it catches | Fit for Muniment |
 | --- | --- | --- | --- |
 | gitleaks | MIT | Secrets in repo/commits. **Already configured** (`.gitleaksignore` exists). | In place — keep |
-| Semgrep CE | LGPL-2.1 | SAST patterns: injection, path traversal, object injection, prototype pollution, insecure crypto. Community rules run fully offline (`semgrep scan --config auto`, `--metrics=off`). JS ruleset is free; some rules marked "Pro" need login — the OSS subset is still meaningful. Custom rules are YAML — could encode Iron Giant invariants ("`appendAudit` calls always pass `signingKey`", "no `writeFileSync` on user-controlled paths outside ROOT"). | Strong — the only free SAST that supports custom per-codebase rules cheaply |
+| Semgrep CE | LGPL-2.1 | SAST patterns: injection, path traversal, object injection, prototype pollution, insecure crypto. Community rules run fully offline (`semgrep scan --config auto`, `--metrics=off`). JS ruleset is free; some rules marked "Pro" need login — the OSS subset is still meaningful. Custom rules are YAML — could encode Muniment invariants ("`appendAudit` calls always pass `signingKey`", "no `writeFileSync` on user-controlled paths outside ROOT"). | Strong — the only free SAST that supports custom per-codebase rules cheaply |
 | Bearer CLI | Elastic-2.0 (CLI free; Pro via Cycode) | SAST **plus sensitive-data-flow analysis**: detects PII (names, emails, identifiers) flowing into logs/files — generates RoPA/DPIA-oriented privacy reports. Directly relevant given `compliance-checklist.md` GDPR findings (sink fields, `assigned_users`, audit actors). | Strong — privacy angle no other free SAST has |
 | OSV-Scanner | Apache-2.0 | Dependency CVEs via OSV.dev. Product is zero-dep so near-empty output today — but the website + devDeps change that. Also useful as the *claim substantiation* tool: "we run dep scanning" needs a tool that exists. | Website + devDeps |
 | Trivy (fs mode) | Apache-2.0 | All-in-one: deps, secrets, misconfigs. Alternative to OSV+trufflehog if one binary is preferred. | Optional |
@@ -54,11 +54,11 @@ No automation tool tests CLI usability meaningfully. The honest stack:
 
 | Tool | License | What it catches |
 | --- | --- | --- |
-| `node:test` integration runs on ig.mjs | built-in | Exit codes, JSON shape stability, error-message quality for every failure path (`fail()` text IS the UX). Add a test that asserts every `usage:` string names the missing flag. |
-| clig.dev guidelines | CC-BY | The community-accepted CLI UX checklist (human vs machine output, `--json`, stderr/stdout discipline, discoverable `--help`). Treat as the manual checklist — Iron Giant already has `--json`; checklist compliance is a review, not a tool. |
+| `node:test` integration runs on mun.mjs | built-in | Exit codes, JSON shape stability, error-message quality for every failure path (`fail()` text IS the UX). Add a test that asserts every `usage:` string names the missing flag. |
+| clig.dev guidelines | CC-BY | The community-accepted CLI UX checklist (human vs machine output, `--json`, stderr/stdout discipline, discoverable `--help`). Treat as the manual checklist — Muniment already has `--json`; checklist compliance is a review, not a tool. |
 | Try/catch harness on `fail()` paths | built-in | Every user-facing error should exit non-zero with one clean line — testable. |
 
-The ig-serve dashboard is a web UI — it's covered by the website stack
+The mun-serve dashboard is a web UI — it's covered by the website stack
 below (axe works on localhost).
 
 ---
@@ -104,9 +104,9 @@ an accessibility statement page and a feedback route.
 
 ### 2d. Prose, links, claims — the "legal exposure" layer nobody automates
 
-| Tool | License | What it catches | Iron Giant angle |
+| Tool | License | What it catches | Muniment angle |
 | --- | --- | --- | --- |
-| **Vale** | MIT | Prose linting with **custom YAML rules**. | THE fit for the claim-boundary requirement: a `iron-giant/` style pack can hard-fail banned overclaims — "prevents", "guaranteed", "military-grade", "unleakable", "stops exfiltration" — enforcing the attribution-not-DRM positioning at CI time. No other tool does this. Also ships Microsoft/Google style packs for baseline quality. |
+| **Vale** | MIT | Prose linting with **custom YAML rules**. | THE fit for the claim-boundary requirement: a `muniment/` style pack can hard-fail banned overclaims — "prevents", "guaranteed", "military-grade", "unleakable", "stops exfiltration" — enforcing the attribution-not-DRM positioning at CI time. No other tool does this. Also ships Microsoft/Google style packs for baseline quality. |
 | lychee | MIT/Apache-2.0 | Broken links in Markdown/docs/site — fast Rust checker, GitHub Action, cache-aware, JUnit output. | Every research doc + the site links out; a dead citation link = a broken claim. |
 | cspell | MIT | Spellcheck with code-aware dictionaries (identifiers, technical terms). | Typos in security docs undermine the credibility thesis. |
 | markdownlint (`markdownlint-cli2`) | MIT | Structural consistency of the doc corpus. | Cheap consistency gate. |
@@ -166,13 +166,13 @@ Ranked by value-per-setup-hour. Everything below is free.
 10. Lighthouse CI gates (perf ≥0.9, a11y = 1.0, best-practices ≥0.9)
 11. Pa11y CI against the sitemap (second engine catches axe misses)
 12. ZAP baseline action on the deploy URL + Observatory header check
-13. Vale with an iron-giant claim-boundary style pack
+13. Vale with an muniment claim-boundary style pack
 14. lychee on docs + site links
 15. Accessibility Insights guided assessment + NVDA pass before launch
     (the documented-process layer legal defensibility needs)
 
 **Periodic:**
-16. StrykerJS on `giant-license`, `giant-bundle`, `giant-tree` (mutation
+16. StrykerJS on `mun-license`, `mun-bundle`, `mun-tree` (mutation
     score on trust-boundary modules)
 17. ScanCode when vendored content or SEA bundling ships
 18. OpenSSF Scorecard post-publication

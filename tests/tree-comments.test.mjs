@@ -6,16 +6,16 @@ import { join } from 'node:path';
 import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, assignProject,
-} from '../src/giant-tree.mjs';
+} from '../src/mun-tree.mjs';
 import {
   addComment, moderateComment, listComments, moderationQueue,
-} from '../src/giant-comments.mjs';
-import { verifyAudit } from '../src/giant-audit.mjs';
+} from '../src/mun-comments.mjs';
+import { verifyAudit } from '../src/mun-audit.mjs';
 
 const APW = 'admin-' + 'pw-123';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-comments-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-comments-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const tree = createTree({ adminId: 'nate', adminPassword: APW });
   addUser(tree, { user_id: 'worker', kind: 'human', password: 'w-pw', clearance: 'operator' });

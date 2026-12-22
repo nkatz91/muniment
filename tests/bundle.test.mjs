@@ -3,28 +3,28 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createRegistry, saveRegistry, addTask, loadRegistry } from '../src/giant-identity.mjs';
-import { emitEvent } from '../src/giant-events.mjs';
-import { createLauncher, registerProject, saveLauncher, launchThread } from '../src/giant-launcher.mjs';
-import { createScopeManifest, ensureProjectKeys, signManifest } from '../src/giant-scope.mjs';
-import { appendAudit } from '../src/giant-audit.mjs';
-import { exportBundle, importBundle, writeBundle, scanForSecrets, pinSignerKey } from '../src/giant-bundle.mjs';
-import { statusView } from '../src/giant-coordinator.mjs';
+import { createRegistry, saveRegistry, addTask, loadRegistry } from '../src/mun-identity.mjs';
+import { emitEvent } from '../src/mun-events.mjs';
+import { createLauncher, registerProject, saveLauncher, launchThread } from '../src/mun-launcher.mjs';
+import { createScopeManifest, ensureProjectKeys, signManifest } from '../src/mun-scope.mjs';
+import { appendAudit } from '../src/mun-audit.mjs';
+import { exportBundle, importBundle, writeBundle, scanForSecrets, pinSignerKey } from '../src/mun-bundle.mjs';
+import { statusView } from '../src/mun-coordinator.mjs';
 
 function fullProject() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-bun-src-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-bun-src-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
-  const reg = createRegistry({ projectId: 'iron-giant', name: 'Iron Giant', root: dir });
+  const reg = createRegistry({ projectId: 'muniment', name: 'Muniment', root: dir });
   addTask(reg, { taskId: 'task-one', name: 'Task one' });
   saveRegistry(reg, join(dir, 'state', 'registry.json'));
   emitEvent(join(dir, 'state', 'events.jsonl'), { source: 'devin', kind: 'completed', task_id: 'task-one' });
-  const keys = ensureProjectKeys(dir, 'iron-giant');
-  const m = createScopeManifest({ project_id: 'iron-giant', allowed_dirs: [dir] });
+  const keys = ensureProjectKeys(dir, 'muniment');
+  const m = createScopeManifest({ project_id: 'muniment', allowed_dirs: [dir] });
   writeFileSync(join(dir, 'state', 'scope.json'),
     JSON.stringify(signManifest(m, keys.privatePem, keys.key_id), null, 2), 'utf8');
   const l = createLauncher();
   registerProject(l, {
-    project_id: 'iron-giant', canonical_root: dir,
+    project_id: 'muniment', canonical_root: dir,
     approved_agents: ['devin-local'],
     recognition: { identity_prompt: 'p', forbidden_markers: [] },
   });
@@ -39,8 +39,8 @@ test('export produces signed checksummed bundle; no private material', () => {
     const { text, findings } = exportBundle(dir);
     assert.equal(findings.length, 0);
     const body = JSON.parse(text);
-    assert.equal(body.format, 'irongiant-bundle/1.0');
-    assert.equal(body.project_id, 'iron-giant');
+    assert.equal(body.format, 'ironmun-bundle/1.0');
+    assert.equal(body.project_id, 'muniment');
     assert.ok(body.signature);
     assert.ok(!/BEGIN [A-Z ]*PRIVATE KEY/.test(text));
     assert.ok(!JSON.stringify(body.sections).includes('ed25519.pem'));
@@ -49,9 +49,9 @@ test('export produces signed checksummed bundle; no private material', () => {
 
 test('import clamps trust until human confirms signer fingerprint', () => {
   const src = fullProject();
-  const dst = mkdtempSync(join(tmpdir(), 'giant-bun-dst-'));
+  const dst = mkdtempSync(join(tmpdir(), 'mun-bun-dst-'));
   try {
-    const bundlePath = join(src, 'out.igb.json');
+    const bundlePath = join(src, 'out.mnb.json');
     writeBundle(src, bundlePath);
     const staged = importBundle(bundlePath, dst);
     assert.equal(staged.staged, false);
@@ -60,7 +60,7 @@ test('import clamps trust until human confirms signer fingerprint', () => {
     const body = JSON.parse(readFileSync(bundlePath, 'utf8'));
     pinSignerKey(join(dst, 'state', 'trusted-keys.json'), {
       key_id: body.signer.key_id, public_pem: body.signer.public_pem,
-      project_id: 'iron-giant',
+      project_id: 'muniment',
     });
     const pinned = importBundle(bundlePath, dst);
     assert.equal(pinned.requires_confirmation, true);
@@ -68,7 +68,7 @@ test('import clamps trust until human confirms signer fingerprint', () => {
     assert.equal(res.staged, true);
     assert.equal(res.audit_chain_ok, true);
     const reg = loadRegistry(join(dst, 'state', 'registry.json'));
-    assert.equal(reg.project.project_id, 'iron-giant');
+    assert.equal(reg.project.project_id, 'muniment');
     // fresh-agent recovery proof: a bare import identifies project + next action
     const view = statusView(dst);
     assert.ok(view.lines.length >= 1);
@@ -81,9 +81,9 @@ test('import clamps trust until human confirms signer fingerprint', () => {
 
 test('tampered bundle is rejected before any write', () => {
   const src = fullProject();
-  const dst = mkdtempSync(join(tmpdir(), 'giant-bun-dst2-'));
+  const dst = mkdtempSync(join(tmpdir(), 'mun-bun-dst2-'));
   try {
-    const bundlePath = join(src, 'out.igb.json');
+    const bundlePath = join(src, 'out.mnb.json');
     writeBundle(src, bundlePath);
     const body = JSON.parse(readFileSync(bundlePath, 'utf8'));
     body.sections.registry.project.name = 'Pwned';
@@ -119,20 +119,20 @@ test('secret-shaped content refuses export and import', () => {
 function pinnedImport(bundlePath, dst) {
   const body = JSON.parse(readFileSync(bundlePath, 'utf8'));
   pinSignerKey(join(dst, 'state', 'trusted-keys.json'), {
-    key_id: body.signer.key_id, public_pem: body.signer.public_pem, project_id: 'iron-giant',
+    key_id: body.signer.key_id, public_pem: body.signer.public_pem, project_id: 'muniment',
   });
   return importBundle(bundlePath, dst, { confirmed: true });
 }
 
 test('content bundle: files embedded, restored, verified on drop-in', () => {
   const src = fullProject();
-  const dst = mkdtempSync(join(tmpdir(), 'giant-bun-c-'));
+  const dst = mkdtempSync(join(tmpdir(), 'mun-bun-c-'));
   try {
     writeFileSync(join(src, 'main.mjs'), 'export const x = 1;\n');
     mkdirSync(join(src, 'src'), { recursive: true });
     writeFileSync(join(src, 'src', 'a.mjs'), 'export const y = 2;\n');
-    writeBundle(src, join(src, 'out.igb.json'), { includeContent: true });
-    const res = pinnedImport(join(src, 'out.igb.json'), dst);
+    writeBundle(src, join(src, 'out.mnb.json'), { includeContent: true });
+    const res = pinnedImport(join(src, 'out.mnb.json'), dst);
     assert.equal(res.staged, true);
     assert.equal(res.recovery.files_restored, 2);
     assert.equal(res.recovery.file_integrity_ok, true);
@@ -148,14 +148,14 @@ test('content bundle: files embedded, restored, verified on drop-in', () => {
 
 test('scoped export: worker bundle cannot carry disallowed files', () => {
   const src = fullProject();
-  const dst = mkdtempSync(join(tmpdir(), 'giant-bun-s-'));
+  const dst = mkdtempSync(join(tmpdir(), 'mun-bun-s-'));
   try {
     writeFileSync(join(src, 'open.mjs'), 'export const a = 1;\n');
     writeFileSync(join(src, 'crown-jewels.mjs'), 'const proprietary = 42;\n');
-    writeBundle(src, join(src, 'scoped.igb.json'), {
+    writeBundle(src, join(src, 'scoped.mnb.json'), {
       includeContent: true, allowedPaths: ['open.mjs'],
     });
-    const res = pinnedImport(join(src, 'scoped.igb.json'), dst);
+    const res = pinnedImport(join(src, 'scoped.mnb.json'), dst);
     assert.equal(res.recovery.files_restored, 1);
     assert.ok(readFileSync(join(dst, 'open.mjs'), 'utf8'));
     assert.ok(!existsSyncForTest(join(dst, 'crown-jewels.mjs')));
@@ -169,11 +169,11 @@ test('scoped export: worker bundle cannot carry disallowed files', () => {
 
 test('embedded file tampering is detected before write', () => {
   const src = fullProject();
-  const dst = mkdtempSync(join(tmpdir(), 'giant-bun-t-'));
+  const dst = mkdtempSync(join(tmpdir(), 'mun-bun-t-'));
   try {
     writeFileSync(join(src, 'a.mjs'), 'ok();\n');
-    writeBundle(src, join(src, 'o.igb.json'), { includeContent: true });
-    const p = join(src, 'o.igb.json');
+    writeBundle(src, join(src, 'o.mnb.json'), { includeContent: true });
+    const p = join(src, 'o.mnb.json');
     const body = JSON.parse(readFileSync(p, 'utf8'));
     body.sections.contents['a.mjs'].b64 = Buffer.from('evil();').toString('base64');
     writeFileSync(p, JSON.stringify(body, null, 2), 'utf8');
@@ -189,16 +189,16 @@ function existsSyncForTest(p) {
 }
 
 test('pinning enforces key_id = fingerprint(public_pem)', () => {
-  const d = mkdtempSync(join(tmpdir(), 'giant-pin-'));
+  const d = mkdtempSync(join(tmpdir(), 'mun-pin-'));
   try {
     const p = join(d, 'trusted-keys.json');
     const src = fullProject();
     const { bundle } = exportBundle(src);
-    pinSignerKey(p, { key_id: bundle.signer.key_id, public_pem: bundle.signer.public_pem, project_id: 'iron-giant' });
+    pinSignerKey(p, { key_id: bundle.signer.key_id, public_pem: bundle.signer.public_pem, project_id: 'muniment' });
     // A pem that is not the named fingerprint is refused before the
     // conflict check - key_id squatting cannot poison the store.
     assert.throws(
-      () => pinSignerKey(p, { key_id: bundle.signer.key_id, public_pem: '-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n', project_id: 'iron-giant' }),
+      () => pinSignerKey(p, { key_id: bundle.signer.key_id, public_pem: '-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n', project_id: 'muniment' }),
       /fingerprint/,
     );
     rmSync(src, { recursive: true, force: true });

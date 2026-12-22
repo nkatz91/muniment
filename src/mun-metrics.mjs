@@ -1,4 +1,4 @@
-// giant-metrics.mjs - append-only experiment record for Iron Giant.
+// mun-metrics.mjs - append-only experiment record for Muniment.
 // Records metrics events per EXPERIMENT.md; never rewrites prior entries.
 
 import { appendFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -11,7 +11,7 @@ export const METRIC_KINDS = [
 ];
 
 function fail(message) {
-  throw new Error(`giant-metrics: ${message}`);
+  throw new Error(`mun-metrics: ${message}`);
 }
 
 export function recordMetric(metricsPath, kind, data = {}) {

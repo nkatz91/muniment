@@ -7,12 +7,12 @@ import { generateKeyPairSync } from 'node:crypto';
 import {
   issueGrant, verifyGrantSignature, grantStatus, assertGrant,
   loadLicense,
-} from '../src/giant-license.mjs';
-import { exportBundle, importBundle, pinSignerKey } from '../src/giant-bundle.mjs';
-import { generateDeliveryKeypair, isSealed } from '../src/giant-seal.mjs';
-import { ensureProjectKeys } from '../src/giant-scope.mjs';
-import { createRegistry, saveRegistry } from '../src/giant-identity.mjs';
-import { verifyAudit } from '../src/giant-audit.mjs';
+} from '../src/mun-license.mjs';
+import { exportBundle, importBundle, pinSignerKey } from '../src/mun-bundle.mjs';
+import { generateDeliveryKeypair, isSealed } from '../src/mun-seal.mjs';
+import { ensureProjectKeys } from '../src/mun-scope.mjs';
+import { createRegistry, saveRegistry } from '../src/mun-identity.mjs';
+import { verifyAudit } from '../src/mun-audit.mjs';
 
 function keys() {
   return generateKeyPairSync('ed25519', {
@@ -22,7 +22,7 @@ function keys() {
 }
 
 function projDir() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-lic-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-lic-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   mkdirSync(join(dir, 'state', 'keys'), { recursive: true });
   mkdirSync(join(dir, 'docs'), { recursive: true });
@@ -61,13 +61,13 @@ test('grant: expired and wrong-right are refused', () => {
 
 test('bundle: licensed export embeds grant; import records acceptance', () => {
   const { dir, privatePem } = projDir();
-  const target = mkdtempSync(join(tmpdir(), 'giant-lic-t-'));
+  const target = mkdtempSync(join(tmpdir(), 'mun-lic-t-'));
   try {
     const { key_id, publicPem } = ensureProjectKeys(dir, 'lic-proj');
     const grant = issueGrant({ privatePem, key_id },
       { project_id: 'lic-proj', licensee: { id: 'client-x', key_id: 'cx' } });
     const { bundle } = exportBundle(dir, { license: grant });
-    const bp = join(dir, 'out.igb.json');
+    const bp = join(dir, 'out.mnb.json');
     writeFileSync(bp, JSON.stringify(bundle));
 
     const tkeys = join(target, 'state', 'trusted-keys.json');
@@ -87,7 +87,7 @@ test('bundle: licensed export embeds grant; import records acceptance', () => {
 
 test('sealed bundle opens only for the licensee delivery key', () => {
   const { dir, privatePem } = projDir();
-  const target = mkdtempSync(join(tmpdir(), 'giant-lic-s-'));
+  const target = mkdtempSync(join(tmpdir(), 'mun-lic-s-'));
   try {
     writeFileSync(join(dir, 'payload.txt'), 'proprietary deliverable');
     const { key_id, publicPem } = ensureProjectKeys(dir, 'lic-proj');
@@ -99,7 +99,7 @@ test('sealed bundle opens only for the licensee delivery key', () => {
     assert.ok(isSealed(bundle.sections.contents));
     // ciphertext: the plaintext never appears anywhere in the bundle text
     assert.ok(!JSON.stringify(bundle).includes('proprietary deliverable'));
-    const bp = join(dir, 'sealed.igb.json');
+    const bp = join(dir, 'sealed.mnb.json');
     writeFileSync(bp, JSON.stringify(bundle));
     pinSignerKey(join(target, 'state', 'trusted-keys.json'),
       { key_id, public_pem: publicPem, project_id: 'lic-proj' });
@@ -116,13 +116,13 @@ test('sealed bundle opens only for the licensee delivery key', () => {
 
 test('licensed copy without redistribute cannot re-export', () => {
   const { dir, privatePem } = projDir();
-  const target = mkdtempSync(join(tmpdir(), 'giant-lic-t2-'));
+  const target = mkdtempSync(join(tmpdir(), 'mun-lic-t2-'));
   try {
     const { key_id, publicPem } = ensureProjectKeys(dir, 'lic-proj');
     const grant = issueGrant({ privatePem, key_id },
       { project_id: 'lic-proj', licensee: { id: 'client-x' } });
     const { bundle } = exportBundle(dir, { license: grant });
-    const bp = join(dir, 'out2.igb.json');
+    const bp = join(dir, 'out2.mnb.json');
     writeFileSync(bp, JSON.stringify(bundle));
     pinSignerKey(join(target, 'state', 'trusted-keys.json'),
       { key_id, public_pem: publicPem, project_id: 'lic-proj' });

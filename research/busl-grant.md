@@ -2,7 +2,7 @@
 
 Date: 2026-12-22 · Author: Devin research thread · Status: analysis + draft wording (owner decision + counsel review recommended)
 
-Purpose: design the license posture for publishing the Iron Giant repo
+Purpose: design the license posture for publishing the Muniment repo
 (source-available for EAR path-A + trust signal) while keeping the
 toolkit paid (base+seats+projects+per-deliverable, invite-minted
 licenses). Answers the six questions below with actual grant texts,
@@ -51,7 +51,7 @@ the only customizable text.
   license-key-gated functionality inside a mostly-permissive license.
 - **"No production use without issued license" + commercial license on
   top:** the direct precedent is Cockroach's CSL (reception: grumbling
-  but accepted — they're a database buyers need; Iron Giant has no such
+  but accepted — they're a database buyers need; Muniment has no such
   lock-in yet). Under BUSL the same posture is reached with a
   restrictive grant — defensible, but read the OpenTofu lesson (§5):
   the community punishes *changes to established OSS*, not
@@ -60,7 +60,7 @@ the only customizable text.
 ## 2. Q2 — The recipient problem
 
 Unique to this product: licensed users ship sealed travelers to
-recipients who must run `ig-receive`/`ig-verify`/`ig-probe` — under an
+recipients who must run `mun-receive`/`mun-verify`/`mun-probe` — under an
 all-production-licensed grant, every recipient needs a paid seat.
 
 **Three mechanisms that solve it, in order of precedent strength:**
@@ -76,8 +76,8 @@ repo, per-directory licenses. `src/` core stays BUSL; a `src/` subset
 (or a separate small package) containing the receive/verify/probe path
 ships Apache-2.0. TimescaleDB runs exactly this (Apache dirs + `/tsl`
 dirs + per-file headers + APACHE_ONLY build); Cockroach ran
-BSL+CCL+MIT in one repo for years. For Iron Giant: `dist/` verify
-binary or a `ig-reader/` subpackage under Apache-2.0 — recipients get
+BSL+CCL+MIT in one repo for years. For Muniment: `dist/` verify
+binary or a `mun-reader/` subpackage under Apache-2.0 — recipients get
 a real open-source reader, the funnel survives untouched. **This is
 also the cleaner engineering answer**: the verify path is the trust
 surface you *want* strangers auditing anyway.
@@ -109,7 +109,7 @@ the reader is exactly the code you want maximally scrutinized.
   except Competing Use" — it *cannot* express "all production use
   requires a license." FCL can express it only via the key-circumvention
   clause (production use is fine; the *licensed features* aren't
-  reachable without a key). If Iron Giant's paid features ARE the whole
+  reachable without a key). If Muniment's paid features ARE the whole
   product, FCL ≈ "source available, key required" — actually a tight
   fit. But BUSL's restrictive grant is more explicit about *why*:
   production licensing is the rule, not just a technical gate.
@@ -137,7 +137,7 @@ Business Source License 1.1
 Parameters
 
 Licensor:           [Nate Katz / entity name]
-Licensed Work:      Iron Giant version ___ and later.
+Licensed Work:      Muniment version ___ and later.
                     The Licensed Work is (c) 2026 [Licensor].
 Additional Use Grant: You may make production use of the Licensed Work
                     solely for the purposes of (a) evaluating the
@@ -169,9 +169,9 @@ Notes on the wording:
   against competitors reusing converted code — irrelevant if your moat
   is the service + fresh versions, not 3-year-old code.
 
-Plus **Option A1 (the Apache reader)**: mark `ig verify`, `ig receive`,
-`ig probe` + their module deps (`giant-bundle` read path,
-`giant-license` verify, `giant-mark` decode) Apache-2.0 via per-file
+Plus **Option A1 (the Apache reader)**: mark `mun verify`, `mun receive`,
+`mun probe` + their module deps (`mun-bundle` read path,
+`mun-license` verify, `mun-mark` decode) Apache-2.0 via per-file
 headers + a `LICENSE-APACHE` at repo root noting the directory map —
 TimescaleDB pattern verbatim.
 
@@ -181,7 +181,7 @@ If Nate prefers the fair-source brand + a battle-cousin template
 written by a licensing company: FCL makes non-competing use legal but
 forbids circumventing license-key-protected functionality. Fits iff
 the grant/gate machinery is technically identifiable as "license key
-functionality" — which `giant-license`'s signed grants literally are.
+functionality" — which `mun-license`'s signed grants literally are.
 The recipient path is solved by leaving verify/receive unprotected.
 Trade-offs: less precedent weight than BUSL; the license's force is
 "don't disable the key check," not "don't use without license" —

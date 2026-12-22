@@ -1,4 +1,4 @@
-// giant-tree.mjs - the admin tree: users (humans AND models), two-gate
+// mun-tree.mjs - the admin tree: users (humans AND models), two-gate
 // authentication, project ACLs, and checkouts. All state is file-backed;
 // credentials are salted hashes at rest; session tokens are stored hashed.
 // Spec: docs/admin-tree.md
@@ -11,13 +11,13 @@ import { join, dirname } from 'node:path';
 import {
   pbkdf2Sync, randomBytes, createHash, timingSafeEqual, createHmac,
 } from 'node:crypto';
-import { SLUG_PATTERN } from './giant-identity.mjs';
-import { appendAudit } from './giant-audit.mjs';
-import { loadProjectSigningKey } from './giant-scope.mjs';
-import { validateToolList } from './giant-locker.mjs';
-import { TIERS, verifyFiles } from './giant-files.mjs';
-import { enforceDisclosureCap } from './giant-disclosure.mjs';
-import { recordVerdict } from './giant-trust.mjs';
+import { SLUG_PATTERN } from './mun-identity.mjs';
+import { appendAudit } from './mun-audit.mjs';
+import { loadProjectSigningKey } from './mun-scope.mjs';
+import { validateToolList } from './mun-locker.mjs';
+import { TIERS, verifyFiles } from './mun-files.mjs';
+import { enforceDisclosureCap } from './mun-disclosure.mjs';
+import { recordVerdict } from './mun-trust.mjs';
 
 export const TREE_SCHEMA = 'tree/2.0';
 // Five-level ladder: admin is PROJECT-SCOPED (user.admin_scope lists the
@@ -45,7 +45,7 @@ export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const PBKDF2 = { iterations: 120000, keylen: 32, digest: 'sha256' };
 
 function fail(message) {
-  throw new Error(`giant-tree: ${message}`);
+  throw new Error(`mun-tree: ${message}`);
 }
 
 function treePath(root) { return join(root, 'state', 'tree.json'); }
@@ -298,7 +298,7 @@ export function enroll2fa(tree, userId) {
   }
   if (bits) enc += B32[(val << (5 - bits)) & 31];
   u.two_factor = { kind: 'totp', secret_b32: enc, enrolled_at: new Date().toISOString() };
-  return { secret: enc, uri: `otpauth://totp/IronGiant:${userId}?secret=${enc}&issuer=IronGiant` };
+  return { secret: enc, uri: `otpauth://totp/muniment:${userId}?secret=${enc}&issuer=muniment` };
 }
 
 // ---- users -----------------------------------------------------------------
@@ -587,7 +587,7 @@ export function authenticate(tree, root, { user_id, password, second_factor }) {
       fail(`second factor provider '${u.two_factor.kind}' not yet wired`);
     }
   }
-  const token = `igt_${randomBytes(24).toString('hex')}`;
+  const token = `mnt_${randomBytes(24).toString('hex')}`;
   tree.sessions[tokenHash(token)] = {
     user_id, issued_at: new Date().toISOString(),
     expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString(),

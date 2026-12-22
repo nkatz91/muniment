@@ -6,17 +6,17 @@ import { join } from 'node:path';
 import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, assignProject, checkout, checkin,
-} from '../src/giant-tree.mjs';
-import { exportBundle, importBundle, writeBundle, pinSignerKey } from '../src/giant-bundle.mjs';
-import { createRegistry, saveRegistry, addTask } from '../src/giant-identity.mjs';
-import { declareTool } from '../src/giant-locker.mjs';
-import { emitEvent } from '../src/giant-events.mjs';
+} from '../src/mun-tree.mjs';
+import { exportBundle, importBundle, writeBundle, pinSignerKey } from '../src/mun-bundle.mjs';
+import { createRegistry, saveRegistry, addTask } from '../src/mun-identity.mjs';
+import { declareTool } from '../src/mun-locker.mjs';
+import { emitEvent } from '../src/mun-events.mjs';
 import { writeFileSync } from 'node:fs';
 
 const APW = 'admin-' + 'pw-123';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-anon-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-anon-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   mkdirSync(join(dir, 'docs'), { recursive: true });
   const tree = createTree({ adminId: 'nate', adminPassword: APW });
@@ -57,10 +57,10 @@ test('export anonymizes human actors, keeps agents, re-chains audit', () => {
     assert.ok(!text.includes('nate'));
     // model agent ships verbatim
     assert.ok(text.includes('model-devin'));
-    // masked entries carry orig_hash and re-chain consistently
+    // masked entries carry orMUN_hash and re-chain consistently
     for (let i = 0; i < audit.length; i++) {
       const e = audit[i];
-      assert.ok(e.orig_hash, `entry ${i} missing orig_hash`);
+      assert.ok(e.orMUN_hash, `entry ${i} missing orMUN_hash`);
       assert.ok(!e.sig && !e.signer, 'masked entry must not carry original sig');
       if (i === 0) assert.equal(e.prev_hash, '0'.repeat(64));
       else assert.equal(e.prev_hash, audit[i - 1].hash);
@@ -72,9 +72,9 @@ test('export anonymizes human actors, keeps agents, re-chains audit', () => {
     assert.deepEqual(bundle.sections.acl.locker_tools.required_capabilities, ['shell']);
     assert.equal(bundle.sections.acl.locker_tools.optional_count, 1);
     // masked chain verifies as a self-consistent chain on import
-    const dest = mkdtempSync(join(tmpdir(), 'giant-anon-dest-'));
+    const dest = mkdtempSync(join(tmpdir(), 'mun-anon-dest-'));
     try {
-      const bundlePath = join(dir, 'out.igb.json');
+      const bundlePath = join(dir, 'out.mnb.json');
       writeFileSync(bundlePath, text);
       pinSignerKey(join(dest, 'state', 'trusted-keys.json'), {
         key_id: bundle.signer.key_id, public_pem: bundle.signer.public_pem,

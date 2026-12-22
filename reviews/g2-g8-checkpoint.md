@@ -1,33 +1,33 @@
-# Iron Giant - G2-G8 Gemini Checkpoint Packet
+# Muniment - G2-G8 Gemini Checkpoint Packet
 
 Independent review only. Answer the questions at the end; flag substantive
 findings.
 
 ## What was built since G0/G1
 
-- `src/giant-coordinator.mjs` - bounded assign -> report -> review ->
+- `src/mun-coordinator.mjs` - bounded assign -> report -> review ->
   verdict loop over registry+events; wrong-directory fail-closed;
   `review->active` rework edge used.
 - `scripts/demo-loop.mjs` - real closed loop run on live state: assign,
   real isolation scan as work, report, verdict, status view.
-- `src/giant-launcher.mjs` + `src/giant-launch.mjs` - launch manifests,
+- `src/mun-launcher.mjs` + `src/mun-launch.mjs` - launch manifests,
   thread registry, launch/resume packs, mechanical foreign-context
   detection, suspect quarantine (no writes from suspect/closed threads),
   human adjudication, master view.
-- `src/giant-watcher.mjs` - durable supervisor: exclusive lock file
+- `src/mun-watcher.mjs` - durable supervisor: exclusive lock file
   (stale-lock recovery), heartbeat state file, stale-thread marking on
   state change only, exponential idle backoff, stale revive.
-- `src/giant-scope.mjs` - Ed25519-signed scope manifests (allowed
+- `src/mun-scope.mjs` - Ed25519-signed scope manifests (allowed
   dirs/tools/models, network/paid flags, never-include, approver);
   private keys under state/keys/, never bundled.
-- `src/giant-audit.mjs` - hash-chained append-only audit log
+- `src/mun-audit.mjs` - hash-chained append-only audit log
   (seq/prev_hash/hash); edits and truncation detected on verify.
-- `src/giant-bundle.mjs` - export: canonicalized sections + sha256
+- `src/mun-bundle.mjs` - export: canonicalized sections + sha256
   checksums + Ed25519 signature over checksum block + public key embed;
   secret-pattern scan refuses export; import verifies checksums +
   signature, validates registry, clamps trust until human confirms
   signer key_id.
-- `src/giant-serve.mjs` - localhost-only read-only dashboard + JSON API;
+- `src/mun-serve.mjs` - localhost-only read-only dashboard + JSON API;
   inline HTML/CSS/JS, zero external assets.
 
 ## Evidence
@@ -37,7 +37,7 @@ findings.
   rendered.
 - Signed scope manifest written to state/scope.json; audit chain
   verifies (11 entries at write time).
-- Real thread launched via launcher (th-iron-giant-af9faa).
+- Real thread launched via launcher (th-iron-mun-af9faa).
 - Bundle round-trip test includes fresh-agent recovery: a bare import
   into a foreign directory identifies project + next action.
 
@@ -76,8 +76,8 @@ Reviewed by `gemini-flash-lite-latest`. Verdict: **PASS-WITH-FINDINGS**.
 | 2 | TOFU blind-confirm window on imports | FIXED - imports now require the signer key pre-pinned in `state/trusted-keys.json` (config action, not runtime prompt); key substitution refused |
 | 3 | Audit append race could fork the chain | FIXED - exclusive writelock serializes appends |
 | 4 | Encoded secrets evade literal scanning | FIXED - entropy patterns (hex 64+, base64 80+) added; verifier fields excluded to avoid false positives |
-| 5 | Dashboard readable by any local process | FIXED - optional GIANT_DASH_TOKEN gate (header or ?token=) for shared-account machines; localhost binding retained |
+| 5 | Dashboard readable by any local process | FIXED - optional MUNIMENT_DASH_TOKEN gate (header or ?token=) for shared-account machines; localhost binding retained |
 
 Post-review run: **71 pass / 0 fail**. Real bundle exported
-(`exports/iron-giant.igb.json`, sha256 f3ca52dded1861bd...). Isolation:
+(`exports/muniment.mnb.json`, sha256 f3ca52dded1861bd...). Isolation:
 0 violations / 14 files. Audit chain verified.

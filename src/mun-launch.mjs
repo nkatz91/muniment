@@ -1,10 +1,10 @@
-// giant-launch.mjs - master launcher CLI.
-//   node src/giant-launch.mjs list
-//   node src/giant-launch.mjs launch <project_id> <harness>
-//   node src/giant-launch.mjs pack <project_id>        (print launch pack)
-//   node src/giant-launch.mjs resume <thread_id>       (print resume pack)
-//   node src/giant-launch.mjs suspect <thread_id> <reason...>
-//   node src/giant-launch.mjs adjudicate <thread_id> restore|confirm-foreign
+// mun-launch.mjs - master launcher CLI.
+//   node src/mun-launch.mjs list
+//   node src/mun-launch.mjs launch <project_id> <harness>
+//   node src/mun-launch.mjs pack <project_id>        (print launch pack)
+//   node src/mun-launch.mjs resume <thread_id>       (print resume pack)
+//   node src/mun-launch.mjs suspect <thread_id> <reason...>
+//   node src/mun-launch.mjs adjudicate <thread_id> restore|confirm-foreign
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ import { dirname } from 'node:path';
 import {
   loadLauncher, launchThread, buildLaunchPack, buildResumePack,
   flagSuspect, adjudicate, masterView,
-} from './giant-launcher.mjs';
+} from './mun-launcher.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const [, , cmd, ...args] = process.argv;
@@ -44,7 +44,7 @@ switch (cmd) {
     break;
   case 'scan': {
     const [threadId, file] = args;
-    const { scanForForeign } = await import('./giant-launcher.mjs');
+    const { scanForForeign } = await import('./mun-launcher.mjs');
     out(scanForForeign(launcher, threadId, readFileSync(file, 'utf8')));
     break;
   }

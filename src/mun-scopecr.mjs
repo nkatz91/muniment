@@ -1,4 +1,4 @@
-// giant-scopecr.mjs - scope change requests, interface v1. The signed
+// mun-scopecr.mjs - scope change requests, interface v1. The signed
 // scope manifest is the project's perimeter; changing it is a governed
 // act, not an edit. Flow:
 //   submit   project admin (or above) only - with supporting docs
@@ -14,13 +14,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import {
   verifySession, isAdminFor, isTop, canDo, treeAudit,
-} from './giant-tree.mjs';
-import { validateDeliverables, validateRunPolicy } from './giant-scope.mjs';
-import { setDeliverables, setRunPolicy } from './giant-run.mjs';
-import { loadRegistry, saveRegistry } from './giant-identity.mjs';
+} from './mun-tree.mjs';
+import { validateDeliverables, validateRunPolicy } from './mun-scope.mjs';
+import { setDeliverables, setRunPolicy } from './mun-run.mjs';
+import { loadRegistry, saveRegistry } from './mun-identity.mjs';
 
 function fail(message) {
-  throw new Error(`giant-scopecr: ${message}`);
+  throw new Error(`mun-scopecr: ${message}`);
 }
 
 function requestsPath(root) { return join(root, 'state', 'scope-requests.json'); }

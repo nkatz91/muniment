@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,19 +6,19 @@ import { join } from 'node:path';
 import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, assignProject, setLifecycle,
-} from '../src/giant-tree.mjs';
+} from '../src/mun-tree.mjs';
 import {
   createScopeManifest, signManifest, ensureProjectKeys, loadProjectSigningKey,
-} from '../src/giant-scope.mjs';
-import { createRegistry, saveRegistry } from '../src/giant-identity.mjs';
-import { reportOutcome } from '../src/giant-coordinator.mjs';
-import { setRunPolicy, setDeliverables, runPass, runWatch } from '../src/giant-run.mjs';
+} from '../src/mun-scope.mjs';
+import { createRegistry, saveRegistry } from '../src/mun-identity.mjs';
+import { reportOutcome } from '../src/mun-coordinator.mjs';
+import { setRunPolicy, setDeliverables, runPass, runWatch } from '../src/mun-run.mjs';
 import { writeFileSync, readFileSync } from 'node:fs';
 
 const APW = 'admin-' + 'pw-123';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-run-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-run-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const tree = createTree({ adminId: 'nate', adminPassword: APW });
   addUser(tree, { user_id: 'boss', kind: 'human', password: 'b-pw', clearance: 'admin' });

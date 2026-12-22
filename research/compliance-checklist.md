@@ -2,9 +2,9 @@
 
 Date: 2026-12-22. Author: Devin (research sweep, primary sources
 preferred). Scenario assumed: a **US solo operator** selling
-(a) a downloadable dev tool (Iron Giant CLI — contains
+(a) a downloadable dev tool (Muniment CLI — contains
 X25519/Ed25519/AES-256-GCM crypto) and (b) a subscription licensing
-service (`ig-sink`) to customers worldwide.
+service (`mun-sink`) to customers worldwide.
 
 This is a research memo, not legal advice. Items marked **[verify]** are
 the ones worth a real lawyer's hour if stakes grow.
@@ -29,7 +29,7 @@ regulated-environment audience the brief targets.
 
 ## 2. Privacy / data protection
 
-**What's actually collected** (per `SECURITY.md` + `ig-sink` design):
+**What's actually collected** (per `SECURITY.md` + `mun-sink` design):
 holder public keys, hostnames/machine identifiers at registration, email
 + payment data at checkout (via MoR), possibly IPs in server logs.
 
@@ -127,7 +127,7 @@ security software). Two legal paths:
 | 2 | GDPR Arts 13–14 | Privacy notice covering sink data (pubkeys, hostnames, anchor records) | Pending |
 | 3 | GDPR Art 27 | Appoint EU rep service (~€100/yr) or document the occasional-processing exemption **[verify]** | Pending |
 | 4 | UK GDPR | Same for UK rep | Pending |
-| 5 | GDPR Arts 17/5 | Decide holder-identifier minimization in `ig-sink` (hash identifiers; retention schedule) | Design question |
+| 5 | GDPR Arts 17/5 | Decide holder-identifier minimization in `mun-sink` (hash identifiers; retention schedule) | Design question |
 | 6 | EAR | Pick Path A (publish source, standard crypto → free of EAR) or Path B (5D992.c self-classification + Supp 8 report) before first commercial export | Pending owner decision |
 | 7 | EAR/OFAC | Ensure checkout geo-blocks E:1/E:2 + sanctioned parties (MoR covers most; confirm) | Pending |
 | 8 | ROSCA + CA §17602 | Conspicuous renewal disclosure; online one-action cancel; renewal acknowledgment email | Pending — commerce build |

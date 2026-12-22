@@ -1,11 +1,11 @@
 # Distribution landscape — how comparable dev tools/CLIs actually ship
 
 Date: 2026-12-22. Author: Devin (research sweep, public sources only).
-Companion to `competitive-landscape.md` (that file covers *who* Iron Giant
+Companion to `competitive-landscape.md` (that file covers *who* Muniment
 competes with; this file covers *how* products like it reach machines).
 Re-verify before any packaging decision — this space moves monthly.
 
-Scope question: Iron Giant is a zero-dependency Node 22+ CLI (`node ig.mjs`,
+Scope question: Muniment is a zero-dependency Node 22+ CLI (`node mun.mjs`,
 plus standalone tools in `dist/`). It must run on customer machines with no
 toolchain assumptions. What do comparable CLIs actually do, and what does
 each option cost?
@@ -32,10 +32,10 @@ channel (Vercel) or a thin wrapper around a binary (Supabase, Stripe).
 
 ### A. Ship source via npm — `npm i -g` / `npx` (status quo +)
 
-How the project runs today (`node ig.mjs`) is already the npm model: the
+How the project runs today (`node mun.mjs`) is already the npm model: the
 artifact is the `.mjs` source, Node is the runtime assumption. Publishing an
-`irongiant` package with a `bin` entry gives `npx irongiant …` and
-`npm i -g irongiant` for free — zero build pipeline. [D11]
+`muniment` package with a `bin` entry gives `npx muniment …` and
+`npm i -g muniment` for free — zero build pipeline. [D11]
 
 - **Cost:** lowest of any option. No bundler, no code signing, no
   platform matrix.
@@ -46,7 +46,7 @@ artifact is the `.mjs` source, Node is the runtime assumption. Publishing an
   assumptions" requirement is only *partially* met — Node is a toolchain.
   For regulated/air-gapped buyers the README's "Node 22+, nothing else"
   pitch actually lands well; for non-devs it's a real barrier.
-- npm also gives the update story for free (`npm i -g irongiant@latest`),
+- npm also gives the update story for free (`npm i -g muniment@latest`),
   and the `update-notifier` pattern (async, non-blocking check that
   displays on the *next* run) is the standard way to tell users a newer
   version exists without slowing startup. [D14]
@@ -93,7 +93,7 @@ ADR 0011 chose Bun `--compile`** for their Go→TypeScript CLI port,
 keeping identical artifact shape to their old GoReleaser output. [D5]
 
 - Smaller/faster to build than SEA and skips postject-style injection.
-- Catch: it runs under *Bun's* runtime, not Node's. Iron Giant's value is
+- Catch: it runs under *Bun's* runtime, not Node's. Muniment's value is
   "auditable, boring, Node-builtins-only" — swapping runtimes changes
   crypto/file-system edge behavior and the audit surface. A port to Bun
   semantics is a correctness re-test, not a packaging toggle.
@@ -143,16 +143,16 @@ This is the part that decides the binary-vs-source question.
 - **macOS** is binary: Developer ID + notarization or the binary is
   killed/quarantined. Ad-hoc signing works only on the machine that
   built it. [D18][D22]
-- **Source/script distribution skips all of it.** `node ig.mjs` has no
+- **Source/script distribution skips all of it.** `node mun.mjs` has no
   executable to sign; integrity rides on npm registry signatures +
   provenance instead. That is a genuine architectural advantage of the
   current zero-dep source model — *as long as Node on the target is
   acceptable*.
 
-## 5. Recommendation for Iron Giant (recommendation, not settled decision)
+## 5. Recommendation for Muniment (recommendation, not settled decision)
 
 **Phase 1 (now): npm + GitHub Releases, source-included.** Publish
-`irongiant` to npm with `bin`, publish `--provenance` from CI, attach
+`muniment` to npm with `bin`, publish `--provenance` from CI, attach
 signed checksums (Stripe pattern) to Releases. Cost ~$0, matches the
 audit-first posture, and every install path already exists. The
 "requires Node 22+" line is honest positioning for the dev-tool buyer.

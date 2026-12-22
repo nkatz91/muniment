@@ -1,4 +1,4 @@
-# Iron Giant — G0/G1 Gemini Checkpoint Packet
+# Muniment — G0/G1 Gemini Checkpoint Packet
 
 Reviewer role: independent sanity check only. Do not implement; report
 findings against the review questions below.
@@ -11,27 +11,27 @@ Side-by-side experiment with Steel Trap (`C:\Games\vodka-run\agent-bridge`):
 same class of problem, separate files, separate reviewer, measured
 interventions/defects. No ChatGPT/Codex in execution or review.
 
-## Files created (all under `C:\Games\vodka-run\iron-giant`)
+## Files created (all under `C:\Games\vodka-run\muniment`)
 
 - `CHARTER.md` — purpose, boundaries, prohibited actions, method, gates G0–G3
 - `EXPERIMENT.md` — metrics kinds and append-only record rules
 - `provenance/imports.json` — empty; zero Steel Trap-derived components
-- `src/giant-identity.mjs` — registry (immutable slug project/task ids,
+- `src/mun-identity.mjs` — registry (immutable slug project/task ids,
   unique names, canonical_root), bounded task status transitions
   (pending→active→{completed,blocked,decision,review,failed};
   blocked/decision→active; review→terminal), atomic tmp→rename writes,
   fail-closed load/validation, wrong-directory rejection
-- `src/giant-events.mjs` — append-only JSONL handoff events; fields limited
+- `src/mun-events.mjs` — append-only JSONL handoff events; fields limited
   to time/source/kind/task_id/ref(16-hex sha256); forbidden freeform fields
   (action, recipient, note, path, prompt, secret…); strict calendar-valid
   UTC check; replay() tolerates malformed lines and counts drops
-- `src/giant-status.mjs` — fixed-label summaries, newest-first top 5,
+- `src/mun-status.mjs` — fixed-label summaries, newest-first top 5,
   dedupe by ref+kind, no refs/freeform echoed, safe task-slug echo only
-- `src/giant-isolation.mjs` — scans runtime `src/` for forbidden literals
+- `src/mun-isolation.mjs` — scans runtime `src/` for forbidden literals
   (sibling project paths/names, banned tooling), imports escaping project
   root, absolute imports; test fixtures excluded by design
-- `src/giant-metrics.mjs` — append-only experiment record (12 metric kinds)
-- `src/giant-view.mjs` — read-only CLI printing status lines + next action
+- `src/mun-metrics.mjs` — append-only experiment record (12 metric kinds)
+- `src/mun-view.mjs` — read-only CLI printing status lines + next action
 - `scripts/init-state.mjs` — seeds `state/registry.json` + metrics events
 - `tests/*.test.mjs` — 5 suites, synthetic fixtures only (tmpdir)
 
@@ -54,11 +54,11 @@ format validation in summarize) — fixed and covered by regression test.
 
 ## Isolation evidence
 
-- No file reads/writes outside `C:\Games\vodka-run\iron-giant`.
+- No file reads/writes outside `C:\Games\vodka-run\muniment`.
 - `checkIsolation` run over `src/`: 0 violations; synthetic tests prove it
   flags sibling-path literals, escaping imports, absolute imports, banned names.
 - `provenance/imports.json` empty; metrics record `component_origin:
-  iron-giant-original`.
+  iron-mun-original`.
 
 ## Known limitations
 

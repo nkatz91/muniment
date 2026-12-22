@@ -2,7 +2,7 @@
 
 Date: 2026-12-22 · Author: Devin research thread · Status: research + recommendation
 
-Purpose: the design doc and open-work list propose a native Iron Giant
+Purpose: the design doc and open-work list propose a native Muniment
 planner agent (a `kind: 'model'` user that analyzes intake and submits
 scope-change requests). The repo's zero-dep + offline charter raises a
 concrete question: **what backend can drive the analysis, and what's the
@@ -72,7 +72,7 @@ Prior art for the pipeline shape:
   effort numbers remain unreliable. Set the bar at "structured draft +
   questions," never "the estimate."
 
-The Iron Giant native shape: the planner is a `kind: 'model'` user; its
+The Muniment native shape: the planner is a `kind: 'model'` user; its
 output lands as **scope-change requests** (governed, four-eyes
 approval — already built). The LLM never touches the enforcement layer;
 it proposes, the tree disposes.
@@ -162,7 +162,7 @@ Keeping the analysis honest with the product's own rules:
    caveats.
 6. **Marketing line that writes itself**: "the agent that proposes is a
    model user like any other — it goes through your approval queue."
-   Iron Giant dogfoods its own governance; that *is* the demo.
+   Muniment dogfoods its own governance; that *is* the demo.
 
 ---
 

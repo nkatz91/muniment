@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { recordMetric, readMetrics, summarizeMetrics } from '../src/giant-metrics.mjs';
+import { recordMetric, readMetrics, summarizeMetrics } from '../src/mun-metrics.mjs';
 
 function tmp() {
-  return mkdtempSync(join(tmpdir(), 'giant-met-'));
+  return mkdtempSync(join(tmpdir(), 'mun-met-'));
 }
 
 test('recordMetric appends structured entries', () => {

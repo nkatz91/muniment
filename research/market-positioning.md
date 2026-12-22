@@ -30,7 +30,7 @@ but desperate).** The pain numbers are brutal and sourced:
 
 **B. Source-code escrow — the adjacent incumbent ($1.6–3.1B, 12–13%
 CAGR).** NCC Group, Iron Mountain, EscrowTech et al. sell deposit-and-
-release contracts to enterprises. Iron Giant is structurally a
+release contracts to enterprises. Muniment is structurally a
 *continuous, per-deliverable, cryptographic escrow*: instead of a
 lawyered agreement covering one codebase, every traveler is its own
 sealed, attested deposit. That reframing matters for marketing — the
@@ -97,7 +97,7 @@ their test — good).
 ## 4. Marketing plan
 
 **Positioning statement:**
-> Iron Giant is the control plane for work that leaves your hands.
+> Muniment is the control plane for work that leaves your hands.
 > Every deliverable ships as a signed, sealed, forensically-marked
 > traveler — provable to you, verifiable by them, free for them to
 > open. We can't stop a phone camera. We make every copy attributable

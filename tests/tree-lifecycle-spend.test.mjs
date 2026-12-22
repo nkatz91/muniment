@@ -7,15 +7,15 @@ import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, assignProject, checkout,
   setLifecycle, listProjectsByLifecycle, grantCap,
-} from '../src/giant-tree.mjs';
-import { setBudget, recordSpend, spendReport } from '../src/giant-spend.mjs';
-import { validateDeliverables } from '../src/giant-scope.mjs';
-import { verifyAudit } from '../src/giant-audit.mjs';
+} from '../src/mun-tree.mjs';
+import { setBudget, recordSpend, spendReport } from '../src/mun-spend.mjs';
+import { validateDeliverables } from '../src/mun-scope.mjs';
+import { verifyAudit } from '../src/mun-audit.mjs';
 
 const APW = 'admin-' + 'pw-123';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-life-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-life-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const tree = createTree({ adminId: 'nate', adminPassword: APW });
   addUser(tree, { user_id: 'boss', kind: 'human', password: 'b-pw', clearance: 'admin' });

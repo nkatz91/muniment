@@ -1,15 +1,15 @@
-# Pricing re-anchor — does forensic attribution move Iron Giant to "assurance price"?
+# Pricing re-anchor — does forensic attribution move Muniment to "assurance price"?
 
 Date: 2026-12-22 · Author: Devin research thread · Status: analysis + revised bands (recommendation only)
 
 **Question (owner):** the forensic-watermarking layer moved the
-comparable set — Iron Giant now does what DocSend ($250/mo) and Digify
+comparable set — Muniment now does what DocSend ($250/mo) and Digify
 ($150/mo) *don't*: code deliverables, per-recipient forensic marks,
 signed provenance. Do the earlier pricing bands (calibrated against
 ~$8–20/seat/mo dev tools) under-price it? Re-anchor against
 audit/forensic tooling, which sells on provability at 4–5 figures.
 
-**Constraint honored:** Iron Giant today is a *licensed local-first
+**Constraint honored:** Muniment today is a *licensed local-first
 toolkit* (BYO infra, no hosted service, cooperative enforcement) — not a
 SaaS. Any re-anchor must fit the base+seats+projects commercial model
 owner-decided in `docs/design-access-and-run-policy.md` §8b (no free
@@ -17,9 +17,9 @@ tier, invite-gated trial, Paddle-recommended MoR).
 
 **Verdict up front:** the watermarking layer justifies a **price
 dimension**, not a price level — yet. The 4–5 figure assurance comps
-all share a trait Iron Giant lacks today: they're sold to organizations
+all share a trait Muniment lacks today: they're sold to organizations
 with a compliance/forensics budget through a quote/contract motion, and
-their price buys *vendor-certified* provability. Iron Giant's provability
+their price buys *vendor-certified* provability. Muniment's provability
 is self-hosted machinery, which supports a higher toolkit price and a
 deliverable-level premium — the assurance-price tier becomes real only
 when a hosted verification/monitoring surface exists. Revised bands in §4.
@@ -36,14 +36,14 @@ accessed 2026-12-22). This regime prices *usage* — nobody pays it for
 evidence.
 
 ### B. Licensed protection toolkits (indie shape — the under-weighted comp)
-These match Iron Giant's actual sales shape (download, BYO infra,
+These match Muniment's actual sales shape (download, BYO infra,
 perpetual or update-subscription licenses):
 
 - **VMProtect**: Personal $399/$599/$999 one-time (Lite/Pro/Ultimate);
   Company $999/$1,499/$2,499 — plus update renewals $199/$499/yr
   (vmpsoft.com/vmprotect/purchase, accessed 2026-12-22). This is *IP-
   protection tooling sold to indies* — the closest existing comp for
-  Iron Giant's product shape, and it's priced 10–30× above a dev-tool
+  Muniment's product shape, and it's priced 10–30× above a dev-tool
   seat-year.
 - **Dotfuscator** (PreEmptive): quote-only; third-party reports
   ~$2,400–4,250/yr; free Community tier for personal use
@@ -55,7 +55,7 @@ perpetual or update-subscription licenses):
   recurring revenue": pay for updates, keep the tool.
 - **HelpRange Deal Room Pass**: $299 **one-time** for a single deal/
   90 days (helprange.com comparison, accessed 2026-12-22) — precedent
-  for per-deliverable pricing, which maps directly to Iron Giant's
+  for per-deliverable pricing, which maps directly to Muniment's
   "first deliverable free" promo machinery and to freelance sales
   ("buy protection for this handoff").
 
@@ -97,18 +97,18 @@ Giant's. The 10–50× premium comes from three things:
 
 1. **Certified provability.** Buyers pay for the vendor's name on the
    evidence (EnCase formats "accepted in courts," Vanta reports
-   auditors accept). Iron Giant's chain is self-generated — it's
+   auditors accept). Muniment's chain is self-generated — it's
    *machinery for* provability, not a *certified* proof. The gap
    narrows only with external anchors (the `anchor --publish`
    mechanism already exists) and, eventually, case history.
 2. **A buyer with a compliance budget.** Every regime-D price is
    quote-based and sold to an org that *must* produce evidence for an
-   auditor, court, or customer contract. Iron Giant's wedge customers
+   auditor, court, or customer contract. Muniment's wedge customers
    (freelancers, small agencies) don't have that budget line — they
    buy protection like they buy tools.
 3. **Ongoing service.** Vanta/Drata price buys continuous monitoring;
    Imatag prices per-asset×copy *because the vendor keeps watching*.
-   Iron Giant's marks are static — set at seal time, verified on demand.
+   Muniment's marks are static — set at seal time, verified on demand.
    The metered-assurance price needs a monitoring surface to exist.
 
 ## 3. What the watermarking layer actually changes
@@ -116,7 +116,7 @@ Giant's. The 10–50× premium comes from three things:
 - **Moves the comparable set upward** — from dev seats toward IP-
   protection toolkits: VMProtect's $999–2,499 company license is now a
   legitimate anchor (they sell code protection to the same buyers;
-  Iron Giant sells code *attribution*).
+  Muniment sells code *attribution*).
 - **Creates a per-deliverable pricing dimension** — the Imatag
   (per-asset×copy) and HelpRange ($299/deal) precedents legitimize
   metering by *sealed deliveries*, not just seats. The sink already
@@ -135,7 +135,7 @@ tier, invite-gated trial):
 | Segment | Old band (tier model) | Re-anchored band | Rationale |
 | --- | --- | --- | --- |
 | Solo | Eval $0 → now invite-trial; Membership $20–45/mo | **Base $29–59/mo** incl ~5 projects; +$10–20/seat; +$5–15/project-room | VMProtect-personal price class annualizes to $400–700; $29–59/mo = $348–708/yr — inside it, with recurring revenue |
-| Company | Deliverable $99–199/mo | **Base $150–400/mo**; ~10 seats/15 projects incl; +$15–30/seat; per-deliverable overage or project-room packs | Anchored against Imatag Monitor (~$300/mo) and Digify ($150/mo) — which Iron Giant exceeds on capability (code, forensic marks, provenance chain); still under the $500+ where quote-sales begins |
+| Company | Deliverable $99–199/mo | **Base $150–400/mo**; ~10 seats/15 projects incl; +$15–30/seat; per-deliverable overage or project-room packs | Anchored against Imatag Monitor (~$300/mo) and Digify ($150/mo) — which Muniment exceeds on capability (code, forensic marks, provenance chain); still under the $500+ where quote-sales begins |
 | Per-deliverable | — | **$149–299 one-time** per protected handoff/deal, invite-minted | HelpRange Deal Room Pass precedent; monetizes freelancers' per-contract sales; doubles as trial→paid conversion |
 | Large/contract | self-hosted custom | $25k+/yr negotiated — keep | Matches SCA/insider-risk entry quotes; requires the verified-org machinery in §8b |
 | Future assurance tier | — | Not yet priced | Becomes real when a hosted anchor/monitoring surface exists — that's when Vanta-class ($10k+/yr) anchors apply |
@@ -150,7 +150,7 @@ tier, invite-gated trial):
   per-delivery line item becomes the mechanism that scales price with
   customer value — without touching seat math.
 - **Do not anchor marketing to the $10k+ tools**: they're sold, not
-  bought — and inviting the comparison invites the question Iron Giant
+  bought — and inviting the comparison invites the question Muniment
   can't yet answer ("who certifies your evidence?"). The honest claim
   stays capability-level: "DocSend charges $250/mo and can't mark
   code; we mark every file and prove the chain."

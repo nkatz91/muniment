@@ -1,4 +1,4 @@
-// giant-comments.mjs - hand-in comments + moderation queue, interface v1.
+// mun-comments.mjs - hand-in comments + moderation queue, interface v1.
 // Humans (and agents) attach context when they hand in work: a comment,
 // questions, tool requests. Comments route to THAT PROJECT's admins until
 // a human verdict marks them:
@@ -17,10 +17,10 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import {
   verifySession, isAdminFor, isTop, canDo, treeAudit,
-} from './giant-tree.mjs';
+} from './mun-tree.mjs';
 
 function fail(message) {
-  throw new Error(`giant-comments: ${message}`);
+  throw new Error(`mun-comments: ${message}`);
 }
 
 export const COMMENT_VERDICTS = ['display', 'edit', 'sensitive'];

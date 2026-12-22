@@ -3,19 +3,19 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { scanProject, draftManifest, planDraft, planDraftAuto } from '../src/giant-plan.mjs';
+import { scanProject, draftManifest, planDraft, planDraftAuto } from '../src/mun-plan.mjs';
 import { createServer } from 'node:http';
 import {
   createTree, saveTree, loadTree, addUser, authenticate, registerTreeProject,
-} from '../src/giant-tree.mjs';
-import { createScopeManifest, signManifest, ensureProjectKeys, loadProjectSigningKey } from '../src/giant-scope.mjs';
-import { createRegistry, saveRegistry } from '../src/giant-identity.mjs';
-import { submitScopeChange } from '../src/giant-scopecr.mjs';
+} from '../src/mun-tree.mjs';
+import { createScopeManifest, signManifest, ensureProjectKeys, loadProjectSigningKey } from '../src/mun-scope.mjs';
+import { createRegistry, saveRegistry } from '../src/mun-identity.mjs';
+import { submitScopeChange } from '../src/mun-scopecr.mjs';
 
 const APW = 'admin-' + 'pw-123';
 
 function fixtureDir() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-plan-src-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-plan-src-'));
   mkdirSync(join(dir, 'src', 'api'), { recursive: true });
   mkdirSync(join(dir, 'src', 'ui'), { recursive: true });
   mkdirSync(join(dir, 'db', 'migrations'), { recursive: true });
@@ -71,7 +71,7 @@ test('draft emits valid deliverables, estimates, and questions - human signoff m
 
 test('plan submit lands a scope-change request with the draft as supporting doc', () => {
   const dir = fixtureDir();
-  const org = mkdtempSync(join(tmpdir(), 'giant-plan-org-'));
+  const org = mkdtempSync(join(tmpdir(), 'mun-plan-org-'));
   try {
     mkdirSync(join(org, 'state'), { recursive: true });
     const tree = createTree({ adminId: 'nate', adminPassword: APW });

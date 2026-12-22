@@ -1,4 +1,4 @@
-// giant-serve.mjs - local dashboard server. Zero dependencies, localhost
+// mun-serve.mjs - local dashboard server. Zero dependencies, localhost
 // only. Serves a single-page dashboard + JSON API over the real project
 // state. Read endpoints are session-gated; the /api/* write endpoints
 // (users, checkout, intent, enroll) mutate tree/audit state.
@@ -6,38 +6,38 @@
 import { createServer } from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadProject, statusView } from './giant-coordinator.mjs';
-import { loadLauncher, masterView } from './giant-launcher.mjs';
-import { verifyAudit, readAudit, appendAudit } from './giant-audit.mjs';
-import { summarizeMetrics } from './giant-metrics.mjs';
-import { replay } from './giant-events.mjs';
+import { loadProject, statusView } from './mun-coordinator.mjs';
+import { loadLauncher, masterView } from './mun-launcher.mjs';
+import { verifyAudit, readAudit, appendAudit } from './mun-audit.mjs';
+import { summarizeMetrics } from './mun-metrics.mjs';
+import { replay } from './mun-events.mjs';
 import {
   loadTree, saveTree, addUser, authenticate, verifySession,
   registerTreeProject, assignProject, checkout, checkin, lockUser,
   isTop, isAdminFor, canDo, roster,
-} from './giant-tree.mjs';
-import { lockerOf } from './giant-locker-gov.mjs';
-import { moderationQueue } from './giant-comments.mjs';
-import { listScopeRequests } from './giant-scopecr.mjs';
-import { spendReport } from './giant-spend.mjs';
-import { materialGrants } from './giant-materialize.mjs';
+} from './mun-tree.mjs';
+import { lockerOf } from './mun-locker-gov.mjs';
+import { moderationQueue } from './mun-comments.mjs';
+import { listScopeRequests } from './mun-scopecr.mjs';
+import { spendReport } from './mun-spend.mjs';
+import { materialGrants } from './mun-materialize.mjs';
 
 // Admin-panel actions map to capabilities: master/owner hold all caps
 // implicitly; a project-scoped admin sees the panel but each action still
 // checks its own cap.
 const isAdminish = (user) => user.clearance === 'admin' || isTop(user);
 const adminGate = (user, cap) => (canDo(user, cap) ? null : `${cap} required`);
-import { discover } from './giant-discover.mjs';
-import { loadProjectSigningKey } from './giant-scope.mjs';
-import { scanProjectFiles } from './giant-files.mjs';
-import { trustScore } from './giant-trust.mjs';
-import { loadDisclosure, servedPaths } from './giant-disclosure.mjs';
+import { discover } from './mun-discover.mjs';
+import { loadProjectSigningKey } from './mun-scope.mjs';
+import { scanProjectFiles } from './mun-files.mjs';
+import { trustScore } from './mun-trust.mjs';
+import { loadDisclosure, servedPaths } from './mun-disclosure.mjs';
 import { existsSync as fsExists } from 'node:fs';
 
 const HTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Iron Giant</title>
+<title>Muniment</title>
 <style>
 :root{--bg:#0d1117;--panel:#161b22;--edge:#2d333b;--fg:#e6edf3;--dim:#8b949e;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--accent:#58a6ff}
 *{box-sizing:border-box;margin:0}
@@ -64,7 +64,7 @@ h1{font-size:20px;letter-spacing:.5px}
 .mono{font-family:Consolas,monospace;font-size:12px;color:var(--dim)}
 </style></head>
 <body>
-<h1>IRON GIANT</h1>
+<h1>Muniment</h1>
 <div class="sub">local control plane &middot; <span id="ts"></span> <button onclick="signout()" style="padding:2px 10px;font-size:11px">sign out</button></div>
 <div class="grid">
   <div class="card" id="logincard" style="display:none"><h2>Sign in</h2>
@@ -113,15 +113,15 @@ const DASH = [
  '</div></div></div>',
  '<div class="card" id="quecard" style="grid-column:1/-1;display:none"><h2>Queues</h2><div id="queues"></div></div>',
 ].join('');
-let TOK = sessionStorage.getItem('ig_tok') || null;
+let TOK = sessionStorage.getItem('MUN_tok') || null;
 // Every server-supplied value interpolated into innerHTML goes through
 // esc() - status lines, goals, ids, and event lines are attacker-writable
 // via the API, and unescaped markup here is a session-theft vector.
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function load(){
-  const r = await fetch('/api/status',{headers:{'x-ig-session':TOK||''}}); const s = await r.json();
+  const r = await fetch('/api/status',{headers:{'x-mun-session':TOK||''}}); const s = await r.json();
   document.getElementById('ts').textContent = new Date().toISOString();
-  if(s.error==='auth required'){sessionStorage.removeItem('ig_tok');TOK=null;root.innerHTML='';logincard.style.display='block';return;}
+  if(s.error==='auth required'){sessionStorage.removeItem('MUN_tok');TOK=null;root.innerHTML='';logincard.style.display='block';return;}
   if(s.needs_setup){root.innerHTML='<div class="card"><h2>Setup</h2><div class="ev">no tree initialized - run init-state first</div></div>';logincard.style.display='none';return;}
   logincard.style.display='none';
   if(!document.getElementById('next')){root.innerHTML=DASH;root.querySelectorAll('[data-dismiss-fr]').forEach(b=>b.onclick=()=>{firstRun.style.display='none'});}
@@ -140,15 +140,15 @@ async function load(){
   document.getElementById('events').innerHTML = s.lines.map(l => '<div class="ev">'+esc(l)+'</div>').join('') || '<div class="ev">quiet</div>';
 }
 async function api(path, body){
-  const r = await fetch(path,{method:'POST',headers:{'content-type':'application/json','x-ig-session':TOK||''},body:JSON.stringify(body||{})});
+  const r = await fetch(path,{method:'POST',headers:{'content-type':'application/json','x-mun-session':TOK||''},body:JSON.stringify(body||{})});
   return r.json();
 }
 async function login(){
   const r = await api('/api/auth',{user_id:lu.value,password:lp.value});
-  if(r.token){TOK=r.token;sessionStorage.setItem('ig_tok',TOK);load();}
+  if(r.token){TOK=r.token;sessionStorage.setItem('MUN_tok',TOK);load();}
   else lmsg.textContent=' sign-in failed';
 }
-function signout(){sessionStorage.removeItem('ig_tok');TOK=null;root.innerHTML='';logincard.style.display='block';}
+function signout(){sessionStorage.removeItem('MUN_tok');TOK=null;root.innerHTML='';logincard.style.display='block';}
 async function setIntent(){
   const r = await api('/api/admin/intent',{text:intent.value});
   intentmsg.textContent = r.ok?' goal logged':' '+(r.error||'failed');
@@ -334,11 +334,11 @@ async function readBody(req) {
 }
 
 export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
-  // Optional API token: set GIANT_DASH_TOKEN to require the x-ig-token
+  // Optional API token: set MUNIMENT_DASH_TOKEN to require the x-mun-token
   // header on every request. Header-only: query-string tokens leak into
   // browser history and proxy logs. Off by default for single-user
   // localhost use; on for any shared-account machine.
-  const token = process.env.GIANT_DASH_TOKEN || null;
+  const token = process.env.MUNIMENT_DASH_TOKEN || null;
   // Auth throttling: per-user failure counting with a lockout window.
   // localhost-only doesn't mean trusted - any local process can POST.
   const authFails = new Map(); // user_id -> {count, lockedUntil}
@@ -346,13 +346,13 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
   const server = createServer((req, res) => {
     const url = new URL(req.url, `http://${host}`);
     if (token) {
-      if (req.headers['x-ig-token'] !== token) {
+      if (req.headers['x-mun-token'] !== token) {
         res.writeHead(401); res.end('unauthorized');
         return;
       }
     }
     // --- admin/auth surface -------------------------------------------------
-    // Write endpoints require a session token (x-ig-session header).
+    // Write endpoints require a session token (x-mun-session header).
     // Admin-only endpoints additionally require clearance 'admin'.
     if (url.pathname.startsWith('/api/admin/') || url.pathname === '/api/auth'
         || url.pathname === '/api/checkout' || url.pathname === '/api/checkin') {
@@ -360,7 +360,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
       const handle = async () => {
         const body = await readBody(req);
         const tree = loadTree(root);
-        const session = () => verifySession(tree, req.headers['x-ig-session']);
+        const session = () => verifySession(tree, req.headers['x-mun-session']);
         switch (url.pathname) {
           case '/api/auth': {
             const key = String(body.user_id || '?');
@@ -397,7 +397,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
             return r;
           }
           case '/api/admin/assign': {
-            return assignProject(tree, root, req.headers['x-ig-session'], body);
+            return assignProject(tree, root, req.headers['x-mun-session'], body);
           }
           case '/api/admin/intent': {
             const { user } = session();
@@ -427,12 +427,12 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
             return { project_id: p.project_id, files: p.files_manifest.count };
           }
           case '/api/checkout':
-            return checkout(tree, root, req.headers['x-ig-session'], body.project_id);
+            return checkout(tree, root, req.headers['x-mun-session'], body.project_id);
           case '/api/checkin':
             // Session-bound: the caller must hold a live session AND be
             // the checkout owner; expired tokens are refused inside.
             return checkin(tree, root, body.checkout_token,
-              { sessionToken: req.headers['x-ig-session'] });
+              { sessionToken: req.headers['x-mun-session'] });
           default:
             return { error: 'unknown admin endpoint' };
         }
@@ -451,12 +451,12 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
       }
       const tree = loadTree(root);
       let user;
-      try { ({ user } = verifySession(tree, req.headers['x-ig-session'])); }
+      try { ({ user } = verifySession(tree, req.headers['x-mun-session'])); }
       catch { res.writeHead(401); res.end(JSON.stringify({ error: 'auth required' })); return; }
       if (url.pathname === '/api/status') {
         const s = buildStatus(root);
         s.viewer_clearance = user.clearance;
-        s.queues = buildQueues(root, tree, req.headers['x-ig-session'], user);
+        s.queues = buildQueues(root, tree, req.headers['x-mun-session'], user);
         res.end(JSON.stringify(s));
       } else {
         if (!canDo(user, 'view-changelog')) { res.writeHead(403); res.end(JSON.stringify({ error: 'view-changelog required' })); return; }
@@ -479,10 +479,10 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
 }
 
 // CLI entry
-if (process.argv[1] && process.argv[1].endsWith('giant-serve.mjs')) {
+if (process.argv[1] && process.argv[1].endsWith('mun-serve.mjs')) {
   const root = process.cwd();
   startServer(root).then((s) => {
     const a = s.address();
-    console.log(`Iron Giant dashboard: http://${a.address}:${a.port}`);
+    console.log(`Muniment dashboard: http://${a.address}:${a.port}`);
   });
 }

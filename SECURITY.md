@@ -6,7 +6,7 @@
 | ------- | --------- |
 | 0.1.x   | Yes       |
 
-Iron Giant is pre-1.0. Only the latest 0.1.x line receives fixes; older
+Muniment is pre-1.0. Only the latest 0.1.x line receives fixes; older
 commits are not patched.
 
 ## Reporting a vulnerability
@@ -30,16 +30,16 @@ few days; if confirmed, a fix lands before any public disclosure.
   a signature the verifier accepts.
 - **Secret leakage into bundles** - private keys, password hashes,
   session tokens, or credential-shaped content reaching an exported
-  `.igb.json` bundle, the event stream, or the audit log despite the
+  `.mnb.json` bundle, the event stream, or the audit log despite the
   export-time secret scan.
 - **Path traversal outside `canonical_root`** - a bundle or API input
   that causes files to be read or written outside the declared project
   root (e.g., via `../`, absolute paths, or symlink escapes in embedded
   `contents` paths).
 - **Audit-chain forgery** - modifying, truncating, or re-extending
-  `state/audit.jsonl` in a way that `verifyAudit` / `ig-verify` fails to
+  `state/audit.jsonl` in a way that `verifyAudit` / `mun-verify` fails to
   detect, or forging `prev_hash`/`hash` linkage.
-- **Trust-pinning bypass** - getting `ig-receive` / `importBundle` to
+- **Trust-pinning bypass** - getting `mun-receive` / `importBundle` to
   unpack a bundle without a signer key pinned in
   `state/trusted-keys.json` and explicit `--confirm`.
 - **Sealed-payload decryption** - recovering sealed `contents` without
@@ -60,16 +60,16 @@ few days; if confirmed, a fix lands before any public disclosure.
   machine or filesystem (the threat model assumes a mostly-honest host;
   anchoring exists for the dishonest-operator case).
 - Denial of service against the localhost-only dashboard, or issues
-  that require `GIANT_DASH_TOKEN` to be unset on a deliberately shared
+  that require `MUNIMENT_DASH_TOKEN` to be unset on a deliberately shared
   machine.
 
 ## Known accepted risks
 
 - **Signing keys may be plaintext at rest** (`state/keys/*.ed25519.pem`,
-  mode 0600) until the operator runs `ig keys --encrypt --key-pass <pw>`
-  and `ig keys --release --key-pass <pw>`. Armor exists: scrypt-derived
-  AES-256-GCM envelopes (`IG ENCRYPTED PRIVATE KEY`), unlocked via
-  `--key-pass` or `GIANT_KEY_PASSPHRASE`; locked keys fail loudly for
+  mode 0600) until the operator runs `mun keys --encrypt --key-pass <pw>`
+  and `mun keys --release --key-pass <pw>`. Armor exists: scrypt-derived
+  AES-256-GCM envelopes (`mun ENCRYPTED PRIVATE KEY`), unlocked via
+  `--key-pass` or `MUNIMENT_KEY_PASSPHRASE`; locked keys fail loudly for
   grant/send/anchor and degrade routine audit signing to unsigned
   entries. A release key (`<pid>.release`) separates the licensor
   identity (bundles + grants) from the everyday dev key (audit). Until
@@ -77,7 +77,7 @@ few days; if confirmed, a fix lands before any public disclosure.
   `.gitleaksignore` - and the passphrase itself is out of scope for
   filesystem attackers.
 - **`max_holders` is enforced only through the holder registry**
-  (`dist/ig-sink.mjs`). When a grant names a `registry_url`, receiving
+  (`dist/mun-sink.mjs`). When a grant names a `registry_url`, receiving
   copies register against it and over-cap registrations are refused a
   seat receipt - the copy still runs, it just runs *unattested* and
   attributable. A copy that never contacts the registry is likewise

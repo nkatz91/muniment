@@ -1,4 +1,4 @@
-// giant-events.mjs - durable structured handoff/status events for Iron Giant.
+// mun-events.mjs - durable structured handoff/status events for Muniment.
 // Append-only JSONL. Events carry structured metadata only - never freeform
 // conversation text, recipients, paths, or private IDs.
 
@@ -23,7 +23,7 @@ const FORBIDDEN_FIELDS = new Set([
 ]);
 
 function fail(message) {
-  throw new Error(`giant-events: ${message}`);
+  throw new Error(`mun-events: ${message}`);
 }
 
 function isValidUtcTime(value) {

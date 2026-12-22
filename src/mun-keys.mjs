@@ -1,5 +1,5 @@
-// giant-keys.mjs - encrypted private-key storage. Keys on disk are
-// armored in 'IG ENCRYPTED PRIVATE KEY' PEM blocks whose body is a
+// mun-keys.mjs - encrypted private-key storage. Keys on disk are
+// armored in 'mun ENCRYPTED PRIVATE KEY' PEM blocks whose body is a
 // base64 JSON envelope {v, kdf:'scrypt', salt, nonce, tag, data} -
 // scrypt derives the AES-256-GCM key from the passphrase, so a stolen
 // keys/ directory yields ciphertext, not signing material. (The literal
@@ -7,7 +7,7 @@
 // secret scanner treats armor-looking text that does not parse as a
 // valid envelope as a smuggle attempt.)
 //
-// Passphrase resolution order: explicit option -> GIANT_KEY_PASSPHRASE
+// Passphrase resolution order: explicit option -> MUNIMENT_KEY_PASSPHRASE
 // env -> null (locked). Locked keys are never decrypted silently and
 // never silently skipped by callers that require signing.
 
@@ -15,23 +15,28 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rename
 import { join, dirname } from 'node:path';
 import { scryptSync, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
-export const KEY_FORMAT = 'ig-encrypted-key/1.0';
-const MARKER = 'IG ENCRYPTED PRIVATE KEY';
+// Wire-format stability: existing armored keys carry the IG-era
+// marker/envelope id. New writes use MUN; readers accept both forever.
+export const KEY_FORMAT = 'mun-encrypted-key/1.0';
+const LEGACY_FORMAT = 'ig-encrypted-key/1.0';
+const MARKER = 'MUN ENCRYPTED PRIVATE KEY';
+const LEGACY_MARKER = 'IG ENCRYPTED PRIVATE KEY';
 const SCRYPT = { N: 2 ** 16, r: 8, p: 1, maxmem: 128 * (2 ** 16) * 8 * 2 };
 
 function fail(message) {
-  throw new Error(`giant-keys: ${message}`);
+  throw new Error(`mun-keys: ${message}`);
 }
 
 export function isEncryptedKey(text) {
-  return typeof text === 'string' && text.includes(`BEGIN ${MARKER}`);
+  return typeof text === 'string'
+    && (text.includes(`BEGIN ${MARKER}`) || text.includes(`BEGIN ${LEGACY_MARKER}`));
 }
 
 // explicit || env || null - null means "locked", callers decide whether
 // locked is fatal for their operation.
 export function resolvePassphrase(explicit) {
   if (typeof explicit === 'string' && explicit.length) return explicit;
-  return process.env.GIANT_KEY_PASSPHRASE || null;
+  return process.env.MUNIMENT_KEY_PASSPHRASE || null;
 }
 
 function deriveKey(passphrase, salt, params = SCRYPT) {
@@ -60,10 +65,10 @@ export function decryptKeyPem(armored, passphrase) {
   let env;
   try { env = JSON.parse(Buffer.from(b64, 'base64').toString('utf8')); }
   catch { fail('corrupt encrypted key envelope'); }
-  if (env.v !== KEY_FORMAT || env.kdf !== 'scrypt') fail(`unsupported key envelope '${env.v}'`);
+  if (![KEY_FORMAT, LEGACY_FORMAT].includes(env.v) || env.kdf !== 'scrypt') fail(`unsupported key envelope '${env.v}'`);
   if (!Number.isInteger(env.N) || env.N < 2 ** 10 || env.N > 2 ** 20 || env.r < 1 || env.p < 1)
     fail('envelope scrypt params out of bounds');
-  if (typeof passphrase !== 'string' || !passphrase) fail('passphrase required - set GIANT_KEY_PASSPHRASE or pass --key-pass');
+  if (typeof passphrase !== 'string' || !passphrase) fail('passphrase required - set MUNIMENT_KEY_PASSPHRASE or pass --key-pass');
   const tag = Buffer.from(env.tag, 'base64');
   if (tag.length !== 16) fail('envelope auth tag is not 128-bit');
   try {

@@ -6,23 +6,23 @@ import { join } from 'node:path';
 import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, assignProject,
-} from '../src/giant-tree.mjs';
+} from '../src/mun-tree.mjs';
 import {
   createScopeManifest, signManifest, ensureProjectKeys, loadProjectSigningKey,
-} from '../src/giant-scope.mjs';
-import { createRegistry, saveRegistry, loadRegistry } from '../src/giant-identity.mjs';
+} from '../src/mun-scope.mjs';
+import { createRegistry, saveRegistry, loadRegistry } from '../src/mun-identity.mjs';
 import {
   submitScopeChange, decideScopeChange, listScopeRequests, clearReeval,
-} from '../src/giant-scopecr.mjs';
-import { setDeliverables, setRunPolicy, runPass } from '../src/giant-run.mjs';
-import { reportOutcome } from '../src/giant-coordinator.mjs';
+} from '../src/mun-scopecr.mjs';
+import { setDeliverables, setRunPolicy, runPass } from '../src/mun-run.mjs';
+import { reportOutcome } from '../src/mun-coordinator.mjs';
 import { writeFileSync, readFileSync } from 'node:fs';
-import { verifyAudit } from '../src/giant-audit.mjs';
+import { verifyAudit } from '../src/mun-audit.mjs';
 
 const APW = 'admin-' + 'pw-123';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-scr-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-scr-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const tree = createTree({ adminId: 'nate', adminPassword: APW });
   addUser(tree, { user_id: 'boss', kind: 'human', password: 'b-pw', clearance: 'admin' });

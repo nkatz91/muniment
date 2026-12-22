@@ -1,4 +1,4 @@
-// giant-isolation.mjs - automated isolation checks for Iron Giant.
+// mun-isolation.mjs - automated isolation checks for Muniment.
 // Scans runtime source files for dependencies on the sibling Steel Trap
 // project or disallowed external tooling. A violation is a defect, not a
 // warning.

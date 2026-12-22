@@ -1,4 +1,4 @@
-﻿// hardening.test.mjs - regression coverage for the internal security
+// hardening.test.mjs - regression coverage for the internal security
 // audit findings: signed audit chain + truncation anchor, restore-path
 // containment, TOTP replay/2FA enforcement, canonicalize strictness,
 // expanded secret patterns, most-restrictive tier resolution.
@@ -9,36 +9,36 @@ import { mkdtempSync, rmSync, mkdirSync, readFileSync, writeFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sign, createHash } from 'node:crypto';
-import { createRegistry, saveRegistry } from '../src/giant-identity.mjs';
+import { createRegistry, saveRegistry } from '../src/mun-identity.mjs';
 import {
   createScopeManifest, ensureProjectKeys, signManifest,
   canonicalize, loadProjectSigningKey,
-} from '../src/giant-scope.mjs';
-import { createLauncher, registerProject, saveLauncher } from '../src/giant-launcher.mjs';
-import { appendAudit, verifyAudit } from '../src/giant-audit.mjs';
-import { exportBundle, importBundle, pinSignerKey, scanForSecrets } from '../src/giant-bundle.mjs';
-import { issueGrant } from '../src/giant-license.mjs';
+} from '../src/mun-scope.mjs';
+import { createLauncher, registerProject, saveLauncher } from '../src/mun-launcher.mjs';
+import { appendAudit, verifyAudit } from '../src/mun-audit.mjs';
+import { exportBundle, importBundle, pinSignerKey, scanForSecrets } from '../src/mun-bundle.mjs';
+import { issueGrant } from '../src/mun-license.mjs';
 import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, checkout, checkin,
-} from '../src/giant-tree.mjs';
-import { scanProjectFiles, tierForPath } from '../src/giant-files.mjs';
+} from '../src/mun-tree.mjs';
+import { scanProjectFiles, tierForPath } from '../src/mun-files.mjs';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const APW = 'admin-' + 'pw-123';
 
 function fullProject() {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-hard-src-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-hard-src-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
-  const reg = createRegistry({ projectId: 'iron-giant', name: 'Iron Giant', root: dir });
+  const reg = createRegistry({ projectId: 'muniment', name: 'Muniment', root: dir });
   saveRegistry(reg, join(dir, 'state', 'registry.json'));
-  const keys = ensureProjectKeys(dir, 'iron-giant');
-  const m = createScopeManifest({ project_id: 'iron-giant', allowed_dirs: [dir] });
+  const keys = ensureProjectKeys(dir, 'muniment');
+  const m = createScopeManifest({ project_id: 'muniment', allowed_dirs: [dir] });
   writeFileSync(join(dir, 'state', 'scope.json'),
     JSON.stringify(signManifest(m, keys.privatePem, keys.key_id), null, 2), 'utf8');
   const l = createLauncher();
   registerProject(l, {
-    project_id: 'iron-giant', canonical_root: dir,
+    project_id: 'muniment', canonical_root: dir,
     approved_agents: ['devin-local'],
     recognition: { identity_prompt: 'p', forbidden_markers: [] },
   });
@@ -85,7 +85,7 @@ test('spliced extra field breaks the entry signature, not just the hash', () => 
     const v = verifyAudit(p, { publicPem: loadProjectSigningKey(dir).publicPem });
     // ...but the signature catches the splice
     assert.equal(v.ok, false);
-    assert.ok(v.sig_failures > 0);
+    assert.ok(v.sMUN_failures > 0);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -104,7 +104,7 @@ test('tail truncation is detected via the head anchor', () => {
 });
 
 test('unsigned entries (keyless copy) are counted, not failed', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-hard-nokey-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-hard-nokey-'));
   try {
     const p = join(dir, 'state', 'audit.jsonl');
     appendAudit(p, { actor: 'copy', action: 'license-accepted' });
@@ -123,7 +123,7 @@ test('canonicalize rejects non-JSON-representable values', () => {
 
 test('import refuses contents entries targeting state/.git/node_modules', () => {
   const { dir, keys } = fullProject();
-  const target = mkdtempSync(join(tmpdir(), 'giant-hard-tgt-'));
+  const target = mkdtempSync(join(tmpdir(), 'mun-hard-tgt-'));
   try {
     const { bundle } = exportBundle(dir, { includeContent: true });
     bundle.sections.contents = {
@@ -135,10 +135,10 @@ test('import refuses contents entries targeting state/.git/node_modules', () => 
       },
     };
     resign(bundle, keys.privatePem);
-    const bp = join(dir, 'evil.igb.json');
+    const bp = join(dir, 'evil.mnb.json');
     writeFileSync(bp, JSON.stringify(bundle), 'utf8');
     pinSignerKey(join(target, 'state', 'trusted-keys.json'), {
-      key_id: keys.key_id, public_pem: keys.publicPem, project_id: 'iron-giant',
+      key_id: keys.key_id, public_pem: keys.publicPem, project_id: 'muniment',
     });
     assert.throws(
       () => importBundle(bp, target, { confirmed: true }),
@@ -157,7 +157,7 @@ test('import refuses contents entries targeting state/.git/node_modules', () => 
 
 test('import refuses a grant minted for a different project', () => {
   const { dir, keys } = fullProject();
-  const target = mkdtempSync(join(tmpdir(), 'giant-hard-tgt-'));
+  const target = mkdtempSync(join(tmpdir(), 'mun-hard-tgt-'));
   try {
     const foreign = issueGrant(keys, {
       project_id: 'other-project', licensee: { id: 'mallory' }, rights: ['use', 'work', 'redistribute'],
@@ -165,10 +165,10 @@ test('import refuses a grant minted for a different project', () => {
     const { bundle } = exportBundle(dir, {});
     bundle.sections.grant = foreign;
     resign(bundle, keys.privatePem);
-    const bp = join(dir, 'foreign-grant.igb.json');
+    const bp = join(dir, 'foreign-grant.mnb.json');
     writeFileSync(bp, JSON.stringify(bundle), 'utf8');
     pinSignerKey(join(target, 'state', 'trusted-keys.json'), {
-      key_id: keys.key_id, public_pem: keys.publicPem, project_id: 'iron-giant',
+      key_id: keys.key_id, public_pem: keys.publicPem, project_id: 'muniment',
     });
     assert.throws(
       () => importBundle(bp, target, { confirmed: true }),
@@ -181,7 +181,7 @@ test('import refuses a grant minted for a different project', () => {
 });
 
 test('checkin refuses an expired checkout token', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-hard-tree-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-hard-tree-'));
   try {
     mkdirSync(join(dir, 'state'), { recursive: true });
     const tree = createTree({ adminId: 'nate', adminPassword: APW });
@@ -194,7 +194,7 @@ test('checkin refuses an expired checkout token', () => {
 });
 
 test('require_2fa refuses unenrolled users instead of skipping the check', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-hard-tree-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-hard-tree-'));
   try {
     mkdirSync(join(dir, 'state'), { recursive: true });
     const tree = createTree({ adminId: 'nate', adminPassword: APW });
@@ -223,11 +223,11 @@ test('secret scanner catches common token shapes', async () => {
   // Armor envelope handling: VALID envelopes (real ciphertext) pass,
   // malformed ones are flagged - a smuggled key wrapped in fake armor is
   // exactly the escape the marker-only exemption allowed.
-  const { encryptKeyPem } = await import('../src/giant-keys.mjs');
+  const { encryptKeyPem } = await import('../src/mun-keys.mjs');
   const pk = '-----BEGIN ' + 'PRIVATE KEY-----\nreal\n-----END ' + 'PRIVATE KEY-----\n';
   const armored = encryptKeyPem(pk, 'pw-12345678');
   assert.equal(scanForSecrets(armored).length, 0);
-  const armor = '-----BEGIN ' + 'IG ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ' + 'IG ENCRYPTED PRIVATE KEY-----';
+  const armor = '-----BEGIN ' + 'MUN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ' + 'MUN ENCRYPTED PRIVATE KEY-----';
   assert.ok(scanForSecrets(armor).length > 0);
   assert.ok(scanForSecrets('-----BEGIN ' + 'PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA==\n-----END PRIVATE KEY-----').length > 0);
 });
@@ -243,7 +243,7 @@ test('tierForPath: most restrictive matching rule wins', () => {
 });
 
 test('scanProjectFiles never inventories secret-shaped paths', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-hard-scan-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-hard-scan-'));
   try {
     writeFileSync(join(dir, 'app.mjs'), 'x');
     writeFileSync(join(dir, '.env'), 'SECRET=1');
@@ -259,10 +259,10 @@ test('scanProjectFiles never inventories secret-shaped paths', () => {
 });
 
 test('key armor: encrypted PEM round-trips and requires the passphrase', async () => {
-  const { encryptKeyPem, decryptKeyPem, isEncryptedKey } = await import('../src/giant-keys.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'giant-keys-'));
+  const { encryptKeyPem, decryptKeyPem, isEncryptedKey } = await import('../src/mun-keys.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'mun-keys-'));
   try {
-    const { privatePem } = ensureProjectKeys(dir, 'iron-giant');
+    const { privatePem } = ensureProjectKeys(dir, 'muniment');
     const armored = encryptKeyPem(privatePem, 'correct horse');
     assert.ok(isEncryptedKey(armored));
     assert.ok(!armored.includes('BEGIN PRIVATE KEY'));
@@ -273,52 +273,52 @@ test('key armor: encrypted PEM round-trips and requires the passphrase', async (
 });
 
 test('encrypted at rest: ensureProjectKeys writes armored, loadProjectSigningKey unlocks', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'giant-keys-enc-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mun-keys-enc-'));
   try {
     mkdirSync(join(dir, 'state'), { recursive: true });
-    const reg = createRegistry({ projectId: 'iron-giant', name: 'Iron Giant', root: dir });
+    const reg = createRegistry({ projectId: 'muniment', name: 'Muniment', root: dir });
     saveRegistry(reg, join(dir, 'state', 'registry.json'));
-    ensureProjectKeys(dir, 'iron-giant', { passphrase: 'vault-pw-1' });
-    const pem = readFileSync(join(dir, 'state', 'keys', 'iron-giant.ed25519.pem'), 'utf8');
+    ensureProjectKeys(dir, 'muniment', { passphrase: 'vault-pw-1' });
+    const pem = readFileSync(join(dir, 'state', 'keys', 'muniment.ed25519.pem'), 'utf8');
     assert.ok(!pem.includes('BEGIN PRIVATE KEY'));
     // wrong pass -> distinct error state (NOT null/absent): silent
     // unsigned degradation was a real finding - it must be visible.
     assert.ok(loadProjectSigningKey(dir, { passphrase: 'nope-wrong-pw' }).error);
     // right pass (via env, like the CLI) signs
-    process.env.GIANT_KEY_PASSPHRASE = 'vault-pw-1';
+    process.env.MUNIMENT_KEY_PASSPHRASE = 'vault-pw-1';
     try {
       const k = loadProjectSigningKey(dir);
       assert.ok(k.privatePem.includes('BEGIN PRIVATE KEY'));
       const sig = sign(null, Buffer.from('x'), k.privatePem).toString('base64');
       assert.ok(sig.length > 0);
-    } finally { delete process.env.GIANT_KEY_PASSPHRASE; }
+    } finally { delete process.env.MUNIMENT_KEY_PASSPHRASE; }
     // no pass and no env -> locked signal, dev signing degrades to unsigned
     assert.equal(loadProjectSigningKey(dir).locked, true);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('dev/release separation: release key signs bundles, dev key signs audit', async () => {
-  const { ensureReleaseKeys, loadLicensorKeys } = await import('../src/giant-scope.mjs');
+  const { ensureReleaseKeys, loadLicensorKeys } = await import('../src/mun-scope.mjs');
   const { dir } = fullProject();
   try {
-    const dev = ensureProjectKeys(dir, 'iron-giant');
-    const rel = ensureReleaseKeys(dir, 'iron-giant', { passphrase: 'release-pw-9' });
+    const dev = ensureProjectKeys(dir, 'muniment');
+    const rel = ensureReleaseKeys(dir, 'muniment', { passphrase: 'release-pw-9' });
     assert.notEqual(rel.key_id, dev.key_id);
     // licensor identity = release key; unlocks only with its passphrase
-    assert.throws(() => loadLicensorKeys(dir, 'iron-giant'));
-    const l = loadLicensorKeys(dir, 'iron-giant', { passphrase: 'release-pw-9' });
+    assert.throws(() => loadLicensorKeys(dir, 'muniment'));
+    const l = loadLicensorKeys(dir, 'muniment', { passphrase: 'release-pw-9' });
     assert.equal(l.key_id, rel.key_id);
     // bundle attests the dev key inside signer.dev_key
     const { bundle } = exportBundle(dir, { keyPass: 'release-pw-9' });
     assert.equal(bundle.signer.key_id, rel.key_id);
     assert.equal(bundle.signer.dev_key.key_id, dev.key_id);
     // receiver pins both
-    const dest = mkdtempSync(join(tmpdir(), 'giant-keys-recv-'));
+    const dest = mkdtempSync(join(tmpdir(), 'mun-keys-recv-'));
     try {
       mkdirSync(join(dest, 'state'), { recursive: true });
       pinSignerKey(join(dest, 'state', 'trusted-keys.json'),
-        { key_id: rel.key_id, public_pem: bundle.signer.public_pem, project_id: 'iron-giant' });
-      const bp = join(dest, 'bundle.igb.json');
+        { key_id: rel.key_id, public_pem: bundle.signer.public_pem, project_id: 'muniment' });
+      const bp = join(dest, 'bundle.mnb.json');
       writeFileSync(bp, JSON.stringify(bundle), 'utf8');
       importBundle(bp, dest, { confirmed: true });
       const trusted = JSON.parse(readFileSync(join(dest, 'state', 'trusted-keys.json'), 'utf8'));
@@ -338,7 +338,7 @@ test('dev_key substitution fails signature verification (signed signer block)', 
     const evil = generateKeyPairSync('ed25519');
     const evilPem = evil.publicKey.export({ type: 'spki', format: 'pem' });
     bundle.signer.dev_key = { key_id: 'f'.repeat(16), public_pem: evilPem };
-    const dest = mkdtempSync(join(tmpdir(), 'giant-dkswap-'));
+    const dest = mkdtempSync(join(tmpdir(), 'mun-dkswap-'));
     try {
       const bp = join(dest, 'b.json');
       writeFileSync(bp, JSON.stringify(bundle), 'utf8');

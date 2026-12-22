@@ -1,4 +1,4 @@
-// giant-trust.mjs - per-worker trust accounting. Every attributable
+// mun-trust.mjs - per-worker trust accounting. Every attributable
 // outcome (clean checkin, drifted checkin, denied checkout, suspect flag,
 // adjudicated restore) lands as a signed-by-the-chain verdict on the
 // worker's record. Scores drive consequence mechanics: flag at degraded
@@ -7,7 +7,7 @@
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { appendAudit } from './giant-audit.mjs';
+import { appendAudit } from './mun-audit.mjs';
 
 const TRUST_PATH = 'state/trust.json';
 const auditPath = (root) => join(root, 'state', 'audit.jsonl');
@@ -45,7 +45,7 @@ export function saveTrust(root, trust) {
 // are also appended to the audit chain - the score is derived, the chain
 // is the evidence.
 export function recordVerdict(root, { worker_id, verdict, detail = '', project_id = null }) {
-  if (!(verdict in VERDICT_WEIGHTS)) throw new Error(`giant-trust: unknown verdict '${verdict}'`);
+  if (!(verdict in VERDICT_WEIGHTS)) throw new Error(`mun-trust: unknown verdict '${verdict}'`);
   const trust = loadTrust(root);
   const w = trust.workers[worker_id] || { score: 1.0, verdicts: [], flags: [] };
   w.verdicts.push({ at: new Date().toISOString(), verdict, detail, project_id });

@@ -3,7 +3,7 @@
 Date: 2026-12-22. Author: Devin (research sweep, public sources only).
 Extends `competitive-landscape.md` — that file covers the
 agent-ops/memory/control-plane market. This file covers two adjacent
-markets Iron Giant sits between: **license-key / licensing-as-a-service**
+markets Muniment sits between: **license-key / licensing-as-a-service**
 and **code-attestation / supply-chain provenance tooling** — then maps
 them onto the eval/membership/deliverable tiers from
 `docs/website-brief.md`. All prices are vendor list prices as accessed;
@@ -17,7 +17,7 @@ re-verify before quoting publicly.
 | **Devolens** (formerly Cryptolens) | Licensing platform; node-locked, floating, subscription, offline; hosted payment forms via Stripe/PayPal | Free env: 10 active keys / 15 end users / 1 req per 10 s. Business **€299/mo**: 5,000 licenses, 250k API req. Scale **€699/mo**: 10,000 licenses, 1M req, reseller portal + license server. Enterprise: custom | Flat tier caps — pay for a *license-count ceiling*, not per validation | On-prem license server exists but only at Scale/Enterprise |
 | **LicenseSpring** | License manager + entitlement/analytics | Free $0: 1 product, 100 active licenses, 1k API req/mo, node-locked + offline. Business Starter **$199/mo**: 3 products, 1k licenses, 10k req. Business Plus **$750/mo**: 10 products, 10k licenses, 1M req, usage-metering, immutable audit log. Enterprise: custom. Startup program: ≤75% off Plus for 2 yrs | Flat tiers w/ license + API caps | "On-Prem Floating Licenses" feature — the *customer's* deployment can float; the vendor side stays SaaS |
 | **Cryptlex** | Full-lifecycle licensing + hosted releases/update delivery + order automation; node-locked/floating/user-locked, offline + air-gapped | Subscription tiers (published pricing varies by page refresh — the shape is a monthly per-account fee with license-count caps, SDKs per language) | Flat tiers | No true self-host — hosted platform |
-| **Indie tier** (KeyBouncer, KeyManager.dev, Licensr, Installation Key, Licers) | Thin key-issuance/validation services, mostly Stripe-webhook-driven | Flat **$0–99/mo** bands: e.g. KeyManager.dev Starter $29/mo (1k licenses), Pro $49/mo (10k), Business $99/mo (unlimited + "AI abuse detection"); KeyBouncer: flat monthly, 0% platform fee, you stay merchant of record | Flat | Some offer signed offline `.lic` files — the closest thing to Iron Giant's offline grants |
+| **Indie tier** (KeyBouncer, KeyManager.dev, Licensr, Installation Key, Licers) | Thin key-issuance/validation services, mostly Stripe-webhook-driven | Flat **$0–99/mo** bands: e.g. KeyManager.dev Starter $29/mo (1k licenses), Pro $49/mo (10k), Business $99/mo (unlimited + "AI abuse detection"); KeyBouncer: flat monthly, 0% platform fee, you stay merchant of record | Flat | Some offer signed offline `.lic` files — the closest thing to Muniment's offline grants |
 
 Sources: [P1][P2][P3][P4][P5][P6][P7][P8]
 
@@ -33,7 +33,7 @@ top tiers while running on the customer's own disk.
 **On "Hydrant":** the name in the brief resolves to **hydrant.dev — an
 issue tracker for humans+agents**, not a licensing service ($0 Free,
 $6/mo Solo Pro, $12/human/mo Team, per-seat). [P9] It's actually a light
-*competitor* to Iron Giant's coordination layer (workspace-scoped agent
+*competitor* to Muniment's coordination layer (workspace-scoped agent
 credentials, review sign-off) — worth tracking — and its per-seat indie
 pricing is a useful anchor below. If a different Hydrant was intended,
 re-flag.
@@ -58,22 +58,22 @@ re-flag.
 Different problem than licensing — this market sells "prove the artifact
 is what built it claims to be," not "prove the holder may use it."
 
-| Tool | What it is | Cost | Overlap with Iron Giant |
+| Tool | What it is | Cost | Overlap with Muniment |
 |---|---|---|---|
-| **Sigstore / cosign** | OSS signing stack (OpenSSF): keyless signing via Fulcio OIDC identities + ephemeral keys, Rekor public transparency log, self-hostable | **Free**; public-good Rekor instance free | Releases could be cosign-signed for ecosystem conventionality; Rekor ≈ a weaker public cousin of Iron Giant's external anchoring. **Interop surface, not competition** |
+| **Sigstore / cosign** | OSS signing stack (OpenSSF): keyless signing via Fulcio OIDC identities + ephemeral keys, Rekor public transparency log, self-hostable | **Free**; public-good Rekor instance free | Releases could be cosign-signed for ecosystem conventionality; Rekor ≈ a weaker public cousin of Muniment's external anchoring. **Interop surface, not competition** |
 | **SLSA framework** | Provenance *standard* (levels L1–L4: exists → authentic → unforgeable → hermetic+reproducible) | Free spec | Same: a vocabulary customers may ask about. `slsa-github-generator` is **archived** — the community has consolidated on **GitHub artifact attestations** (`gh attestation verify`, Attestation API) for SLSA-3-level provenance |
 | **npm provenance** | `npm publish --provenance` — Sigstore-backed statement linking the tarball to a CI run | Free | Directly usable on the Phase-1 npm path from `distribution-landscape.md` |
-| **JFrog** | Private artifact registry + supply-chain platform (Xray scanning, evidence/curation) | SaaS Pro **$150/mo list** ($50 promo), 25 GB incl., then tiered $/GB storage+transfer; Enterprise X **from $950/mo**; self-managed Pro X **$27k/yr**, Ent X **$51k/yr** | Enterprise segment — Iron Giant's buyers can't justify this and don't need it. Competition only at the high end, and there it's a registry, not a licensing plane |
+| **JFrog** | Private artifact registry + supply-chain platform (Xray scanning, evidence/curation) | SaaS Pro **$150/mo list** ($50 promo), 25 GB incl., then tiered $/GB storage+transfer; Enterprise X **from $950/mo**; self-managed Pro X **$27k/yr**, Ent X **$51k/yr** | Enterprise segment — Muniment's buyers can't justify this and don't need it. Competition only at the high end, and there it's a registry, not a licensing plane |
 | **Sonatype Nexus** | Same class: repo manager + firewall/lifecycle policy | Community Ed **free self-hosted** (≤40k components, ≤100k req/day); Pro cloud **$1,950/yr** + consumption ($1.10/GB/mo); Pro self-hosted **$7,500/yr**; Repository Firewall **$4,800/yr**; Pro+/Ent custom | Same read as JFrog |
 
 Sources: [P15][P16][P17][P18][P19][P20]
 
 **Takeaway:** provenance tooling is *free* (Sigstore, GitHub
 attestations, npm provenance) and the commercial players monetize private
-registries + policy gates — a market Iron Giant isn't in and shouldn't
+registries + policy gates — a market Muniment isn't in and shouldn't
 enter. The adoption signal matters though: the ecosystem now *expects*
 signed artifacts + published verification steps as table stakes (every
-serious CLI in `distribution-landscape.md` does it). Iron Giant's
+serious CLI in `distribution-landscape.md` does it). Muniment's
 Ed25519-native bundles already clear that bar; the gap is interop
 (cosign-verifyable release blobs, `gh attestation` provenance on npm
 publishes), which is cheap to close.
@@ -89,7 +89,7 @@ Anchors pulled from the tables above:
 - Indie dev SaaS prices itself at **$6–15/seat/mo** (Hydrant $6 solo /
   $12 seat; typical dev-tool solo tiers).
 - Licensing *infrastructure* starts at **$29–99/mo** (indie) and
-  **$199–299/mo** (business floor). Iron Giant is a *product* sold to
+  **$199–299/mo** (business floor). Muniment is a *product* sold to
   end users, not infrastructure sold to vendors — pricing at vendor-
   infra levels would misposition it.
 - MoR fees: budget **~5–9% + $0.50/txn** off the top (Paddle 5%+$0.50;
@@ -100,7 +100,7 @@ Anchors pulled from the tables above:
 | **Eval** | **$0**, self-serve, no card | 3 grants / 3 seats is genuinely useful for one real handoff — that's the demo. The eval tier's job is adoption and word of mouth; any paywall here trades reach for pocket change. If free-signup abuse is a worry, gate on registration, not price. |
 | **Membership** | **$20–45/mo or $200–400/yr** | Anchors at indie dev-tool scale (Hydrant $12/seat; GitHub Copilot-class tools ~$10-20). 50 grants covers a real consultancy's client book. Well under the $199/mo floor licensing infra vendors charge *their* customers — a good "you'd pay this just for the license server" argument in copy. |
 | **Deliverable** | **$99–199/mo or ~$1,000–2,000/yr** | Unlimited grants/seats = the "you are a vendor now" tier. Still under licensing-infra business tiers ($199–750/mo) and a rounding error vs. the registry platforms ($2k–51k/yr). Annual-only would also simplify auto-renewal compliance surface. |
-| Self-hosted `ig-sink` / air-gapped | **Custom, high-touch** | Regulated/local-only buyers are the differentiated segment from `competitive-landscape.md` §Segment map; price per deployment, not per seat. |
+| Self-hosted `mun-sink` / air-gapped | **Custom, high-touch** | Regulated/local-only buyers are the differentiated segment from `competitive-landscape.md` §Segment map; price per deployment, not per seat. |
 
 Caveats: (a) these bands assume USD list prices with MoR absorbing tax;
 (b) "per grant" vs "per seat" vs "per MAU" metering is a real design
