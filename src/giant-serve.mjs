@@ -1,6 +1,7 @@
 // giant-serve.mjs - local dashboard server. Zero dependencies, localhost
-// only, read-only: no endpoint mutates state. Serves a single-page
-// dashboard + JSON API over the real project state.
+// only. Serves a single-page dashboard + JSON API over the real project
+// state. Read endpoints are session-gated; the /api/* write endpoints
+// (users, checkout, intent, enroll) mutate tree/audit state.
 
 import { createServer } from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
@@ -15,6 +16,7 @@ import {
   registerTreeProject, assignProject, checkout, checkin, lockUser,
 } from './giant-tree.mjs';
 import { discover } from './giant-discover.mjs';
+import { loadProjectSigningKey } from './giant-scope.mjs';
 import { scanProjectFiles } from './giant-files.mjs';
 import { trustScore } from './giant-trust.mjs';
 import { loadDisclosure, servedPaths } from './giant-disclosure.mjs';
@@ -99,6 +101,10 @@ const DASH = [
  '</div></div></div>',
 ].join('');
 let TOK = sessionStorage.getItem('ig_tok') || null;
+// Every server-supplied value interpolated into innerHTML goes through
+// esc() - status lines, goals, ids, and event lines are attacker-writable
+// via the API, and unescaped markup here is a session-theft vector.
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function load(){
   const r = await fetch('/api/status',{headers:{'x-ig-session':TOK||''}}); const s = await r.json();
   document.getElementById('ts').textContent = new Date().toISOString();
@@ -109,15 +115,15 @@ async function load(){
   if(s.viewer_clearance==='admin'){admincard.style.display='block';renderAdmin(s);}else{admincard.style.display='none';}
   document.getElementById('next').textContent = s.next;
   document.getElementById('projects').innerHTML = s.projects.map(p =>
-    '<div class="task"><span>'+p.project_id+'</span><span class="mono">'+p.threads.active+' active &middot; '+p.threads.suspect+' suspect</span></div>').join('') || '<div class="ev">none</div>';
+    '<div class="task"><span>'+esc(p.project_id)+'</span><span class="mono">'+esc(p.threads.active)+' active &middot; '+esc(p.threads.suspect)+' suspect</span></div>').join('') || '<div class="ev">none</div>';
   document.getElementById('tasks').innerHTML = s.tasks.map(t =>
-    '<div class="task"><span>'+t.name+'</span><span class="badge b-'+t.status+'">'+t.status+'</span></div>').join('') || '<div class="ev">no tasks</div>';
+    '<div class="task"><span>'+esc(t.name)+'</span><span class="badge b-'+esc(t.status)+'">'+esc(t.status)+'</span></div>').join('') || '<div class="ev">no tasks</div>';
   document.getElementById('threads').innerHTML = s.threads.map(t =>
-    '<div class="th"><span class="dot d-'+t.state+'"></span><span class="mono">'+t.thread_id+'</span><span>'+t.harness+'</span></div>').join('') || '<div class="ev">no threads</div>';
+    '<div class="th"><span class="dot d-'+esc(t.state)+'"></span><span class="mono">'+esc(t.thread_id)+'</span><span>'+esc(t.harness)+'</span></div>').join('') || '<div class="ev">no threads</div>';
   document.getElementById('integrity').innerHTML =
-    'audit chain: '+(s.audit_ok?'OK ('+s.audit_checked+' entries)':'BROKEN at seq '+s.first_bad)+'<br>'+
-    'events dropped: '+s.dropped+'<br>metrics: '+s.metrics_total+' entries';
-  document.getElementById('events').innerHTML = s.lines.map(l => '<div class="ev">'+l+'</div>').join('') || '<div class="ev">quiet</div>';
+    'audit chain: '+(s.audit_ok?'OK ('+esc(s.audit_checked)+' entries)':'BROKEN at seq '+esc(s.first_bad))+'<br>'+
+    'events dropped: '+esc(s.dropped)+'<br>metrics: '+esc(s.metrics_total)+' entries';
+  document.getElementById('events').innerHTML = s.lines.map(l => '<div class="ev">'+esc(l)+'</div>').join('') || '<div class="ev">quiet</div>';
 }
 async function api(path, body){
   const r = await fetch(path,{method:'POST',headers:{'content-type':'application/json','x-ig-session':TOK||''},body:JSON.stringify(body||{})});
@@ -152,15 +158,15 @@ async function co(pid){
 async function disc(){
   dresults.innerHTML='<div class="ev">scanning...</div>';
   const r = await api('/api/admin/discover',{path:dpath.value});
-  if(r.error){dresults.innerHTML='<div class="ev">'+r.error+'</div>';return;}
+  if(r.error){dresults.innerHTML='<div class="ev">'+esc(r.error)+'</div>';return;}
   dresults.innerHTML = r.candidates.map(c=>
-    '<div class="th"><span class="badge b-'+(c.confidence==='high'||c.confidence==='managed'?'completed':c.confidence==='medium'?'pending':'blocked')+'">'+c.confidence+'</span>'+
-    '<span><b>'+(c.suggested_id||c.dir)+'</b></span><span class="mono">'+c.dir+'</span></div>'+
-    '<div class="ev" style="padding-left:20px">'+c.signals.join(', ')+(c.active?' · active':' · idle')+'</div>'+
-    (c.goal?'<div class="ev" style="padding-left:20px">goal: '+c.goal+'</div>':'')+
-    (c.dependencies&&c.dependencies.length?'<div class="ev" style="padding-left:20px">deps: '+c.dependencies.join(', ')+'</div>':'')+
-    (c.exposure&&c.exposure.secrets_found?'<div class="ev" style="padding-left:20px;color:var(--warn)">exposure: '+c.exposure.secrets_found+' secret-shaped path(s) - proposed restricted</div>':'')+
-    (c.confidence!=='managed'?'<div style="padding-left:20px;padding-bottom:6px"><button style="font-size:11px" data-enroll data-dir="'+c.dir+'" data-id="'+c.suggested_id+'" data-st="'+c.suggested_status+'">verify &amp; enroll</button></div>':'')
+    '<div class="th"><span class="badge b-'+(c.confidence==='high'||c.confidence==='managed'?'completed':c.confidence==='medium'?'pending':'blocked')+'">'+esc(c.confidence)+'</span>'+
+    '<span><b>'+esc(c.suggested_id||c.dir)+'</b></span><span class="mono">'+esc(c.dir)+'</span></div>'+
+    '<div class="ev" style="padding-left:20px">'+esc(c.signals.join(', '))+(c.active?' · active':' · idle')+'</div>'+
+    (c.goal?'<div class="ev" style="padding-left:20px">goal: '+esc(c.goal)+'</div>':'')+
+    (c.dependencies&&c.dependencies.length?'<div class="ev" style="padding-left:20px">deps: '+esc(c.dependencies.join(', '))+'</div>':'')+
+    (c.exposure&&c.exposure.secrets_found?'<div class="ev" style="padding-left:20px;color:var(--warn)">exposure: '+esc(c.exposure.secrets_found)+' secret-shaped path(s) - proposed restricted</div>':'')+
+    (c.confidence!=='managed'?'<div style="padding-left:20px;padding-bottom:6px"><button style="font-size:11px" data-enroll data-dir="'+esc(c.dir)+'" data-id="'+esc(c.suggested_id)+'" data-st="'+esc(c.suggested_status)+'">verify &amp; enroll</button></div>':'')
   ).join('') || '<div class="ev">no project-shaped directories found</div>';
   dresults.querySelectorAll('[data-enroll]').forEach(b=>b.onclick=()=>enroll(b.dataset.dir,b.dataset.id,b.dataset.st));
 }
@@ -175,25 +181,23 @@ async function enroll(dir, sid, st){
 async function renderAdmin(s){
   if(!s.tree){users.innerHTML='<div class="ev">no tree initialized</div>';return;}
   users.innerHTML = s.tree.users.map(u=>
-    '<div class="th"><span class="badge">'+u.clearance+'</span><span>'+u.user_id+'</span><span class="mono">'+u.kind+' '+u.status+'</span>'+
-    s.tree.projects.map(p=>' <button style="font-size:11px" data-assign data-uid="'+u.user_id+'" data-pid="'+p.project_id+'">+'+p.project_id+'</button>').join('')+
-    (u.user_id!==s.tree.admin_id?' <button style="font-size:11px" data-lock data-uid="'+u.user_id+'" data-locked="'+(u.status==='active')+'">'+(u.status==='active'?'lock':'unlock')+'</button>':'')+
+    '<div class="th"><span class="badge">'+esc(u.clearance)+'</span><span>'+esc(u.user_id)+'</span><span class="mono">'+esc(u.kind)+' '+esc(u.status)+'</span>'+
+    s.tree.projects.map(p=>' <button style="font-size:11px" data-assign data-uid="'+esc(u.user_id)+'" data-pid="'+esc(p.project_id)+'">+'+esc(p.project_id)+'</button>').join('')+
+    (u.user_id!==s.tree.admin_id?' <button style="font-size:11px" data-lock data-uid="'+esc(u.user_id)+'" data-locked="'+(u.status==='active')+'">'+(u.status==='active'?'lock':'unlock')+'</button>':'')+
     '</div>').join('');
   users.querySelectorAll('[data-assign]').forEach(b=>b.onclick=()=>assign(b.dataset.uid,b.dataset.pid));
   users.querySelectorAll('[data-lock]').forEach(b=>b.onclick=()=>lock(b.dataset.uid,b.dataset.locked==='true'));
   tprojects.innerHTML = s.tree.projects.map(p=>
-    '<div class="task"><span><b>'+p.project_id+'</b> <span class="mono">'+p.required_clearance+' · tools: '+(p.locker_tools.join(', ')||'none')+' · '+(p.description_ref||'no description')+'</span>'+
-    (p.status_line?'<div style="font-size:12px;color:#9ab;margin-top:2px">'+p.status_line+'</div>':'')+
-    (p.next_steps&&p.next_steps.length?'<div style="font-size:11px;color:#789;margin-top:2px">next: '+p.next_steps.join(' · ')+'</div>':'')+
-    (p.checked_out_by?' <span class="badge b-blocked">checked out: '+p.checked_out_by+'</span>':'')+
-    '</span><button data-co data-pid="'+p.project_id+'">check out</button></div>').join('');
+    '<div class="task"><span><b>'+esc(p.project_id)+'</b> <span class="mono">'+esc(p.required_clearance)+' · tools: '+(esc(p.locker_tools.join(', '))||'none')+' · '+esc(p.description_ref||'no description')+'</span>'+
+    (p.status_line?'<div style="font-size:12px;color:#9ab;margin-top:2px">'+esc(p.status_line)+'</div>':'')+
+    (p.next_steps&&p.next_steps.length?'<div style="font-size:11px;color:#789;margin-top:2px">next: '+esc(p.next_steps.join(' · '))+'</div>':'')+
+    (p.checked_out_by?' <span class="badge b-blocked">checked out: '+esc(p.checked_out_by)+'</span>':'')+
+    '</span><button data-co data-pid="'+esc(p.project_id)+'">check out</button></div>').join('');
   tprojects.querySelectorAll('[data-co]').forEach(b=>b.onclick=()=>co(b.dataset.pid));
 }
 load(); setInterval(load, 5000);
 </script>
 </body></html>`;
-
-function esc(s) { return String(s); }
 
 export function buildStatus(root) {
   const { registry } = loadProject(root);
@@ -201,7 +205,10 @@ export function buildStatus(root) {
   const launcher = loadLauncher(root);
   const mv = masterView(launcher);
   const auditPath = join(root, 'state', 'audit.jsonl');
-  const audit = verifyAudit(auditPath);
+  // When the project key exists, audit entries are signature-checked too -
+  // a forged or recomputed chain reads BROKEN, not OK.
+  const signer = loadProjectSigningKey(root);
+  const audit = verifyAudit(auditPath, { publicPem: signer ? signer.publicPem : null });
   const metrics = summarizeMetrics(join(root, 'metrics', 'events.jsonl'));
   return {
     next,
@@ -253,15 +260,19 @@ async function readBody(req) {
 }
 
 export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
-  // Optional API token: set GIANT_DASH_TOKEN to require ?token= or an
-  // x-ig-token header on every request. Off by default for single-user
+  // Optional API token: set GIANT_DASH_TOKEN to require the x-ig-token
+  // header on every request. Header-only: query-string tokens leak into
+  // browser history and proxy logs. Off by default for single-user
   // localhost use; on for any shared-account machine.
   const token = process.env.GIANT_DASH_TOKEN || null;
+  // Auth throttling: per-user failure counting with a lockout window.
+  // localhost-only doesn't mean trusted - any local process can POST.
+  const authFails = new Map(); // user_id -> {count, lockedUntil}
+  const AUTH_MAX_FAILS = 5, AUTH_LOCK_MS = 60_000;
   const server = createServer((req, res) => {
     const url = new URL(req.url, `http://${host}`);
     if (token) {
-      const given = url.searchParams.get('token') || req.headers['x-ig-token'];
-      if (given !== token) {
+      if (req.headers['x-ig-token'] !== token) {
         res.writeHead(401); res.end('unauthorized');
         return;
       }
@@ -277,8 +288,21 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
         const tree = loadTree(root);
         const session = () => verifySession(tree, req.headers['x-ig-session']);
         switch (url.pathname) {
-          case '/api/auth':
-            return { token: authenticate(tree, root, { user_id: body.user_id, password: body.password }) };
+          case '/api/auth': {
+            const key = String(body.user_id || '?');
+            const rec = authFails.get(key);
+            if (rec && rec.lockedUntil > Date.now())
+              return { error: 'too many attempts - try again later' };
+            try {
+              const tok = authenticate(tree, root, { user_id: body.user_id, password: body.password, second_factor: body.second_factor });
+              authFails.delete(key);
+              return { token: tok };
+            } catch (e) {
+              const n = (rec ? rec.count : 0) + 1;
+              authFails.set(key, { count: n, lockedUntil: n >= AUTH_MAX_FAILS ? Date.now() + AUTH_LOCK_MS : 0 });
+              throw e;
+            }
+          }
           case '/api/admin/users': {
             const { user } = session();
             if (user.clearance !== 'admin') return { error: 'admin required' };
@@ -294,7 +318,9 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
           case '/api/admin/lock-user': {
             const { user } = session();
             if (user.clearance !== 'admin') return { error: 'admin required' };
-            return lockUser(tree, body.user_id, body.locked !== false);
+            const r = lockUser(tree, body.user_id, body.locked !== false);
+            saveTree(tree, root);
+            return r;
           }
           case '/api/admin/assign': {
             return assignProject(tree, root, req.headers['x-ig-session'], body);
@@ -303,7 +329,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
             const { user } = session();
             if (user.clearance !== 'admin') return { error: 'admin required' };
             if (typeof body.text !== 'string' || body.text.length > 500) return { error: 'bad intent' };
-            appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: 'session-goal', target: body.text });
+            appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: 'session-goal', target: body.text, signingKey: loadProjectSigningKey(root) });
             return { ok: true };
           }
           case '/api/admin/discover': {
@@ -329,7 +355,10 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
           case '/api/checkout':
             return checkout(tree, root, req.headers['x-ig-session'], body.project_id);
           case '/api/checkin':
-            return checkin(tree, root, body.checkout_token);
+            // Session-bound: the caller must hold a live session AND be
+            // the checkout owner; expired tokens are refused inside.
+            return checkin(tree, root, body.checkout_token,
+              { sessionToken: req.headers['x-ig-session'] });
           default:
             return { error: 'unknown admin endpoint' };
         }

@@ -11,7 +11,7 @@
 
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, relative, sep } from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, verify } from 'node:crypto';
 
 const GENESIS = '0'.repeat(64);
 const sha256 = (d) => createHash('sha256').update(d).digest('hex');
@@ -84,8 +84,10 @@ else {
     }
   };
   walk(root);
-  check('file_manifest', missing.length === 0 && modified === 0,
-    `${ok} verified | ${missing.length} missing | ${modified} modified | ${unmanifested.length} unmanifested-bundle-carried${missing.length ? ' | missing: ' + missing.slice(0, 3).join(',') : ''}`);
+  // Bundle-carried files not in the signed manifest are refused at import
+  // time now - any that still exist mean an old or hostile restore.
+  check('file_manifest', missing.length === 0 && modified === 0 && unmanifested.length === 0,
+    `${ok} verified | ${missing.length} missing | ${modified} modified | ${unmanifested.length} unmanifested-bundle-carried${missing.length ? ' | missing: ' + missing.slice(0, 3).join(',') : ''}${unmanifested.length ? ' | unmanifested: ' + unmanifested.slice(0, 3).join(',') : ''}`);
   check('foreign_files', foreign.length === 0,
     foreign.length === 0 ? 'none — everything on disk is attributable to the bundle'
       : `${foreign.length} foreign files not attributable to bundle: ${foreign.slice(0, 5).join(', ')}`);
@@ -93,15 +95,54 @@ else {
 
 // --- audit chain ---------------------------------------------------------
 const audit = readJsonl(join(root, 'state', 'audit.jsonl'));
+const trustedDoc = readJson(join(root, 'state', 'trusted-keys.json'));
+const pinnedKeys = trustedDoc ? (trustedDoc.keys || {}) : {};
+// Local project keys (state/keys/*.pub) also count for signature
+// verification - on a canonical root there is no trusted-keys file, but
+// the project's own public key authenticates its own signed entries.
+const knownKeys = { ...pinnedKeys };
+const keysDir = join(root, 'state', 'keys');
+if (existsSync(keysDir)) {
+  for (const f of readdirSync(keysDir)) {
+    if (!f.endsWith('.pub')) continue;
+    try {
+      const pem = readFileSync(join(keysDir, f), 'utf8');
+      const id = sha256(pem).slice(0, 16);
+      if (!knownKeys[id]) knownKeys[id] = { public_pem: pem };
+    } catch { /* unreadable key file - skip */ }
+  }
+}
 if (!audit) check('audit_chain', false, 'state/audit.jsonl missing');
 else if (audit.parse_error) check('audit_chain', false, `unparseable line: ${audit.parse_error}`);
 else {
-  let prev = GENESIS, firstBad = null;
+  let prev = GENESIS, firstBad = null, signed = 0, unsigned = 0, sigBad = null;
   for (const e of audit) {
     if (e.prev_hash !== prev || auditHash(e) !== e.hash) { firstBad = e.seq; break; }
+    // Signed entries are verified against the PINNED key for their
+    // signer id - a recomputed (forged) chain cannot reproduce the real
+    // licensor's signatures. Unsigned entries are legitimate post-import
+    // appends (imported copies hold no private key).
+    if (e.sig) {
+      signed++;
+      const k = knownKeys[e.signer];
+      const { sig, ...rest } = e;
+      if (!k || !verify(null, Buffer.from(canonicalize(rest)), k.public_pem, Buffer.from(sig, 'hex')))
+        sigBad = e.seq;
+    } else unsigned++;
     prev = e.hash;
   }
-  check('audit_chain', firstBad === null, `${audit.length} entries | ${firstBad === null ? 'chain verified' : `BROKEN at seq ${firstBad}`}`);
+  // Head anchor: <log>.head records the latest seq+hash - a tail-truncated
+  // log disagrees with it.
+  const head = readJson(join(root, 'state', 'audit.jsonl.head'));
+  const last = audit[audit.length - 1];
+  const truncated = head && last && (last.seq !== head.seq || last.hash !== head.hash);
+  const okAll = firstBad === null && sigBad === null && !truncated;
+  check('audit_chain', okAll,
+    `${audit.length} entries | ${signed} signed/${unsigned} unsigned` +
+    (firstBad !== null ? ` | BROKEN at seq ${firstBad}` : '') +
+    (sigBad !== null ? ` | BAD SIGNATURE at seq ${sigBad}` : '') +
+    (truncated ? ' | TAIL TRUNCATED vs head anchor' : '') +
+    (okAll ? ' | chain verified' : ''));
 }
 
 // --- events --------------------------------------------------------------
@@ -122,17 +163,32 @@ else {
 }
 
 // --- trust pin + scope + description ------------------------------------
-const trusted = readJson(join(root, 'state', 'trusted-keys.json'));
-const keys = trusted ? Object.keys(trusted.keys || {}) : [];
+const trusted = trustedDoc;
+const keys = Object.keys(pinnedKeys);
 check('trusted_signer', keys.length > 0, keys.length ? `pinned: ${keys.join(', ')}` : 'no pinned signer');
 
+// Scope is checked cryptographically against the pinned signer key, not
+// just for the presence of a signature field - a hand-built directory can
+// claim a signature but cannot produce one that verifies.
 const scope = readJson(join(root, 'state', 'scope.json'));
-const scopeOk = !!scope && !!scope.signature && !!scope.key_id
-  && scope.manifest?.project_id === regId;
-check('scope', scopeOk,
-  scopeOk ? `signed scope, signer ${scope.key_id}, project match`
-    : !scope ? 'not carried by bundle'
-      : `incomplete — signature:${!!scope.signature} key_id:${!!scope.key_id} project:${scope.manifest?.project_id}`);
+let scopeOk = false, scopeDetail = 'not carried by bundle';
+if (scope) {
+  const k = scope.key_id && knownKeys[scope.key_id];
+  if (!scope.signature || !scope.key_id || scope.manifest?.project_id !== regId) {
+    scopeDetail = `incomplete — signature:${!!scope.signature} key_id:${!!scope.key_id} project:${scope.manifest?.project_id}`;
+  } else if (!k) {
+    scopeDetail = `scope signer ${scope.key_id} is not a known key`;
+  } else {
+    try {
+      scopeOk = verify(null, Buffer.from(canonicalize(scope.manifest)),
+        k.public_pem, Buffer.from(scope.signature, 'hex'));
+      scopeDetail = scopeOk
+        ? `signed scope VERIFIED vs pinned ${scope.key_id}, project match`
+        : 'scope signature does NOT verify against pinned key';
+    } catch (e) { scopeDetail = `scope verify error: ${e.message}`; }
+  }
+}
+check('scope', scopeOk, scopeDetail);
 
 const desc = join(root, 'docs', `project-${regId}.md`);
 check('description', existsSync(desc) && statSync(desc).size > 0,

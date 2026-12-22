@@ -13,6 +13,7 @@ import {
 } from 'node:crypto';
 import { SLUG_PATTERN } from './giant-identity.mjs';
 import { appendAudit } from './giant-audit.mjs';
+import { loadProjectSigningKey } from './giant-scope.mjs';
 import { validateToolList } from './giant-locker.mjs';
 import { TIERS, verifyFiles } from './giant-files.mjs';
 import { enforceDisclosureCap } from './giant-disclosure.mjs';
@@ -30,6 +31,32 @@ function fail(message) {
 
 function treePath(root) { return join(root, 'state', 'tree.json'); }
 function auditPath(root) { return join(root, 'state', 'audit.jsonl'); }
+
+// Audit entries are signed with the project key when one exists on this
+// copy - imported copies (no keys) append unsigned entries, which
+// verifiers report separately rather than silently trusting.
+function signedAudit(root, entry) {
+  return appendAudit(auditPath(root), { ...entry, signingKey: loadProjectSigningKey(root) });
+}
+
+// Cross-process mutual exclusion spanning load->mutate->save. saveTree's
+// writelock only covers the final write, so two processes could both read
+// 'available' and both mint checkouts. Checkout/checkin run their whole
+// read-check-write span under this lock instead.
+const heldLocks = new Set();
+function acquireTreeLock(root) {
+  const lock = `${treePath(root)}.writelock`;
+  let fd;
+  try { fd = openSync(lock, 'wx'); }
+  catch { fail(`locked: ${lock}`); }
+  try { writeSync(fd, `${process.pid}\n`); } finally { closeSync(fd); }
+  heldLocks.add(lock);
+}
+function releaseTreeLock(root) {
+  const lock = `${treePath(root)}.writelock`;
+  heldLocks.delete(lock);
+  rmSync(lock, { force: true });
+}
 
 export function createTree({ adminId, adminPassword }) {
   validateSlugId(adminId, 'admin_id');
@@ -61,16 +88,21 @@ export function loadTree(root) {
 export function saveTree(tree, root) {
   const p = treePath(root);
   const lock = `${p}.writelock`;
-  let fd;
-  try { fd = openSync(lock, 'wx'); }
-  catch { fail(`locked: ${lock}`); }
-  try { writeSync(fd, `${process.pid}\n`); } finally { closeSync(fd); }
+  // Re-entrant: if this process already holds the span lock (checkout /
+  // checkin), just write - release stays with the span owner.
+  const own = !heldLocks.has(lock);
+  if (own) {
+    let fd;
+    try { fd = openSync(lock, 'wx'); }
+    catch { fail(`locked: ${lock}`); }
+    try { writeSync(fd, `${process.pid}\n`); } finally { closeSync(fd); }
+  }
   try {
     mkdirSync(dirname(p), { recursive: true });
     const tmp = `${p}.tmp-${process.pid}`;
     writeFileSync(tmp, JSON.stringify(tree, null, 2) + '\n', 'utf8');
     renameSync(tmp, p);
-  } finally { rmSync(lock, { force: true }); }
+  } finally { if (own) rmSync(lock, { force: true }); }
   return p;
 }
 
@@ -124,14 +156,21 @@ export function totpNow(secretB32, atMs = Date.now(), window = 0) {
   return hotp(secret, Math.floor(atMs / 30000) + window);
 }
 
-export function verifyTotp(secretB32, code, atMs = Date.now()) {
+// Returns the matched time-step counter on success, null on failure.
+// lastCounter (the previously accepted step) rejects replays: a code can
+// authenticate exactly once, even inside its validity window.
+export function verifyTotp(secretB32, code, atMs = Date.now(), lastCounter = null) {
   const c = String(code || '').trim();
+  const base = Math.floor(atMs / 30000);
+  const secret = b32decode(secretB32);
   for (const w of [-1, 0, 1]) {
-    const expect = totpNow(secretB32, atMs, w);
+    const ctr = base + w;
+    if (lastCounter !== null && ctr <= lastCounter) continue;
+    const expect = hotp(secret, ctr);
     const a = Buffer.from(expect), b = Buffer.from(c.padStart(expect.length, '0'));
-    if (a.length === b.length && timingSafeEqual(a, b)) return true;
+    if (a.length === b.length && timingSafeEqual(a, b)) return ctr;
   }
-  return false;
+  return null;
 }
 
 // Enroll a user in TOTP 2FA. Returns the secret + otpauth URI for their
@@ -192,7 +231,7 @@ export function issueInvite(tree, root, adminToken, { user_id, kind = 'human', c
     expires_at: new Date(Date.now() + ttlMs).toISOString(),
   };
   saveTree(tree, root);
-  appendAudit(auditPath(root), { actor: admin.user_id, action: 'invite-issued', target: user_id });
+  signedAudit(root, { actor: admin.user_id, action: 'invite-issued', target: user_id });
   return { invite_token: token, user_id, expires_in_ms: ttlMs };
 }
 
@@ -210,7 +249,7 @@ export function redeemInvite(tree, root, token, { password, public_key = null })
   }
   delete tree.invites[tokenHash(token)];
   saveTree(tree, root);
-  appendAudit(auditPath(root), { actor: u.user_id, action: 'invite-redeemed' });
+  signedAudit(root, { actor: u.user_id, action: 'invite-redeemed' });
   return u;
 }
 
@@ -226,7 +265,7 @@ export function rescindInvite(tree, root, adminToken, query) {
   const target = tree.invites[key].user_id;
   delete tree.invites[key];
   saveTree(tree, root);
-  appendAudit(auditPath(root), { actor: admin.user_id, action: 'invite-rescinded', target });
+  signedAudit(root, { actor: admin.user_id, action: 'invite-rescinded', target });
   return { rescinded: target };
 }
 
@@ -249,7 +288,7 @@ export function grantTier(tree, root, adminToken, userId, tier) {
   if (!u) fail(`unknown user '${userId}'`);
   if (tier === null) delete u.max_tier; else u.max_tier = tier;
   saveTree(tree, root);
-  appendAudit(auditPath(root), { actor: admin.user_id, action: 'grant-tier', target: `${userId}:${tier}` });
+  signedAudit(root, { actor: admin.user_id, action: 'grant-tier', target: `${userId}:${tier}` });
   return u;
 }
 
@@ -257,13 +296,17 @@ export function grantTier(tree, root, adminToken, userId, tier) {
 
 export function authenticate(tree, root, { user_id, password, second_factor }) {
   const u = tree.users[user_id];
-  if (!u) fail('unknown user');
+  // Identical failure for unknown users and bad passwords - distinct
+  // errors would enumerate valid user_ids to anyone who can reach auth.
+  if (!u || !u.password || !verifyPassword(password, u.password))
+    fail('invalid credentials');
   if (u.status !== 'active') fail(`user '${user_id}' is ${u.status}`);
-  if (!u.password || !verifyPassword(password, u.password)) fail('bad credentials');
   if (u.two_factor) {
     if (u.two_factor.kind === 'totp') {
-      if (!verifyTotp(u.two_factor.secret_b32, second_factor))
-        fail('second factor required or invalid');
+      const ctr = verifyTotp(u.two_factor.secret_b32, second_factor,
+        Date.now(), u.two_factor.last_counter ?? null);
+      if (ctr === null) fail('second factor required or invalid');
+      u.two_factor.last_counter = ctr;
     } else {
       fail(`second factor provider '${u.two_factor.kind}' not yet wired`);
     }
@@ -274,7 +317,7 @@ export function authenticate(tree, root, { user_id, password, second_factor }) {
     expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
   };
   saveTree(tree, root);
-  appendAudit(auditPath(root), { actor: user_id, action: 'authenticate' });
+  signedAudit(root, { actor: user_id, action: 'authenticate' });
   return token;
 }
 
@@ -335,7 +378,7 @@ export function setProjectStatus(tree, root, adminToken, { project_id, status_li
     p.next_steps = next_steps;
   }
   saveTree(tree, root);
-  appendAudit(auditPath(root), { actor: admin.user_id, action: 'project-status', target: project_id });
+  signedAudit(root, { actor: admin.user_id, action: 'project-status', target: project_id });
   return p;
 }
 
@@ -349,7 +392,7 @@ export function assignProject(tree, root, adminToken, { user_id, project_id }) {
   if (!tree.users[user_id].assigned.includes(project_id))
     tree.users[user_id].assigned.push(project_id);
   saveTree(tree, root);
-  appendAudit(auditPath(root), { actor: admin.user_id, action: 'assign', target: `${user_id}->${project_id}` });
+  signedAudit(root, { actor: admin.user_id, action: 'assign', target: `${user_id}->${project_id}` });
   return p;
 }
 
@@ -406,56 +449,67 @@ export function assertFileAllowed(visibility, relPath) {
 // ---- checkouts -------------------------------------------------------------
 
 export function checkout(tree, root, token, projectId, { ttlMs = 4 * 60 * 60 * 1000, second_factor } = {}) {
-  const { user } = verifySession(tree, token);
-  sweepExpiredCheckouts(tree, root);
-  const proj = tree.projects[projectId];
-  if (proj && proj.require_2fa && user.two_factor) {
-    if (!verifyTotp(user.two_factor.secret_b32, second_factor))
-      fail('project checkout requires fresh second factor');
-  }
-  if (!canAccessProject(tree, user, projectId)) {
-    appendAudit(auditPath(root), { actor: user.user_id, action: 'checkout-denied', target: projectId });
-    fail(`access denied: '${projectId}' not assigned and clearance insufficient`);
-  }
-  const p = proj;
-  if (p.state === 'checked-out' && p.checked_out_by !== user.user_id)
-    fail(`project '${projectId}' is checked out by '${p.checked_out_by}'`);
-  const coToken = `igc_${randomBytes(24).toString('hex')}`;
-  const now = new Date();
-  p.state = 'checked-out';
-  p.checked_out_by = user.user_id;
-  p.checked_out_at = now.toISOString();
-  tree.checkouts[tokenHash(coToken)] = {
-    user_id: user.user_id, project_id: projectId,
-    issued_at: now.toISOString(),
-    expires_at: new Date(now.getTime() + ttlMs).toISOString(),
-  };
-  const visibility = visibleFiles(tree, user, projectId);
-  // Cumulative-disclosure enforcement: per-worker union of every path ever
-  // served across all checkouts must stay under the project cap.
-  if (p.files_manifest && p.files_manifest.files && p.canonical_root) {
-    const cap = p.disclosure_cap ?? 1;
-    try {
-      enforceDisclosureCap(p.canonical_root, {
-        userId: user.user_id, projectId,
-        allowedPaths: visibility.allowed || [],
-        manifestCount: Object.keys(p.files_manifest.files).length,
-        cap,
-      });
-    } catch (e) {
-      recordVerdict(p.canonical_root, {
-        worker_id: user.user_id, project_id: projectId,
-        verdict: 'disclosure-denied', detail: e.message,
-      });
-      throw e;
+  // Whole read-check-write span under the tree lock, on a FRESH load: the
+  // caller's `tree` may be stale and another process may have checked the
+  // project out since.
+  acquireTreeLock(root);
+  try {
+    const fresh = loadTree(root);
+    const { user } = verifySession(fresh, token);
+    sweepExpiredCheckouts(fresh, root);
+    const proj = fresh.projects[projectId];
+    if (proj && proj.require_2fa) {
+      if (!user.two_factor)
+        fail(`project '${projectId}' requires two-factor enrollment first`);
+      const ctr = verifyTotp(user.two_factor.secret_b32, second_factor,
+        Date.now(), user.two_factor.last_counter ?? null);
+      if (ctr === null) fail('project checkout requires fresh second factor');
+      user.two_factor.last_counter = ctr;
     }
-  }
-  saveTree(tree, root);
-  appendAudit(auditPath(root), { actor: user.user_id, action: 'checkout', target: projectId });
-  return {
-    checkout_token: coToken, project_id: projectId, user_id: user.user_id,
-    visibility,
-  };
+    if (!canAccessProject(fresh, user, projectId)) {
+      signedAudit(root, { actor: user.user_id, action: 'checkout-denied', target: projectId });
+      fail(`access denied: '${projectId}' not assigned and clearance insufficient`);
+    }
+    const p = proj;
+    if (p.state === 'checked-out' && p.checked_out_by !== user.user_id)
+      fail(`project '${projectId}' is checked out by '${p.checked_out_by}'`);
+    const coToken = `igc_${randomBytes(24).toString('hex')}`;
+    const now = new Date();
+    p.state = 'checked-out';
+    p.checked_out_by = user.user_id;
+    p.checked_out_at = now.toISOString();
+    fresh.checkouts[tokenHash(coToken)] = {
+      user_id: user.user_id, project_id: projectId,
+      issued_at: now.toISOString(),
+      expires_at: new Date(now.getTime() + ttlMs).toISOString(),
+    };
+    const visibility = visibleFiles(fresh, user, projectId);
+    // Cumulative-disclosure enforcement: per-worker union of every path
+    // ever served across all checkouts must stay under the project cap.
+    if (p.files_manifest && p.files_manifest.files && p.canonical_root) {
+      const cap = p.disclosure_cap ?? 1;
+      try {
+        enforceDisclosureCap(p.canonical_root, {
+          userId: user.user_id, projectId,
+          allowedPaths: visibility.allowed || [],
+          manifestCount: Object.keys(p.files_manifest.files).length,
+          cap,
+        });
+      } catch (e) {
+        recordVerdict(p.canonical_root, {
+          worker_id: user.user_id, project_id: projectId,
+          verdict: 'disclosure-denied', detail: e.message,
+        });
+        throw e;
+      }
+    }
+    saveTree(fresh, root);
+    signedAudit(root, { actor: user.user_id, action: 'checkout', target: projectId });
+    return {
+      checkout_token: coToken, project_id: projectId, user_id: user.user_id,
+      visibility,
+    };
+  } finally { releaseTreeLock(root); }
 }
 
 // Verifies a checkout token is live (exists + not expired). Expired tokens
@@ -482,7 +536,7 @@ export function sweepExpiredCheckouts(tree, root, at = Date.now()) {
       delete p.checked_out_at;
     }
     released.push(co);
-    appendAudit(auditPath(root), {
+    signedAudit(root, {
       actor: co.user_id, action: 'checkout-expired', target: co.project_id,
     });
   }
@@ -490,34 +544,47 @@ export function sweepExpiredCheckouts(tree, root, at = Date.now()) {
   return released;
 }
 
-export function checkin(tree, root, coToken) {
-  const co = tree.checkouts[tokenHash(String(coToken || ''))];
-  if (!co) fail('no such checkout');
-  const p = tree.projects[co.project_id];
-  delete tree.checkouts[tokenHash(coToken)];
-  if (p && p.state === 'checked-out' && p.checked_out_by === co.user_id) {
-    p.state = 'available';
-    delete p.checked_out_by;
-    delete p.checked_out_at;
-  }
-  // Integrity check on return: did the project get mangled in translation?
-  let drift = null;
-  if (p && p.files_manifest && p.files_manifest.files) {
-    const v = verifyFiles(p.files_manifest, p.canonical_root);
-    drift = { ok: v.ok, changed: v.changed.length, missing: v.missing.length, unexpected: v.unexpected.length };
-    recordVerdict(p.canonical_root, {
-      worker_id: co.user_id, project_id: co.project_id,
-      verdict: v.ok ? 'clean' : 'drifted',
-      detail: `${v.changed.length}c/${v.missing.length}m/${v.unexpected.length}u`,
-    });
-    if (!v.ok) {
-      appendAudit(auditPath(root), {
-        actor: 'watcher', action: 'checkin-drift',
-        target: `${co.project_id}:${v.changed.length}c/${v.missing.length}m/${v.unexpected.length}u`,
-      });
+export function checkin(tree, root, coToken, { sessionToken = null } = {}) {
+  acquireTreeLock(root);
+  try {
+    const fresh = loadTree(root);
+    const co = fresh.checkouts[tokenHash(String(coToken || ''))];
+    if (!co) fail('no such checkout');
+    if (co.expires_at && Date.now() > Date.parse(co.expires_at))
+      fail('checkout expired - it has been (or will be) swept');
+    // When a session is supplied (HTTP endpoint), the caller must BE the
+    // checkout owner - a leaked igc_ token alone is not enough there.
+    if (sessionToken) {
+      const { user } = verifySession(fresh, sessionToken);
+      if (user.user_id !== co.user_id)
+        fail('checkout belongs to a different user');
     }
-  }
-  saveTree(tree, root);
-  appendAudit(auditPath(root), { actor: co.user_id, action: 'checkin', target: co.project_id });
-  return { checked_in: co.project_id, drift };
+    const p = fresh.projects[co.project_id];
+    delete fresh.checkouts[tokenHash(coToken)];
+    if (p && p.state === 'checked-out' && p.checked_out_by === co.user_id) {
+      p.state = 'available';
+      delete p.checked_out_by;
+      delete p.checked_out_at;
+    }
+    // Integrity check on return: did the project get mangled in translation?
+    let drift = null;
+    if (p && p.files_manifest && p.files_manifest.files) {
+      const v = verifyFiles(p.files_manifest, p.canonical_root);
+      drift = { ok: v.ok, changed: v.changed.length, missing: v.missing.length, unexpected: v.unexpected.length };
+      recordVerdict(p.canonical_root, {
+        worker_id: co.user_id, project_id: co.project_id,
+        verdict: v.ok ? 'clean' : 'drifted',
+        detail: `${v.changed.length}c/${v.missing.length}m/${v.unexpected.length}u`,
+      });
+      if (!v.ok) {
+        signedAudit(root, {
+          actor: 'watcher', action: 'checkin-drift',
+          target: `${co.project_id}:${v.changed.length}c/${v.missing.length}m/${v.unexpected.length}u`,
+        });
+      }
+    }
+    saveTree(fresh, root);
+    signedAudit(root, { actor: co.user_id, action: 'checkin', target: co.project_id });
+    return { checked_in: co.project_id, drift };
+  } finally { releaseTreeLock(root); }
 }

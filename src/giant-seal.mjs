@@ -53,7 +53,7 @@ export function sealPayload(payload, recipientPublicPem) {
   const salt = randomBytes(16);
   const key = deriveKey(secret, salt);
   const nonce = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  const cipher = createCipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 });
   const data = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
   return {
     alg: SEAL_ALG,
@@ -70,9 +70,14 @@ export function openPayload(sealed, recipientPrivatePem) {
   if (!sealed || sealed.alg !== SEAL_ALG) fail(`unsupported seal '${sealed && sealed.alg}'`);
   if (typeof recipientPrivatePem !== 'string' || !recipientPrivatePem.includes('BEGIN PRIVATE KEY'))
     fail('recipientPrivatePem must be an x25519 PEM private key');
-  const ephPub = createPublicKey({
-    key: Buffer.from(sealed.eph_pub, 'base64'), format: 'der', type: 'spki',
-  });
+  for (const f of ['eph_pub', 'salt', 'nonce', 'tag', 'data'])
+    if (typeof sealed[f] !== 'string') fail(`sealed envelope missing '${f}'`);
+  let ephPub;
+  try {
+    ephPub = createPublicKey({
+      key: Buffer.from(sealed.eph_pub, 'base64'), format: 'der', type: 'spki',
+    });
+  } catch (e) { fail(`malformed ephemeral key in envelope (${e.message})`); }
   let secret;
   try {
     secret = diffieHellman({
@@ -81,8 +86,10 @@ export function openPayload(sealed, recipientPrivatePem) {
   } catch (e) { fail(`ECDH failed - wrong recipient key? (${e.message})`); }
   const key = deriveKey(secret, Buffer.from(sealed.salt, 'base64'));
   try {
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(sealed.nonce, 'base64'));
-    decipher.setAuthTag(Buffer.from(sealed.tag, 'base64'));
+    const tag = Buffer.from(sealed.tag, 'base64');
+    if (tag.length !== 16) fail('seal auth tag is not 128-bit - refusing');
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(sealed.nonce, 'base64'), { authTagLength: 16 });
+    decipher.setAuthTag(tag);
     const plain = Buffer.concat([
       decipher.update(Buffer.from(sealed.data, 'base64')), decipher.final(),
     ]);

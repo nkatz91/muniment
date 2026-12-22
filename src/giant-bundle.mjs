@@ -4,7 +4,7 @@
 // human confirms the signer key fingerprint.
 // state/keys/ is never exported - signatures verify, secrets never travel.
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
 import { createHash, sign, verify } from 'node:crypto';
 import { canonicalize, ensureProjectKeys } from './giant-scope.mjs';
@@ -24,14 +24,21 @@ export const BUNDLE_FORMAT = 'irongiant-bundle/1.0';
 const SECRET_PATTERNS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /bearer\s+[a-z0-9._-]{10,}/i,
+  /AKIA[0-9A-Z]{16}/,                     // AWS access key id
+  /gh[pousr]_[A-Za-z0-9]{20,}/,           // GitHub tokens
+  /xox[bpoas]-[A-Za-z0-9-]{10,}/,         // Slack tokens
+  /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/, // JWT
   /[0-9a-f]{64,}/i,            // raw hex blobs (keys, tokens)
   /[A-Za-z0-9+/]{80,}={0,2}/, // long base64 payloads
+  /[A-Za-z0-9_-]{80,}/,        // base64url / long opaque tokens
 ];
 
 // key=value style secrets are checked with an entropy filter on the
 // value: identifier-shaped values (obj.prop, plain words) are code;
-// mixed-class or punctuated values are treated as credentials.
-const KV_RE = /\b(api[_-]?key|password|passwd|secret|token)\s*[:=]\s*([^\s,;]{6,})/gi;
+// mixed-class or punctuated values are treated as credentials. The name
+// side matches anywhere inside an identifier (client_secret,
+// aws_secret_access_key, auth_token) rather than only at word boundaries.
+const KV_RE = /([a-z0-9_]*?(?:secret|token|passwd|password|api[_-]?key|access[_-]?key|private[_-]?key)[a-z0-9_]*?)\s*[:=]\s*["'`]?([^\s,;"'`]{6,})/gi;
 
 function looksLikeSecretValue(v) {
   const s = v.replace(/^["'`]+|["'`;,)\]}>]+$/g, '');
@@ -42,21 +49,46 @@ function looksLikeSecretValue(v) {
   return true;
 }
 
-// Fields that legitimately contain verifier material (hashes/signatures)
-// and must be excluded from secret scanning.
-const VERIFIER_FIELDS = new Set([
-  'signature', 'signed_payload_sha256', 'hash', 'prev_hash',
-  'checksums', 'ref', 'key_id', 'seed_ref', 'public_pem', 'sha256',
-]);
-
-function stripVerifierFields(v) {
-  if (v === null || typeof v !== 'object') return v;
-  if (Array.isArray(v)) return v.map(stripVerifierFields);
-  const out = {};
-  for (const [k, val] of Object.entries(v)) {
-    out[k] = VERIFIER_FIELDS.has(k) ? '<verifier>' : stripVerifierFields(val);
-  }
+// Mask verifier material ONLY at the structural positions where the bundle
+// format legitimately carries it. Masking by key name at any depth (the
+// old approach) let a hostile exporter smuggle secrets inside a field
+// named 'hash' or 'key_id' anywhere in user data; scoped masking keeps
+// every other key scannable.
+function maskKeys(e, keys) {
+  const out = { ...e };
+  for (const k of keys) if (k in out) out[k] = '<verifier>';
   return out;
+}
+
+function maskSection(name, v) {
+  if (v === null || typeof v !== 'object') return v;
+  switch (name) {
+    case 'audit':
+      return Array.isArray(v)
+        ? v.map((e) => (e && typeof e === 'object' && !Array.isArray(e)
+            ? maskKeys(e, ['hash', 'prev_hash']) : e))
+        : v;
+    case 'files':
+      return v.files && typeof v.files === 'object'
+        ? { ...v, files: Object.fromEntries(Object.entries(v.files)
+            .map(([rel, m]) => [rel, m && typeof m === 'object' && !Array.isArray(m)
+              ? maskKeys(m, ['sha256']) : m])) }
+        : v;
+    case 'scope':
+      return maskKeys(v, ['signature', 'signed_payload_sha256', 'public_pem']);
+    case 'grant':
+      return maskKeys(v, ['signature']);
+    default:
+      return v;
+  }
+}
+
+function scanSections(sections, contentsMarker) {
+  const masked = Object.fromEntries(
+    Object.entries(sections).map(([k, v]) => [k, maskSection(k, v)]),
+  );
+  masked.contents = contentsMarker;
+  return scanForSecrets(JSON.stringify(masked));
 }
 
 function fail(message) {
@@ -176,8 +208,8 @@ export function exportBundle(root, {
   // Scan section content only - checksums/signatures are verifier fields.
   // Embedded file payloads are excluded here: each was scanned decoded
   // before embedding; the base64 blob itself would false-positive.
-  const forScan = { ...sections, contents: contents ? '<embedded, per-file scanned>' : null };
-  const findings = scanForSecrets(JSON.stringify(stripVerifierFields(forScan)));
+  const findings = scanSections(sections,
+    contents ? '<embedded, per-file scanned>' : null);
   return { text, findings, bundle: body };
 }
 
@@ -222,6 +254,26 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
   try { body = JSON.parse(readFileSync(bundlePath, 'utf8')); }
   catch (e) { fail(`cannot read bundle: ${e.message}`); }
   if (body.format !== BUNDLE_FORMAT) fail(`unsupported format '${body.format}'`);
+  if (!body.sections || typeof body.sections !== 'object'
+      || !body.checksums || typeof body.checksums !== 'object')
+    fail('bundle is missing sections or checksums');
+
+  // Section/checksum key-set equality: an unlisted section would ride in
+  // un-hashed and unchecked; a checksum without a section has nothing to
+  // verify. Neither is tolerated.
+  const sKeys = Object.keys(body.sections).sort();
+  const cKeys = Object.keys(body.checksums).sort();
+  if (sKeys.join('') !== cKeys.join(''))
+    fail('sections/checksums key mismatch - tampered bundle');
+
+  // Structural guards: malformed sections must fail cleanly, not crash
+  // mid-import on a TypeError.
+  for (const k of ['events', 'audit'])
+    if (body.sections[k] != null && !Array.isArray(body.sections[k]))
+      fail(`section '${k}' is not an array`);
+  for (const k of ['registry', 'launcher', 'files', 'acl', 'scope'])
+    if (body.sections[k] != null && typeof body.sections[k] !== 'object')
+      fail(`section '${k}' is not an object`);
 
   // checksum integrity
   for (const [k, want] of Object.entries(body.checksums)) {
@@ -244,8 +296,7 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
 
   // scan for secret-shaped content before writing anything (payloads
   // were scanned decoded at export; rescan each decoded file anyway)
-  const forScan = { ...body.sections, contents: body.sections.contents ? '<embedded>' : null };
-  const findings = scanForSecrets(JSON.stringify(stripVerifierFields(forScan)));
+  const findings = scanSections(body.sections, body.sections.contents ? '<embedded>' : null);
   if (findings.length)
     fail(`refusing to import: secret-shaped content (${findings.join('; ')})`);
 
@@ -290,9 +341,55 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
     const g = body.sections.grant;
     if (!verifyGrantSignature(g, pinned.public_pem))
       fail('license grant signature invalid - forged or corrupted');
+    if (g.project_id !== body.project_id)
+      fail(`license grant is for project '${g.project_id}', not '${body.project_id}'`);
     const st = grantStatus(g);
     if (!st.live) fail(`license not live: ${st.reason}`);
     acceptedLicense = g;
+  }
+
+  // Unseal the payload BEFORE any write: a wrong delivery key must not
+  // leave a half-imported project behind.
+  let contents = body.sections.contents;
+  if (isSealed(contents)) {
+    if (!deliveryPrivatePem)
+      fail('bundle is sealed to the licensee delivery key - provide deliveryPrivatePem to open it');
+    contents = openPayload(contents, deliveryPrivatePem);
+  }
+  if (contents !== null && (typeof contents !== 'object' || Array.isArray(contents)))
+    fail('contents section is malformed');
+
+  // Validate EVERY embedded file before anything is written: containment,
+  // per-entry hash, manifest membership, forbidden target segments.
+  // 'state', '.git' and 'node_modules' segments are refused outright - a
+  // crafted rel like 'state\trusted-keys.json' could otherwise overwrite
+  // the pinning store written moments ago and self-authorize future
+  // bundles.
+  const FORBIDDEN_SEGMENT = new Set(['state', '.git', 'node_modules']);
+  const resolvedTarget = resolve(targetRoot);
+  const manifest = (body.sections.files && body.sections.files.files) || {};
+  const prepared = [], bad = [];
+  if (contents) {
+    for (const [rel, entry] of Object.entries(contents)) {
+      const segments = String(rel).split(/[\\/]/).filter(Boolean);
+      if (!segments.length || segments.some((s) => FORBIDDEN_SEGMENT.has(s.toLowerCase()))) {
+        bad.push(`${rel}: forbidden target path`); continue;
+      }
+      if (!entry || typeof entry.b64 !== 'string' || typeof entry.sha256 !== 'string') {
+        bad.push(`${rel}: malformed entry`); continue;
+      }
+      const abs = resolve(relToAbs(resolvedTarget, rel));
+      if (!abs.startsWith(resolvedTarget + sep)) {
+        bad.push(`${rel}: escapes target root`); continue;
+      }
+      const data = Buffer.from(entry.b64, 'base64');
+      if (sha256(data) !== entry.sha256) { bad.push(`${rel}: hash mismatch`); continue; }
+      if (Object.keys(manifest).length && (!manifest[rel] || manifest[rel].sha256 !== entry.sha256)) {
+        bad.push(`${rel}: not in signed manifest`); continue;
+      }
+      prepared.push({ rel, abs, data });
+    }
+    if (bad.length) fail(`embedded payload refused: ${bad.slice(0, 8).join('; ')}`);
   }
 
   // write state into target root (no keys, no private material)
@@ -310,10 +407,12 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
   if (launcher.projects && launcher.projects[body.project_id])
     launcher.projects[body.project_id].canonical_root = targetRoot;
   writeFileSync(join(stateDir, 'launcher.json'), JSON.stringify(launcher, null, 2) + '\n', 'utf8');
-  if (acceptedLicense)
-    recordAcceptance(targetRoot, acceptedLicense);
   writeFileSync(join(stateDir, 'audit.jsonl'),
     body.sections.audit.map((e) => JSON.stringify(e)).join('\n') + (body.sections.audit.length ? '\n' : ''), 'utf8');
+  // Acceptance is appended AFTER the imported chain exists - recording it
+  // first would let the verbatim write above clobber the entry.
+  if (acceptedLicense)
+    recordAcceptance(targetRoot, acceptedLicense);
   if (body.sections.files)
     writeFileSync(join(stateDir, 'files.json'), JSON.stringify(body.sections.files, null, 2) + '\n', 'utf8');
   if (body.sections.description) {
@@ -323,38 +422,21 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
   if (body.sections.acl)
     writeFileSync(join(stateDir, 'acl.json'), JSON.stringify(body.sections.acl, null, 2) + '\n', 'utf8');
 
-  // Restore embedded content: verify each payload's hash against the
-  // manifest before writing, stay inside targetRoot via realpath.
-  // Sealed bundles open only with the licensee's delivery private key -
-  // a forwarded bundle is ciphertext to anyone else.
-  let contents = body.sections.contents;
-  if (isSealed(contents)) {
-    if (!deliveryPrivatePem)
-      fail('bundle is sealed to the licensee delivery key - provide deliveryPrivatePem to open it');
-    contents = openPayload(contents, deliveryPrivatePem);
-  }
-  const resolvedTarget = resolve(targetRoot);
-  const restored = [], failed = [], tampered = [];
-  if (contents) {
-    const manifest = (body.sections.files && body.sections.files.files) || {};
-    for (const [rel, entry] of Object.entries(contents)) {
-      const abs = resolve(relToAbs(resolvedTarget, rel));
-      if (!abs.startsWith(resolvedTarget + sep) && abs !== resolvedTarget) {
-        failed.push(`${rel}: escapes target root`); continue;
-      }
-      const data = Buffer.from(entry.b64, 'base64');
-      if (sha256(data) !== entry.sha256 || (manifest[rel] && manifest[rel].sha256 !== entry.sha256)) {
-        tampered.push(rel); continue;
-      }
-      mkdirSync(dirname(abs), { recursive: true });
-      writeFileSync(abs, data);
-      restored.push(rel);
-    }
-    if (tampered.length) fail(`embedded file hash mismatch: ${tampered.join(', ')}`);
+  // Restore the pre-validated payloads. Every entry already passed
+  // containment/hash/manifest checks; the realpath re-check here defeats
+  // a pre-existing symlink or junction inside targetRoot pointing out.
+  const realTarget = realpathSync(resolvedTarget);
+  const restored = [];
+  for (const { rel, abs, data } of prepared) {
+    mkdirSync(dirname(abs), { recursive: true });
+    const realDir = realpathSync(dirname(abs));
+    if (realDir !== realTarget && !realDir.startsWith(realTarget + sep))
+      fail(`restore target escaped via link: '${rel}'`);
+    writeFileSync(abs, data);
+    restored.push(rel);
   }
 
   // Recovery report: what the project HAS and what it NEEDS to roll.
-  const manifest = (body.sections.files && body.sections.files.files) || {};
   const fileCheck = Object.keys(manifest).length
     ? verifyFiles(body.sections.files, resolvedTarget) : null;
   const lockerTools = (body.sections.acl && body.sections.acl.locker_tools) || [];
@@ -370,7 +452,7 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
     file_manifest_written: Boolean(body.sections.files),
     recovery: {
       files_restored: restored.length,
-      files_failed: failed,
+      files_failed: [],
       files_missing: fileCheck ? fileCheck.missing : Object.keys(manifest),
       file_integrity_ok: fileCheck ? fileCheck.ok : null,
       tools_ready: needs.ready,

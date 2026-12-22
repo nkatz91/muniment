@@ -21,14 +21,26 @@ function fail(message) {
 }
 
 export function canonicalize(obj) {
-  if (obj === null || typeof obj !== 'object') return JSON.stringify(obj);
+  if (obj === null) return 'null';
+  const t = typeof obj;
+  // Non-JSON-representable values would silently collide (NaN->null,
+  // undefined->'undefined'), which lets distinct signed payloads verify
+  // identically. Reject them outright - signatures must not cover them.
+  if (t === 'number' && !Number.isFinite(obj))
+    fail('canonicalize: non-finite number');
+  if (t === 'undefined' || t === 'function' || t === 'symbol' || t === 'bigint')
+    fail(`canonicalize: non-JSON value (${t})`);
+  if (t !== 'object') return JSON.stringify(obj);
   if (Array.isArray(obj)) return `[${obj.map(canonicalize).join(',')}]`;
   const keys = Object.keys(obj).sort();
   return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalize(obj[k])}`).join(',')}}`;
 }
 
 // Generates a project signing keypair. Returns public PEM + key id; the
-// private key is written under state/keys/ (project-local, never bundled).
+// private key is written under state/keys/ (project-local, never bundled)
+// with owner-only permissions. The public half is always re-derived from
+// the private key so a stale or swapped .pub file cannot misattribute
+// signatures.
 export function ensureProjectKeys(root, projectId) {
   const dir = join(root, 'state', 'keys');
   const privPath = join(dir, `${projectId}.ed25519.pem`);
@@ -36,13 +48,36 @@ export function ensureProjectKeys(root, projectId) {
   if (!existsSync(privPath)) {
     mkdirSync(dir, { recursive: true });
     const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-    writeFileSync(privPath, privateKey.export({ type: 'pkcs8', format: 'pem' }), 'utf8');
+    writeFileSync(privPath, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
     writeFileSync(pubPath, publicKey.export({ type: 'spki', format: 'pem' }), 'utf8');
   }
   const privatePem = readFileSync(privPath, 'utf8');
-  const publicPem = readFileSync(pubPath, 'utf8');
+  const publicPem = createPublicKey(privatePem).export({ type: 'spki', format: 'pem' });
+  if (!existsSync(pubPath) || readFileSync(pubPath, 'utf8') !== publicPem)
+    writeFileSync(pubPath, publicPem, 'utf8');
   const key_id = createHash('sha256').update(publicPem).digest('hex').slice(0, 16);
   return { privatePem, publicPem, key_id, privPath, pubPath };
+}
+
+// Returns the project's signing material if the keypair already exists,
+// else null. Unlike ensureProjectKeys this never generates keys - used by
+// audit signing, which must degrade to unsigned entries on copies that
+// (correctly) hold no private keys.
+export function loadProjectSigningKey(root) {
+  try {
+    const reg = JSON.parse(readFileSync(join(root, 'state', 'registry.json'), 'utf8'));
+    const pid = reg && reg.project && reg.project.project_id;
+    if (!pid) return null;
+    const privPath = join(root, 'state', 'keys', `${pid}.ed25519.pem`);
+    const pubPath = join(root, 'state', 'keys', `${pid}.ed25519.pub`);
+    if (!existsSync(privPath) || !existsSync(pubPath)) return null;
+    const privatePem = readFileSync(privPath, 'utf8');
+    const publicPem = createPublicKey(privatePem).export({ type: 'spki', format: 'pem' });
+    return {
+      privatePem, publicPem,
+      key_id: createHash('sha256').update(publicPem).digest('hex').slice(0, 16),
+    };
+  } catch { return null; }
 }
 
 export function createScopeManifest(fields) {

@@ -1,27 +1,58 @@
 // giant-audit.mjs - hash-chained append-only audit log. Each entry commits
 // to the previous entry's hash, so silent edits or deletions break the
-// chain detectably. Separate from events.jsonl: events are coordination
-// metadata; audit is accountability metadata.
+// chain detectably. Where the project signing key is available, entries are
+// additionally Ed25519-signed over their full content - the hash chain
+// alone is forgeable by anyone who can rewrite the file (recompute every
+// hash), so signing is what makes rewriting HISTORY require the key.
+//
+// A signed head anchor (<log>.head) records the latest seq+hash under the
+// project key: truncating the tail requires forging a signature, not just
+// deleting lines.
+//
+// Separate from events.jsonl: events are coordination metadata; audit is
+// accountability metadata.
 
 import {
-  readFileSync, existsSync, mkdirSync, openSync, writeSync, fsyncSync,
-  closeSync, rmSync,
+  readFileSync, writeFileSync, existsSync, mkdirSync, openSync, writeSync,
+  fsyncSync, closeSync, rmSync, statSync,
 } from 'node:fs';
 import { dirname } from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, sign, verify } from 'node:crypto';
 import { canonicalize } from './giant-scope.mjs';
 
 const GENESIS = '0'.repeat(64);
+// A writelock older than this is a crash leftover, not a live writer -
+// break it rather than DoS every future append.
+const STALE_LOCK_MS = 5 * 60 * 1000;
 
 function fail(message) {
   throw new Error(`giant-audit: ${message}`);
 }
 
+// Chain hash: legacy field set, unchanged for backward compatibility with
+// chains written before signing existed. The signature (sig) covers the
+// FULL entry, so fields outside this set are still tamper-evident wherever
+// entries are signed.
 function entryHash(e) {
   return createHash('sha256').update(canonicalize({
     seq: e.seq, ts: e.ts, actor: e.actor, action: e.action,
     target: e.target, prev_hash: e.prev_hash,
   })).digest('hex');
+}
+
+// Signature covers every field except sig itself - splicing an extra key
+// into an entry invalidates it.
+function entrySignature(e, privatePem) {
+  const { sig, ...rest } = e;
+  return sign(null, Buffer.from(canonicalize(rest)), privatePem).toString('hex');
+}
+
+function verifyEntrySignature(e, publicPem) {
+  if (!e.sig) return null;
+  const { sig, ...rest } = e;
+  try {
+    return verify(null, Buffer.from(canonicalize(rest)), publicPem, Buffer.from(sig, 'hex'));
+  } catch { return false; }
 }
 
 export function readAudit(path) {
@@ -40,27 +71,46 @@ export function readAudit(path) {
   return { entries, dropped };
 }
 
-export function appendAudit(path, { actor, action, target, ts } = {}) {
-  if (typeof actor !== 'string' || !actor.trim()) fail('actor required');
-  if (typeof action !== 'string' || !action.trim()) fail('action required');
-  // Exclusive lock serializes read-modify-write so concurrent appends
-  // cannot fork the chain.
+function acquireLock(path) {
   const lock = `${path}.writelock`;
   let lfd;
   try { lfd = openSync(lock, 'wx'); }
-  catch { fail(`locked: ${lock} exists (concurrent audit writer)`); }
+  catch {
+    try {
+      if (Date.now() - statSync(lock).mtimeMs > STALE_LOCK_MS) {
+        rmSync(lock, { force: true });
+        lfd = openSync(lock, 'wx');
+      }
+    } catch { /* fall through to fail */ }
+    if (lfd === undefined) fail(`locked: ${lock} exists (concurrent audit writer)`);
+  }
+  return { lock, lfd };
+}
+
+// signingKey: {privatePem, key_id} - entries are signed when available.
+// Copies that hold no private key (imported worker copies) append unsigned
+// entries, which verifiers count separately.
+export function appendAudit(path, { actor, action, target, ts, signingKey = null } = {}) {
+  if (typeof actor !== 'string' || !actor.trim()) fail('actor required');
+  if (typeof action !== 'string' || !action.trim()) fail('action required');
+  // The lock file lives next to the log - its parent may not exist yet on
+  // a fresh root (ENOENT would otherwise masquerade as contention).
+  mkdirSync(dirname(path), { recursive: true });
+  // Exclusive lock serializes read-modify-write so concurrent appends
+  // cannot fork the chain.
+  const { lock, lfd } = acquireLock(path);
   try {
     writeSync(lfd, `${process.pid}\n`);
     closeSync(lfd);
   } catch (e) { try { rmSync(lock, { force: true }); } catch { /* noop */ } throw e; }
   try {
-    return appendLocked(path, { actor, action, target, ts });
+    return appendLocked(path, { actor, action, target, ts, signingKey });
   } finally {
     rmSync(lock, { force: true });
   }
 }
 
-function appendLocked(path, { actor, action, target, ts }) {
+function appendLocked(path, { actor, action, target, ts, signingKey }) {
   const { entries } = readAudit(path);
   const prev = entries.length ? entries[entries.length - 1] : null;
   const e = {
@@ -70,23 +120,69 @@ function appendLocked(path, { actor, action, target, ts }) {
     prev_hash: prev ? prev.hash : GENESIS,
   };
   e.hash = entryHash(e);
+  if (signingKey && signingKey.privatePem) {
+    e.signer = signingKey.key_id;
+    e.sig = entrySignature(e, signingKey.privatePem);
+  }
   mkdirSync(dirname(path), { recursive: true });
   const fd = openSync(path, 'a');
   try {
     writeSync(fd, JSON.stringify(e) + '\n');
     fsyncSync(fd);
   } finally { closeSync(fd); }
+  // Signed head anchor: the latest seq+hash, so tail truncation is
+  // detectable without an external anchor. Unsigned on keyless copies -
+  // still catches naive truncation even though it is forgeable there.
+  const head = { seq: e.seq, hash: e.hash };
+  if (signingKey && signingKey.privatePem)
+    head.sig = sign(null, Buffer.from(canonicalize(head)), signingKey.privatePem).toString('hex');
+  try { writeFileSync(`${path}.head`, JSON.stringify(head) + '\n', 'utf8'); }
+  catch { /* head anchor is advisory - never block the append itself */ }
   return e;
 }
 
-// Replays the chain; returns { ok, checked, first_bad_seq }.
-export function verifyAudit(path) {
-  const { entries } = readAudit(path);
-  let prev = GENESIS;
+// Replays the chain. Options:
+//   publicPem - when provided, every signed entry is signature-checked
+//               against it (unsigned entries are counted, not failed:
+//               imported copies legitimately append them).
+// Returns { ok, checked, first_bad_seq, signed, unsigned, sig_failures,
+//           dropped, truncated }.
+export function verifyAudit(path, { publicPem = null } = {}) {
+  const { entries, dropped } = readAudit(path);
+  let prev = GENESIS, signed = 0, unsigned = 0, sig_failures = 0;
   for (const e of entries) {
     if (e.prev_hash !== prev || entryHash(e) !== e.hash)
-      return { ok: false, checked: e.seq, first_bad_seq: e.seq };
+      return { ok: false, checked: e.seq, first_bad_seq: e.seq,
+               signed, unsigned, sig_failures, dropped, truncated: false };
+    if (e.sig) {
+      signed++;
+      if (publicPem && verifyEntrySignature(e, publicPem) === false) {
+        sig_failures++;
+        return { ok: false, checked: e.seq, first_bad_seq: e.seq,
+                 signed, unsigned, sig_failures, dropped, truncated: false };
+      }
+    } else unsigned++;
     prev = e.hash;
   }
-  return { ok: true, checked: entries.length, first_bad_seq: null };
+  // Head anchor: if a sibling <log>.head exists, the last entry must match
+  // it - otherwise the tail was truncated (or the log appended around the
+  // audit API).
+  let truncated = false;
+  const headPath = `${path}.head`;
+  if (existsSync(headPath)) {
+    try {
+      const head = JSON.parse(readFileSync(headPath, 'utf8'));
+      const last = entries[entries.length - 1];
+      truncated = !last || last.seq !== head.seq || last.hash !== head.hash;
+      if (head.sig && publicPem) {
+        const { sig, ...rest } = head;
+        if (!verify(null, Buffer.from(canonicalize(rest)), publicPem, Buffer.from(sig, 'hex')))
+          truncated = true;
+      }
+    } catch { truncated = true; }
+  }
+  return {
+    ok: !truncated && sig_failures === 0, checked: entries.length,
+    first_bad_seq: null, signed, unsigned, sig_failures, dropped, truncated,
+  };
 }

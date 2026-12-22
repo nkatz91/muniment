@@ -1,0 +1,2 @@
+# gitleaks fingerprints are line-ending sensitive
+.gitleaksignore text eol=lf

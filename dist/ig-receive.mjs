@@ -5,11 +5,13 @@
 //   node ig-receive.mjs <bundle.igb.json> <target-dir> [--pin <key_id> --pubkey <pem-file>] [--confirm]
 //
 // Flow: verify checksums -> verify Ed25519 signature -> require pinned
-// signer key (out-of-band trust) -> require --confirm -> restore files
-// with per-file hash verification -> print recovery report.
-// Refuses on any integrity failure. Writes nothing before all checks pass.
+// signer key (out-of-band trust) -> require --confirm -> unseal -> validate
+// EVERY payload -> restore files -> print recovery report.
+// Refuses on any integrity failure; every payload is validated before a
+// single file is written (only the --pin keystore write precedes checks,
+// and it IS the pinning ceremony).
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
 import {
   createHash, verify, createPrivateKey, createPublicKey,
@@ -47,9 +49,11 @@ function openSealed(sealed, privatePem) {
   } catch (e) { fail(`ECDH failed - wrong delivery key? (${e.message})`); }
   const key = Buffer.from(hkdfSync('sha256', secret,
     Buffer.from(sealed.salt, 'base64'), 'irongiant-seal/1.0', 32));
+  const tag = Buffer.from(sealed.tag, 'base64');
+  if (tag.length !== 16) fail('seal auth tag is not 128-bit - refusing');
   try {
-    const d = createDecipheriv('aes-256-gcm', key, Buffer.from(sealed.nonce, 'base64'));
-    d.setAuthTag(Buffer.from(sealed.tag, 'base64'));
+    const d = createDecipheriv('aes-256-gcm', key, Buffer.from(sealed.nonce, 'base64'), { authTagLength: 16 });
+    d.setAuthTag(tag);
     return JSON.parse(Buffer.concat([d.update(Buffer.from(sealed.data, 'base64')), d.final()]).toString('utf8'));
   } catch { fail('decryption failed - ciphertext tampered or wrong delivery key'); }
 }
@@ -59,6 +63,21 @@ let body;
 try { body = JSON.parse(readFileSync(bundlePath, 'utf8')); }
 catch (e) { fail(`cannot read bundle: ${e.message}`); }
 if (body.format !== BUNDLE_FORMAT) fail(`unsupported format '${body.format}'`);
+if (!body.sections || typeof body.sections !== 'object'
+    || !body.checksums || typeof body.checksums !== 'object')
+  fail('bundle is missing sections or checksums');
+
+// An unlisted section would ride in un-hashed; a checksum without a
+// section has nothing to verify. Require exact key-set equality.
+const sKeys = Object.keys(body.sections).sort();
+const cKeys = Object.keys(body.checksums).sort();
+if (sKeys.join('') !== cKeys.join('')) fail('sections/checksums key mismatch - tampered bundle');
+for (const k of ['events', 'audit'])
+  if (body.sections[k] != null && !Array.isArray(body.sections[k]))
+    fail(`section '${k}' is not an array`);
+for (const k of ['registry', 'launcher', 'files', 'acl', 'scope'])
+  if (body.sections[k] != null && typeof body.sections[k] !== 'object')
+    fail(`section '${k}' is not an object`);
 
 for (const [k, want] of Object.entries(body.checksums || {})) {
   if (sha256(canonicalize(body.sections[k])) !== want)
@@ -100,6 +119,8 @@ if (grant) {
   const { signature: gsig, ...unsignedGrant } = grant;
   if (!verify(null, Buffer.from(canonicalize(unsignedGrant)), pinned.public_pem, Buffer.from(gsig, 'hex')))
     fail('license grant signature invalid - forged or corrupted');
+  if (grant.project_id !== body.project_id)
+    fail(`license grant is for project '${grant.project_id}', not '${body.project_id}'`);
   if (grant.expires_at && Date.now() > Date.parse(grant.expires_at))
     fail(`license expired ${grant.expires_at}`);
   console.log(`license: serial ${grant.serial}, licensee ${grant.licensee.id}, rights [${(grant.rights || []).join(', ')}]${grant.expires_at ? `, expires ${grant.expires_at}` : ''}`);
@@ -110,10 +131,46 @@ if (!wantConfirm) {
   process.exit(2);
 }
 
-// Sealed payloads need the delivery key BEFORE anything is written.
+// Sealed payloads open BEFORE anything is written - a wrong delivery key
+// must not leave a half-restored project behind.
 const isSealedBundle = body.sections.contents && body.sections.contents.alg === SEAL_ALG;
 if (isSealedBundle && dkIdx < 0)
   fail('bundle payload is sealed to the licensee delivery key - re-run with --delivery-key <your-x25519.pem>');
+let contents = body.sections.contents || {};
+if (isSealedBundle) {
+  contents = openSealed(contents, readFileSync(resolve(flags[dkIdx + 1]), 'utf8'));
+  console.log('payload unsealed with delivery key');
+}
+if (contents !== null && (typeof contents !== 'object' || Array.isArray(contents)))
+  fail('contents section is malformed');
+
+// Validate EVERY embedded file before any write: containment, per-entry
+// hash, manifest membership, and forbidden target segments. 'state',
+// '.git' and 'node_modules' segments are refused - a crafted rel like
+// 'state\trusted-keys.json' could otherwise overwrite the pinning store
+// written above and self-authorize future bundles.
+const FORBIDDEN_SEGMENT = new Set(['state', '.git', 'node_modules']);
+const resolvedTarget = resolve(targetRoot);
+const manifest = (body.sections.files && body.sections.files.files) || {};
+const prepared = [], bad = [];
+for (const [rel, entry] of Object.entries(contents || {})) {
+  const segments = String(rel).split(/[\\/]/).filter(Boolean);
+  if (!segments.length || segments.some((s) => FORBIDDEN_SEGMENT.has(s.toLowerCase()))) {
+    bad.push(`${rel}: forbidden target path`); continue;
+  }
+  if (!entry || typeof entry.b64 !== 'string' || typeof entry.sha256 !== 'string') {
+    bad.push(`${rel}: malformed entry`); continue;
+  }
+  const abs = resolve(join(resolvedTarget, ...segments));
+  if (!abs.startsWith(resolvedTarget + sep)) { bad.push(`${rel}: escapes root`); continue; }
+  const data = Buffer.from(entry.b64, 'base64');
+  if (sha256(data) !== entry.sha256) { bad.push(`${rel}: hash mismatch`); continue; }
+  if (Object.keys(manifest).length && (!manifest[rel] || manifest[rel].sha256 !== entry.sha256)) {
+    bad.push(`${rel}: not in signed manifest`); continue;
+  }
+  prepared.push({ rel, abs, data });
+}
+if (bad.length) fail(`embedded payload refused: ${bad.slice(0, 8).join('; ')}`);
 
 // --- write state + restore content -------------------------------------------
 const stateDir = join(targetRoot, 'state');
@@ -164,35 +221,40 @@ if (body.sections.description) {
 if (body.sections.acl)
   writeFileSync(join(stateDir, 'acl.json'), JSON.stringify(body.sections.acl, null, 2) + '\n', 'utf8');
 
-const resolvedTarget = resolve(targetRoot);
-const manifest = (body.sections.files && body.sections.files.files) || {};
-// Sealed bundles: the payload is ciphertext bound to the licensee's
-// delivery key - a forwarded bundle is useless to anyone else.
-let contents = body.sections.contents || {};
-if (isSealedBundle) {
-  contents = openSealed(contents, readFileSync(resolve(flags[dkIdx + 1]), 'utf8'));
-  console.log('payload unsealed with delivery key');
-}
-const restored = [], tampered = [];
-for (const [rel, entry] of Object.entries(contents)) {
-  // Manifest rels are canonical '\'-separated - rebuild with the
-  // platform separator or POSIX writes a literal-backslash filename.
-  const abs = resolve(join(resolvedTarget, ...String(rel).split(/[\\/]/)));
-  if (!abs.startsWith(resolvedTarget + sep)) { tampered.push(`${rel}: escapes root`); continue; }
-  const data = Buffer.from(entry.b64, 'base64');
-  if (sha256(data) !== entry.sha256 || (manifest[rel] && manifest[rel].sha256 !== entry.sha256)) {
-    tampered.push(rel); continue;
-  }
+// Write the pre-validated payloads; realpath the parent dir after mkdir so
+// a pre-existing symlink or junction inside the target can't escape it.
+const realTarget = realpathSync(resolvedTarget);
+const restored = [];
+for (const { rel, abs, data } of prepared) {
   mkdirSync(dirname(abs), { recursive: true });
+  const realDir = realpathSync(dirname(abs));
+  if (realDir !== realTarget && !realDir.startsWith(realTarget + sep))
+    fail(`restore target escaped via link: '${rel}'`);
   writeFileSync(abs, data);
   restored.push(rel);
 }
-if (tampered.length) fail(`embedded file hash/path mismatch: ${tampered.join(', ')}`);
 
 writeFileSync(join(stateDir, 'import-report.json'), JSON.stringify({
   imported_at: new Date().toISOString(), signer_key_id: body.signer.key_id,
   restored, manifest_paths: Object.keys(manifest),
 }, null, 2) + '\n', 'utf8');
+
+// Verify the imported audit chain as written - a receiver should know
+// whether the history it just accepted is internally intact.
+const auditLines = existsSync(join(stateDir, 'audit.jsonl'))
+  ? readFileSync(join(stateDir, 'audit.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean) : [];
+let prevHash = '0'.repeat(64), auditOk = true, auditCount = 0;
+for (const line of auditLines) {
+  try {
+    const e = JSON.parse(line);
+    const h = sha256(canonicalize({
+      seq: e.seq, ts: e.ts, actor: e.actor, action: e.action,
+      target: e.target, prev_hash: e.prev_hash,
+    }));
+    if (e.prev_hash !== prevHash || h !== e.hash) { auditOk = false; break; }
+    prevHash = e.hash; auditCount++;
+  } catch { auditOk = false; break; }
+}
 
 // --- recovery report -----------------------------------------------------------
 const embeddedSet = new Set(Object.keys(contents));
@@ -202,6 +264,7 @@ const nextTask = tasks.find((t) => t.status === 'active') || tasks.find((t) => t
 const report = {
   project_id: body.project_id, target: targetRoot,
   files_restored: restored.length, files_missing: missing,
+  audit_chain: auditOk ? `verified (${auditCount} entries)` : 'BROKEN - history was tampered or rehashed',
   locker_tools_required: ((body.sections.acl && body.sections.acl.locker_tools) || [])
     .filter((t) => t.required).map((t) => t.tool_id),
   next_action: nextTask ? `task ${nextTask.task_id}: ${nextTask.name} (${nextTask.status})` : 'no tasks',

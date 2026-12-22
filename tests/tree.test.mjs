@@ -35,7 +35,12 @@ test('tree persists; admin authenticates; bad password fails', () => {
     assert.match(tok, /^igt_/);
     assert.throws(
       () => authenticate(t, dir, { user_id: 'nate', password: 'wrong' }),
-      /bad credentials/,
+      /invalid credentials/,
+    );
+    // unknown users get the same message - no user enumeration
+    assert.throws(
+      () => authenticate(t, dir, { user_id: 'ghost', password: 'x' }),
+      /invalid credentials/,
     );
     // passwords never stored in clear
     assert.ok(!JSON.stringify(loadTree(dir)).includes(APW));
@@ -235,14 +240,16 @@ test('checkout tokens expire; sweep releases the project and audits', () => {
     saveTree(tree, dir);
     const tok = authenticate(tree, dir, { user_id: 'nate', password: APW });
     const co = checkout(tree, dir, tok, 'ttl-p', { ttlMs: 1000 });
+    // checkout/checkin now run on a fresh locked load - reload to observe
+    const t2 = loadTree(dir);
     // token live now, dead in the future
-    assert.equal(verifyCheckout(tree, co.checkout_token).project_id, 'ttl-p');
+    assert.equal(verifyCheckout(t2, co.checkout_token).project_id, 'ttl-p');
     const future = Date.now() + 5000;
-    assert.throws(() => verifyCheckout(tree, co.checkout_token, future), /checkout expired/);
+    assert.throws(() => verifyCheckout(t2, co.checkout_token, future), /checkout expired/);
     // sweep releases the hold so someone else can check out
-    const released = sweepExpiredCheckouts(tree, dir, future);
+    const released = sweepExpiredCheckouts(t2, dir, future);
     assert.equal(released.length, 1);
-    assert.equal(tree.projects['ttl-p'].state, 'available');
+    assert.equal(t2.projects['ttl-p'].state, 'available');
     const entries = verifyAudit(join(dir, 'state', 'audit.jsonl'));
     assert.ok(entries.ok);
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -268,8 +275,10 @@ test('cumulative disclosure cap: piecemeal reconstruction refused', () => {
     // first checkout: 4 files allowed (all public) but cap is 50% of manifest...
     // manifest includes the 4 files -> serving all 4 = 100% > 50% -> refused immediately
     assert.throws(() => checkout(tree, dir, wTok, 'piecemeal'), /cumulative disclosure limit/);
-    // loosen cap: now allowed; ledger records the union
+    // loosen cap: now allowed; ledger records the union. checkout reads
+    // fresh locked state - persist the cap change first.
     tree.projects['piecemeal'].disclosure_cap = 1;
+    saveTree(tree, dir);
     const co = checkout(tree, dir, wTok, 'piecemeal');
     checkin(tree, dir, co.checkout_token);
     const ledger = loadDisclosure(dir);

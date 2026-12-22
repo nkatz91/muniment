@@ -2,14 +2,20 @@
 // belong to each project, by content hash. Verification reports changed,
 // missing, and unexpected files.
 
-import { readdirSync, statSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readdirSync, statSync, readFileSync, realpathSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 
 // state/ is excluded: it has its own integrity systems (audit chain,
 // signatures, registry validation) and mutates on every operation, which
-// would be pure drift noise in a file manifest.
-const ALWAYS_EXCLUDE = new Set(['node_modules', '.git', 'state']);
+// would be pure drift noise in a file manifest. The rest are secret-bearing
+// locations that must never enter a manifest at any tier.
+const ALWAYS_EXCLUDE = new Set([
+  'node_modules', '.git', 'state',
+  '.ssh', '.aws', '.gnupg', '.azure', '.config\\gcloud', 'secrets', '.giant',
+]);
+// Secret-shaped names: env files, key/cert material, ssh private keys.
+const SECRET_NAME_RE = /^\.env|\.(pem|key|p12|pfx|jks|keystore|asc)$|^id_(rsa|ed25519|ecdsa|dsa)/i;
 
 // Content sensitivity tiers (lowest to highest). A worker's effective tier
 // comes from clearance (viewer->public, operator->internal, admin->
@@ -18,28 +24,46 @@ export const TIERS = ['public', 'internal', 'confidential', 'restricted'];
 
 export function tierForPath(relPath, policy = []) {
   const norm = String(relPath).replaceAll('/', '\\').toLowerCase();
-  let tier = 'internal'; // default for anything unclassified
+  let tier = null;
   for (const rule of policy) {
     const pat = String(rule.pattern).replaceAll('/', '\\').toLowerCase();
+    let hit = false;
     if (pat.endsWith('\\**') || pat.endsWith('**')) {
       const base = pat.replace(/\*+$/, '').replace(/\\+$/, '');
-      if (norm === base || norm.startsWith(base + '\\')) tier = rule.tier;
+      if (norm === base || norm.startsWith(base + '\\')) hit = true;
     } else if (pat.endsWith('*')) {
-      if (norm.startsWith(pat.slice(0, -1))) tier = rule.tier;
-    } else if (norm === pat) tier = rule.tier;
+      if (norm.startsWith(pat.slice(0, -1))) hit = true;
+    } else if (norm === pat) hit = true;
+    // Most restrictive matching rule wins: a broad low-tier pattern can
+    // never demote a path another rule raised. Unmatched paths keep the
+    // 'internal' default - matching rules may still open visibility
+    // (public) below it.
+    if (hit && (tier === null || TIERS.indexOf(rule.tier) > TIERS.indexOf(tier)))
+      tier = rule.tier;
   }
+  if (tier === null) return 'internal';
   return TIERS.includes(tier) ? tier : 'internal';
 }
 
 export function scanProjectFiles(root, { exclude = [], policy = [] } = {}) {
   const files = {};
   const skip = new Set([...ALWAYS_EXCLUDE, ...exclude]);
+  const realRoot = realpathSync(root);
   function walk(dir) {
     for (const ent of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, ent.name);
       const rel = relative(root, full).replaceAll('/', '\\');
-      if (skip.has(ent.name) || skip.has(rel)) continue;
-      if (ent.isDirectory()) { walk(full); continue; }
+      if (skip.has(ent.name) || skip.has(rel) || SECRET_NAME_RE.test(ent.name)) continue;
+      // Symlinks/junctions can point OUTSIDE the project root - never
+      // follow them (a junction's rel path still looks in-project).
+      if (ent.isSymbolicLink()) continue;
+      if (ent.isDirectory()) {
+        try {
+          const rp = realpathSync(full);
+          if (rp !== realRoot && !rp.startsWith(realRoot + sep)) continue;
+        } catch { continue; }
+        walk(full); continue;
+      }
       if (!ent.isFile()) continue;
       const data = readFileSync(full);
       files[rel] = {

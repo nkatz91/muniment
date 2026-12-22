@@ -1,0 +1,8 @@
+# Accepted risks - local dev keys, untracked, pending encryption-at-rest.
+# Track in SECURITY.md; do NOT add entries for anything committed to git.
+state/keys/iron-giant.ed25519.pem:private-key:1
+state/keys/delivery.x25519.pem:private-key:1
+# Deliberate scanner canaries in the hardening regression tests - fake
+# values that exist to prove the secret scanner catches them.
+tests/hardening.test.mjs:jwt:216
+tests/hardening.test.mjs:generic-api-key:217

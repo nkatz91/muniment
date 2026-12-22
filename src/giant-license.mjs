@@ -11,7 +11,7 @@
 import { createHash, sign, verify, randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { canonicalize } from './giant-scope.mjs';
+import { canonicalize, loadProjectSigningKey } from './giant-scope.mjs';
 import { appendAudit } from './giant-audit.mjs';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -38,6 +38,8 @@ export function issueGrant({ privatePem, key_id }, {
   if (!licensee || !licensee.id) fail('licensee.id required');
   for (const r of rights)
     if (!GRANT_RIGHTS.includes(r)) fail(`unknown right '${r}'`);
+  if (expires_at != null && Number.isNaN(Date.parse(expires_at)))
+    fail(`unparseable expires_at '${expires_at}'`);
   const issued_at = new Date().toISOString();
   const grant = {
     grant_id: `igg_${randomBytes(8).toString('hex')}`,
@@ -66,8 +68,11 @@ export function verifyGrantSignature(grant, publicPem) {
 
 export function grantStatus(grant, at = Date.now()) {
   if (!grant) return { live: false, reason: 'no grant' };
-  if (grant.expires_at && at > Date.parse(grant.expires_at))
-    return { live: false, reason: `expired ${grant.expires_at}` };
+  if (grant.expires_at) {
+    const exp = Date.parse(grant.expires_at);
+    if (Number.isNaN(exp)) return { live: false, reason: 'unparseable expires_at' };
+    if (at > exp) return { live: false, reason: `expired ${grant.expires_at}` };
+  }
   return { live: true };
 }
 
@@ -97,6 +102,7 @@ export function recordAcceptance(root, grant, { accepted_by = null } = {}) {
   appendAudit(auditPath(root), {
     actor: lic.accepted_by, action: 'license-accepted',
     target: `${grant.project_id}:${grant.serial}`,
+    signingKey: loadProjectSigningKey(root),
   });
   return lic;
 }
@@ -117,6 +123,13 @@ export function assertReexportAllowed(root) {
   const trusted = existsSync(trustedPath) ? JSON.parse(readFileSync(trustedPath, 'utf8')) : { keys: {} };
   const pinned = trusted.keys[lic.grant.licensor];
   if (!pinned) fail(`cannot verify license: licensor key '${lic.grant.licensor}' not pinned`);
+  // The grant must belong to THIS project - a live grant for some other
+  // project (e.g. a stale or foreign license.json) confers no rights here.
+  try {
+    const reg = JSON.parse(readFileSync(join(root, 'state', 'registry.json'), 'utf8'));
+    if (lic.grant.project_id !== reg.project.project_id)
+      fail(`license grant is for project '${lic.grant.project_id}', not '${reg.project.project_id}'`);
+  } catch (e) { if (/^giant-license:/.test(e.message)) throw e; fail(`cannot bind license to project: ${e.message}`); }
   assertGrant(lic.grant, pinned.public_pem, { right: 'redistribute' });
   return true;
 }

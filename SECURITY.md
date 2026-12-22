@@ -62,3 +62,18 @@ few days; if confirmed, a fix lands before any public disclosure.
 - Denial of service against the localhost-only dashboard, or issues
   that require `GIANT_DASH_TOKEN` to be unset on a deliberately shared
   machine.
+
+## Known accepted risks
+
+- **Signing keys are plaintext at rest** (`state/keys/*.ed25519.pem`,
+  mode 0600). They never enter git or bundles, but anyone with filesystem
+  access can read them. Passphrase encryption at rest plus a dev/release
+  key separation ceremony is planned; until then these paths are
+  allowlisted in `.gitleaksignore`.
+- **`max_holders` is declared but not enforced** - holder coordination
+  needs a shared registry (planned attestation service).
+- **No freshness/anti-rollback on bundles** - a legitimately signed older
+  bundle replays cleanly. `exported_at` is signed and logged for audit.
+- **Imported copies append unsigned audit entries** - they hold no
+  private key by design; verifiers report unsigned counts rather than
+  treating them as authentic.
