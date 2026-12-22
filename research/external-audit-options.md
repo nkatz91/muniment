@@ -92,7 +92,31 @@ the natural vendors; platform PTaaS is the wrong shape.
   (Intigriti survey), so platform + VDP together capture the most
   reports.
 
-## 3. Sequenced recommendation
+## 3. In-kind compensation — trading licenses for reviews (owner offer)
+
+Nate's offer: time-bound subscriptions at varied sizes to accredited
+auditors who help. Assessment:
+
+- **Works for**: independent security researchers in-domain — the
+  self-hosted license-server authors (Keygate, seatkey, Keyfern
+  ecosystem), agent-governance builders, freelance pentesters who ship
+  client deliverables, university security labs. They are the auditor
+  pool AND the customer segment; a Deliverable-tier year is real
+  compensation to them.
+- **Doesn't work for**: boutique/enterprise firms (payroll businesses —
+  they need the product free *anyway* to audit it) and CPA attest firms
+  (AICPA independence rules bar non-fee compensation — SOC 2 must stay
+  cash-only).
+- **Independence hygiene**: a license paid *as compensation* should be
+  disclosed in any public report. Cleaner shape: grant audit access
+  free (required regardless), pay cash/OSTIF-funded for the review
+  itself, and separately offer researchers normal seats *as users*.
+- **Mechanism already exists**: `issueInvite` → eval-grade plan →
+  TTL'd grant mints scoped, time-boxed auditor seats natively —
+  including grants restricted to the trust-boundary modules under
+  review.
+
+## 4. Sequenced recommendation
 
 | Phase | Action | Cost |
 | --- | --- | --- |
