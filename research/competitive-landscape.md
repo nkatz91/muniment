@@ -205,6 +205,16 @@ coherent.
   verify/receive funnel, CLA guidance, change-date/license picks,
   enforcement precedent (OpenTofu C&D) — plus ready-to-paste grant
   wording.
+- `research/name-audit.md` — trademark + namespace audit: IRON GIANT
+  is a live Warner Bros USPTO mark in class 9 (unownable ceiling);
+  Steel Trap survives legal but the metaphor argues against the
+  free-reader posture; screened candidate table (muniment, chopmark,
+  tallystick, assaymark, privymark, chartulary, gavelock) with live
+  npm/GitHub/domain availability.
+- `research/market-positioning.md` — market map (freelance disputes,
+  source-code escrow adjacency, agent-governance growth), ranked
+  differentiators, ICP table, channel-ranked marketing plan, and the
+  launch sequence tied to the license/name decisions.
 
 ## Sources (key)
 
