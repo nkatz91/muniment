@@ -46,7 +46,7 @@ Sending proprietary code or project state to a contractor, external agent, or li
 - **Intro:** Every verified handoff object in Iron Giant is a **traveler** — a sealed, serialized, licensed bundle carrying project state, scope, and receipts from one machine to another. Every stage produces a verifiable record.
 
 1. **Seal**
-   `ig send` packages a traveler from project state and optional file contents (`--content`), running an export-time secret scan that refuses credential-shaped content. When `--delivery-pub` is provided, traveler contents are sealed to the recipient's X25519 delivery key (ephemeral ECDH, HKDF-SHA256, AES-256-GCM). A forwarded traveler is ciphertext and self-incriminating; passing it on without the recipient's private key yields nothing readable.
+   `ig send` packages an anonymized traveler from project state and optional file contents (`--content`), running an export-time secret scan that refuses credential-shaped content. Exports are anonymized so travelers carry zero human identity. Forensic watermarking makes every copy attributable and every leak provable — not theft-proof. When `--delivery-pub` is provided, traveler contents are sealed to the recipient's X25519 delivery key (ephemeral ECDH, HKDF-SHA256, AES-256-GCM). A forwarded traveler is ciphertext and self-incriminating; passing it on without the recipient's private key yields nothing readable.
 
 2. **License**
    Every transfer can carry a serialized, Ed25519-signed grant declaring the licensor key, licensee identity, rights (`use`, `work`, `export`, `redistribute`), `max_holders`, serial number, and expiry. On the receiving machine, `--confirm` writes a hash-chained `license-accepted` entry into the local audit log. Re-export from a licensed copy refuses unless the grant includes `redistribute`. When a grant names a `registry_url`, the copy registers its holder seat against `ig-sink`; over-cap licensees receive no receipt and run unattested and attributable.
@@ -60,13 +60,15 @@ Sending proprietary code or project state to a contractor, external agent, or li
 - **Heading:** Built for receipts, not cloud lock-in
 
 - **Local-first, zero dependencies.** Runs on Node 22+ builtins only. No cloud control plane, no telemetry, no `npm install`. Suitable for regulated or air-gapped environments where SaaS control planes cannot go.
-- **Tamper-evident audit with external anchoring.** Every action appends to a hash-chained JSONL log. Publishing signed chain-head attestations to `ig-sink` (or any HTTP endpoint you control) makes history rewriting or truncation detectable; the sink enforces monotonic sequences and refuses rollbacks.
-- **Bounded access during active work.** Checkout tokens (`igc_`) expire on TTL and fail closed. A cumulative-disclosure ledger tracks the union of paths served to each worker across checkouts and refuses requests that would cross the project's `disclosure_cap`. A per-worker trust ledger scores verdict history (`trusted`, `watched`, `untrusted`).
-- **Separated release and dev keys.** `ig keys --release` separates the licensor identity used to sign bundles and grants from the everyday dev key used for routine audit entries. Private keys can be encrypted at rest with scrypt-derived AES-256-GCM (`ig keys --encrypt`).
+- **Forensic watermarking and anonymized travelers.** Every copy is attributable and every leak is provable — without claiming theft-proofing. Exports are anonymized so travelers carry zero human identity.
+- **Five-tier access and governed tool locker.** Role-based access spans five tiers (`viewer`, `operator`, `admin`, `master`, `owner`), with `admin` roles scoped per project. Organization-level tools sit behind a governed tool locker with four-eyes approval.
+- **Deterministic intake and signed scope changes.** A deterministic intake analyzer drafts manifests for human sign-off ("the machine proposes, a human signs"), and scope updates move through a signed scope-change workflow.
+- **Project lifecycle, spend budgets, and bounded checkouts.** Explicit project lifecycle states pair with three-currency spend budgets, TTL checkout tokens (`igc_`) that fail closed, a cumulative-disclosure ledger enforcing `disclosure_cap`, and per-worker trust scoring (`trusted`, `watched`, `untrusted`).
+- **Tamper-evident audit and separated keys.** Every action appends to a hash-chained JSONL log with monotonic external anchoring to `ig-sink` (rollbacks refused). `ig keys --release` separates the licensor identity from the everyday dev key, and `ig keys --encrypt` arms private keys at rest with scrypt-derived AES-256-GCM.
 
 ### Section 4: Honest boundary (Trust Model)
 - **Heading:** What Iron Giant enforces — and what it does not
-- **Body:** Iron Giant governs cooperation and makes violations attributable. It does not physically prevent misuse by a party holding plaintext or private keys. A licensee who already holds decrypted files cannot be physically stopped from copying them, and `ig-sink` records who holds an attested seat rather than bricking unattested copies. Instead, every bundle, grant, acceptance, and seat registration is serialized, signed, and auditable.
+- **Body:** We do not stop screenshots; we make copies provable. Iron Giant governs cooperation and makes violations attributable — it is not theft-proof and does not physically prevent misuse by a party holding plaintext or private keys. A licensee who already holds decrypted files cannot be physically stopped from copying them, and `ig-sink` records who holds an attested seat rather than bricking unattested copies. Instead, every traveler, watermark, grant, acceptance, and seat registration is serialized, provable, and auditable.
 - **Link:** Read the full threat model in the FAQ (`/faq`)
 
 ### Bottom CTA
@@ -260,8 +262,14 @@ node ig.mjs anchor --publish https://your-sink-host/anchor
 
 ### Threat Model & Honest Boundaries
 
-**Q: Can Iron Giant stop a licensee from copying plaintext files once they unseal a bundle?**
-No. Iron Giant governs cooperation and makes violations attributable; it does not physically prevent misuse by a party holding plaintext. Once a recipient decrypts a sealed bundle with their own delivery key, the files are readable on their machine. What Iron Giant provides is a serialized, signed grant, a hash-chained `license-accepted` record, and attributable provenance back to the grant serial and licensee identity.
+**Q: Can Iron Giant stop a licensee from copying plaintext files or taking screenshots once they unseal a traveler?**
+No. We do not stop screenshots; we make copies provable. Iron Giant governs cooperation and makes violations attributable — it is not theft-proof and does not physically prevent misuse by a party holding plaintext. Once a recipient decrypts a sealed traveler with their own delivery key, the files are readable on their machine. What Iron Giant provides is forensic watermarking ("every copy attributable, every leak provable"), a serialized signed grant, and a hash-chained `license-accepted` record.
+
+**Q: Do exported travelers carry human identity?**
+No. Exports are anonymized so travelers carry zero human identity.
+
+**Q: How do access tiers, tool permissions, and scope changes work?**
+Iron Giant enforces five-tier access (`viewer`, `operator`, `admin`, `master`, `owner`), where `admin` roles are project-scoped. Organization-level tools are gated by a governed tool locker requiring four-eyes approval. A deterministic intake analyzer drafts project manifests for human sign-off ("the machine proposes, a human signs"), and updates to a project's scope go through a signed scope-change workflow alongside explicit project lifecycle states and three-currency spend budgets.
 
 **Q: Is Iron Giant DRM?**
 No. DRM attempts to physically restrict what a user can do with plaintext on their own hardware. Iron Giant does not use obfuscation, kernel drivers, or remote kill switches, and it does not brick unattested copies. It enforces cooperative rules (signature verification, trust pinning, re-export refusal without `redistribute`, checkout TTLs, disclosure caps) and produces tamper-evident receipts.
@@ -354,7 +362,9 @@ Every security-adjacent claim in the copy above mapped to its proven basis and t
 | 10 | Landing / Trust Model & FAQ | Iron Giant governs cooperation and makes violations attributable; it does not physically prevent misuse by a party holding plaintext or private keys. | `docs/website-brief.md` HARD RULE + `SECURITY.md` "What does not count". | Canonical boundary language reused verbatim; explicitly rejects "DRM". | PASS |
 | 11 | Docs & FAQ | Signing keys are plaintext (`0600`) until `ig keys --encrypt` / `--release` is run; locked keys fail loudly for grant/send/anchor and degrade routine audit to unsigned entries. | `SECURITY.md` Known accepted risks + `giant-keys.mjs`. | Honest disclosure of default at-rest key state and fallback behavior. | PASS |
 | 12 | Docs & FAQ | Out-of-band `key_id` fingerprint verification is a human responsibility; legitimately signed older bundles replay cleanly (`exported_at` is signed/logged). | `SECURITY.md` "What does not count" + Known accepted risks. | No overclaiming of automatic trust or bundle freshness/anti-rollback. | PASS |
-| 13 | Global Tone Check | Zero exclamation points, zero hype words ("revolutionary", etc.), zero fear language, zero invented prices. | Audited across all 5 pages. | All prices use `[PRICE_*]` placeholders; tone matches audit reports. | PASS |
+| 13 | Landing / Pipeline, Differentiators & FAQ | Forensic watermarking ("every copy attributable, every leak provable") and anonymized travelers carrying zero human identity. | Owner-approved feature surface update. | Explicitly paired with "not theft-proof" and "we do not stop screenshots; we make copies provable." | PASS |
+| 14 | Landing / Differentiators & FAQ | Five-tier access (`viewer`/`operator`/`admin`/`master`/`owner`, project-scoped admins), four-eyes governed tool locker, signed scope-change workflow, deterministic intake analyzer ("the machine proposes, a human signs"), project lifecycle states, three-currency spend budgets. | Owner-approved feature surface update. | Describes deterministic human-in-the-loop governance, not autonomous enforcement or physical prevention. | PASS |
+| 15 | Global Tone Check | Zero exclamation points, zero hype words ("revolutionary", etc.), zero fear language, zero invented prices. | Audited across all 5 pages. | All prices use `[PRICE_*]` placeholders; tone matches audit reports. | PASS |
 
 ---
 
