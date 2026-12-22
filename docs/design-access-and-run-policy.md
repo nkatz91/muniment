@@ -260,15 +260,60 @@ RESOLVED:
    agent work may ship verbatim; tools export as capabilities only;
    real data travels only via admin-downloaded flagged records.**
 
-STILL OPEN:
-6. **Are capability names themselves exportable?** `shell`/`network-read`
-   are generic, but a rare capability in the manifest could still hint at
-   infra. Options: export capabilities always / only `required` ones /
-   none.
-7. **`recommendation` on decisions — required or optional?** If a worker
-   reports `decision` without a recommendation under `auto-skip`, park or
-   generic-proceed? Recommend: park — no recommendation means no basis
-   for the machine to choose.
-8. **Performance "time" fidelity** — session-bound time is a proxy
-   (8h TTL). Acceptable as "signed-in time," or do you want activity-
-   heartbeat accounting (worker threads ping on progress)?
+STILL OPEN (researched — recommendations below, owner sign-off needed):
+
+6. **Are capability names themselves exportable?**
+   RESEARCH: capability/tool enumeration is a recognized attack surface.
+   Bright Security rates "MCP Tool Inventory Disclosure" a *Medium*
+   finding — enumerated tool names enable targeted prompt injection
+   ("exact tool names are far more likely to succeed than generic
+   attempts"), capability-priority attack paths, and infra inference.
+   Context matters: our exposure is a licensed receiver, not an
+   unauthenticated endpoint — lower severity — but the enum names
+   (`shell`, `network-read`) are low-entropy; the leak is in the
+   *combination* (`credentials`+`deploy`+`payment` sketches a payments
+   pipeline).
+   RECOMMENDATION: export **`required` capabilities only**, collapse
+   optional tools to a count. Functional reason: `assessNeeds` needs the
+   required set for the machine-readiness report on the receiver's side —
+   it can't work with zero manifest. Optional-tool shape is the part
+   that's pure disclosure with no receiver need.
+
+7. **`decision` with no `recommendation` under auto-skip?**
+   RESEARCH: unanimous industry consensus is **fail closed**.
+   AWS Well-Architected Agentic AI Lens (AGENTREL02-BP05): ambiguous
+   cases escalate to reviewers or "fall back to safe defaults," never
+   proceed. Microsoft Agent Governance Toolkit ADR-0030:
+   `require_approval` is a *suspended* decision — "fail closed on
+   timeout, malformed responses"; "an uncertain result becomes
+   indeterminate and escalates instead of being retried blindly."
+   Rowset's HITL model: approve/edit/reject/expire — indeterminate
+   escalates.
+   RECOMMENDATION: **park** (fail closed), tagged `indeterminate` and
+   surfaced as needing human review — the same escalated-not-retried
+   shape the frameworks converge on. A worker that can't recommend has
+   no business being auto-approved.
+
+8. **Performance "time" fidelity?**
+   RESEARCH — two bodies of evidence:
+   (a) *Technical:* WakaTime's model — heartbeats on file-change/save +
+   every 2min typing; durations computed from gaps against a configurable
+   timeout (default 15m; they tell billers to raise it to ~30m because
+   typing-time ≠ work-time). Precision is ±16ms on Windows, but an
+   ActivityWatch-vs-WakaTime side-by-side logged 52m vs 1h47m for the
+   same day — honest trackers disagree >2x because *definitions* drive
+   the number, not resolution. Session-bound time isn't "wrong," it's a
+   different (coarser, defensible) definition.
+   (b) *Legal:* GDPR Art. 88 + WP29 Opinion 2/2017 — workplace monitoring
+   must be *least intrusive* and proportionate. Germany §87 BetrVG:
+   works-council co-determination is *required* before deploying tech
+   designed to monitor employee performance. France: CSE must be
+   consulted first. Spain *requires* working-hours registration — but
+   that's attendance, not surveillance. Fine-grained heartbeats push the
+   product toward the regulated-surveillance end for EU customers.
+   RECOMMENDATION: **two-tier.** Ship session-bound (signed-in) +
+   deliverable-time (active→terminal, already meaningful) as the default
+   — coarse, defensible, proportionate. Add `performance_heartbeats` as
+   an opt-in per-project flag (`sensitive` class, doc-noted that EU
+   deployment may need works-council consultation). Default stays
+   legal-safe; fidelity is an informed admin choice.
