@@ -216,7 +216,49 @@ switch (cmd) {
       out(L.returnTool(tree, ROOT, token, {
         tool_id: args[1] || fail('usage: ig locker return <tool-id>'),
       }));
-    } else fail('usage: ig locker <list|declare|approve|refuse-tool|request|decide|checkout|return>');
+    } else if (sub === 'seal') {
+      // ig locker seal <tool-id> --text <s> | --file <f>   (owner / master for org tools)
+      const M = await import('./src/giant-materialize.mjs');
+      const text = flag('--text')
+        || (flag('--file') ? (await import('node:fs')).readFileSync(resolve(flag('--file')), 'utf8')
+          : fail('usage: ig locker seal <tool-id> --text <secret> | --file <path>'));
+      out(M.sealMaterial(tree, ROOT, token, {
+        tool_id: args[1] || fail('usage: ig locker seal <tool-id> --text|--file'),
+        plaintext: text,
+      }));
+    } else if (sub === 'register-key') {
+      // ig locker register-key [--pub <path>] - publish your delivery pubkey to the tree
+      const M = await import('./src/giant-materialize.mjs');
+      const pubPath = flag('--pub') || join(ROOT, 'state', 'keys', 'delivery.x25519.pub');
+      const { readFileSync } = await import('node:fs');
+      out(M.registerDeliveryKey(tree, ROOT, token, { publicPem: readFileSync(pubPath, 'utf8') }));
+    } else if (sub === 'materialize') {
+      // the ceremony: hold the tool + 2FA + delivery key -> sealed grant
+      const M = await import('./src/giant-materialize.mjs');
+      out(M.materialize(tree, ROOT, token, {
+        tool_id: args[1] || fail('usage: ig locker materialize <tool-id> --project <id> --totp <code>'),
+        project_id: flag('--project') || fail('--project required'),
+        second_factor: flag('--totp') || fail('--totp required - materialization is a 2FA ceremony'),
+        keyPass: flag('--key-pass'), ttlMs: flag('--ttl') ? +flag('--ttl') : undefined,
+      }));
+    } else if (sub === 'revoke') {
+      const M = await import('./src/giant-materialize.mjs');
+      out(M.revokeMaterial(tree, ROOT, token, {
+        tool_id: args[1] || fail('usage: ig locker revoke <tool-id> <grant-id> [--reason s]'),
+        grant_id: args[2] || fail('grant id required'),
+        reason: flag('--reason') || '',
+      }));
+    } else if (sub === 'grants') {
+      const M = await import('./src/giant-materialize.mjs');
+      out(M.materialGrants(tree, token, { tool_id: args[1] || null }));
+    } else if (sub === 'open') {
+      // ig locker open <tool-id> - decrypt your live grant's material locally
+      const M = await import('./src/giant-materialize.mjs');
+      out({ material: M.openGrantMaterial(tree, ROOT, token, {
+        tool_id: args[1] || fail('usage: ig locker open <tool-id>'),
+        keyPass: flag('--key-pass'),
+      }) });
+    } else fail('usage: ig locker <list|declare|approve|refuse-tool|request|decide|checkout|return|seal|register-key|materialize|revoke|grants|open>');
     break;
   }
   case 'comment': {

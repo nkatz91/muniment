@@ -22,7 +22,7 @@ function fail(message) {
   throw new Error(`giant-locker-gov: ${message}`);
 }
 
-function lockerOf(tree) {
+export function lockerOf(tree) {
   if (!tree.locker) tree.locker = { tools: {}, requests: {} };
   if (!tree.locker.tools) tree.locker.tools = {};
   if (!tree.locker.requests) tree.locker.requests = {};
