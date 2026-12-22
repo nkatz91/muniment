@@ -304,6 +304,25 @@ switch (cmd) {
     } else fail('usage: ig changelog <view|download|retention|sweep>');
     break;
   }
+  case 'perf': {
+    // ig perf report <user>|team|comment <user> --text "..." -u u -p pw
+    const P = await import('./src/giant-performance.mjs');
+    const t = await treeModules();
+    const tree = t.loadTree(ROOT);
+    const token = await authenticateUser(tree, ROOT);
+    const sub = args[0];
+    if (sub === 'report') {
+      out(P.userReport(tree, ROOT, token, { user_id: args[1] || fail('usage: ig perf report <user>') }));
+    } else if (sub === 'team') {
+      out(P.teamReport(tree, ROOT, token, {}));
+    } else if (sub === 'comment') {
+      out(P.addManagerComment(tree, ROOT, token, {
+        user_id: args[1] || fail('usage: ig perf comment <user> --text "..."'),
+        text: flag('--text') || fail('--text required'),
+      }));
+    } else fail('usage: ig perf <report <user>|team|comment <user> --text s>');
+    break;
+  }
   case 'demo': run('scripts/demo-loop.mjs', args); break;
   case 'serve': run('src/giant-serve.mjs', args); break;
   case 'launch': run('src/giant-launch.mjs', args); break;
