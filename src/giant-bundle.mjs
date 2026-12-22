@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
 import { createHash, sign, verify } from 'node:crypto';
-import { canonicalize, ensureProjectKeys } from './giant-scope.mjs';
+import { canonicalize, ensureProjectKeys, loadLicensorKeys } from './giant-scope.mjs';
 import { loadRegistry, validateRegistry } from './giant-identity.mjs';
 import { replay } from './giant-events.mjs';
 import { loadLauncher } from './giant-launcher.mjs';
@@ -122,14 +122,17 @@ export function scanForSecrets(text) {
 export function exportBundle(root, {
   includeContent = false, allowedPaths = null,
   maxFileBytes = 256 * 1024, maxTotalBytes = 10 * 1024 * 1024,
-  license = null,
+  license = null, keyPass = null,
 } = {}) {
   // A licensed copy without 'redistribute' cannot mint new bundles.
   assertReexportAllowed(root);
   const registryPath = join(root, 'state', 'registry.json');
   const registry = loadRegistry(registryPath);
-  const { publicPem, privatePem, key_id } = ensureProjectKeys(
-    root, registry.project.project_id,
+  // Bundles are signed by the LICENSOR identity - the release key when
+  // one exists, else the project key. A locked key fails loudly here;
+  // exporting is never silent-degraded.
+  const { publicPem, privatePem, key_id } = loadLicensorKeys(
+    root, registry.project.project_id, { passphrase: keyPass },
   );
 
   const scopePath = join(root, 'state', 'scope.json');
@@ -200,6 +203,16 @@ export function exportBundle(root, {
     checksums,
     sections,
   };
+  // When the bundle signer is the release key, attest the everyday dev
+  // signing key alongside it: audit entries on this copy are signed by
+  // the dev key, and the receiver needs its public half to verify them.
+  // The pinned bundle signature vouches for the association.
+  const devPubPath = join(root, 'state', 'keys', `${registry.project.project_id}.ed25519.pub`);
+  if (existsSync(devPubPath)) {
+    const devPem = readFileSync(devPubPath, 'utf8');
+    const devId = sha256(devPem).slice(0, 16);
+    if (devId !== key_id) body.signer.dev_key = { key_id: devId, public_pem: devPem };
+  }
   // Sign the checksum block - proves origin without embedding the key.
   const payload = canonicalize({ format: BUNDLE_FORMAT, checksums, exported_at: body.exported_at });
   body.signature = sign(null, Buffer.from(payload), privatePem).toString('hex');
@@ -331,6 +344,18 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
       sealed: isSealed(body.sections.contents),
       reason: 'key pinned; final human confirmation required',
     };
+  }
+
+  // Associated dev signing key: attested by the pinned signer (it shipped
+  // inside the signed bundle). Pin it so imported audit entries signed by
+  // the dev key verify. A conflicting pin means substitution - refuse.
+  if (body.signer.dev_key && body.signer.dev_key.public_pem) {
+    pinSignerKey(trustedPath, {
+      key_id: body.signer.dev_key.key_id,
+      public_pem: body.signer.dev_key.public_pem,
+      project_id: body.project_id,
+      note: 'associated signing key attested by bundle signer',
+    });
   }
 
   // license grant: if the bundle carries one, its signature must verify

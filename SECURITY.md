@@ -65,11 +65,17 @@ few days; if confirmed, a fix lands before any public disclosure.
 
 ## Known accepted risks
 
-- **Signing keys are plaintext at rest** (`state/keys/*.ed25519.pem`,
-  mode 0600). They never enter git or bundles, but anyone with filesystem
-  access can read them. Passphrase encryption at rest plus a dev/release
-  key separation ceremony is planned; until then these paths are
-  allowlisted in `.gitleaksignore`.
+- **Signing keys may be plaintext at rest** (`state/keys/*.ed25519.pem`,
+  mode 0600) until the operator runs `ig keys --encrypt --key-pass <pw>`
+  and `ig keys --release --key-pass <pw>`. Armor exists: scrypt-derived
+  AES-256-GCM envelopes (`IG ENCRYPTED PRIVATE KEY`), unlocked via
+  `--key-pass` or `GIANT_KEY_PASSPHRASE`; locked keys fail loudly for
+  grant/send/anchor and degrade routine audit signing to unsigned
+  entries. A release key (`<pid>.release`) separates the licensor
+  identity (bundles + grants) from the everyday dev key (audit). Until
+  the ceremony is run, the plaintext paths stay allowlisted in
+  `.gitleaksignore` - and the passphrase itself is out of scope for
+  filesystem attackers.
 - **`max_holders` is declared but not enforced** - holder coordination
   needs a shared registry (planned attestation service).
 - **No freshness/anti-rollback on bundles** - a legitimately signed older

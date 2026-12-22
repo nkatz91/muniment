@@ -12,6 +12,10 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { SLUG_PATTERN } from './giant-identity.mjs';
+import {
+  encryptKeyPem, isEncryptedKey, loadPrivateKeyPem, keyIsLocked,
+  resolvePassphrase,
+} from './giant-keys.mjs';
 
 export const SCOPE_SCHEMA = 'scope/1.0';
 const FORBIDDEN_MANIFEST_FIELDS = new Set(['private_key', 'secret', 'token', 'password']);
@@ -38,20 +42,23 @@ export function canonicalize(obj) {
 
 // Generates a project signing keypair. Returns public PEM + key id; the
 // private key is written under state/keys/ (project-local, never bundled)
-// with owner-only permissions. The public half is always re-derived from
+// with owner-only permissions - armored when a passphrase is supplied
+// (see giant-keys.mjs). The public half is always re-derived from
 // the private key so a stale or swapped .pub file cannot misattribute
 // signatures.
-export function ensureProjectKeys(root, projectId) {
+export function ensureProjectKeys(root, projectId, { passphrase } = {}) {
   const dir = join(root, 'state', 'keys');
   const privPath = join(dir, `${projectId}.ed25519.pem`);
   const pubPath = join(dir, `${projectId}.ed25519.pub`);
   if (!existsSync(privPath)) {
     mkdirSync(dir, { recursive: true });
     const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-    writeFileSync(privPath, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+    writeFileSync(privPath,
+      passphrase ? encryptKeyPem(pem, passphrase) : pem, { mode: 0o600 });
     writeFileSync(pubPath, publicKey.export({ type: 'spki', format: 'pem' }), 'utf8');
   }
-  const privatePem = readFileSync(privPath, 'utf8');
+  const privatePem = loadPrivateKeyPem(privPath, { passphrase });
   const publicPem = createPublicKey(privatePem).export({ type: 'spki', format: 'pem' });
   if (!existsSync(pubPath) || readFileSync(pubPath, 'utf8') !== publicPem)
     writeFileSync(pubPath, publicPem, 'utf8');
@@ -62,8 +69,10 @@ export function ensureProjectKeys(root, projectId) {
 // Returns the project's signing material if the keypair already exists,
 // else null. Unlike ensureProjectKeys this never generates keys - used by
 // audit signing, which must degrade to unsigned entries on copies that
-// (correctly) hold no private keys.
-export function loadProjectSigningKey(root) {
+// (correctly) hold no private keys. An encrypted key with no resolvable
+// passphrase returns {locked:true} so callers can tell "absent" from
+// "present but sealed".
+export function loadProjectSigningKey(root, { passphrase } = {}) {
   try {
     const reg = JSON.parse(readFileSync(join(root, 'state', 'registry.json'), 'utf8'));
     const pid = reg && reg.project && reg.project.project_id;
@@ -71,7 +80,8 @@ export function loadProjectSigningKey(root) {
     const privPath = join(root, 'state', 'keys', `${pid}.ed25519.pem`);
     const pubPath = join(root, 'state', 'keys', `${pid}.ed25519.pub`);
     if (!existsSync(privPath) || !existsSync(pubPath)) return null;
-    const privatePem = readFileSync(privPath, 'utf8');
+    if (keyIsLocked(privPath) && !resolvePassphrase(passphrase)) return { locked: true };
+    const privatePem = loadPrivateKeyPem(privPath, { passphrase });
     const publicPem = createPublicKey(privatePem).export({ type: 'spki', format: 'pem' });
     return {
       privatePem, publicPem,
@@ -80,7 +90,27 @@ export function loadProjectSigningKey(root) {
   } catch { return null; }
 }
 
-export function createScopeManifest(fields) {
+// ---- dev/release key separation ---------------------------------------------
+// The project key signs routine operations (audit entries, anchors). The
+// RELEASE key is the licensor identity: it signs bundles and mints grants,
+// and should be encrypted with its own passphrase - a compromised dev
+// machine cannot mint licenses without it.
+
+export function ensureReleaseKeys(root, projectId, { passphrase } = {}) {
+  return ensureProjectKeys(root, `${projectId}.release`, { passphrase });
+}
+
+// The licensor signing identity: the release key when one exists, else
+// the project key (single-identity setups). Throws (never silently
+// downgrades) when the key is locked and no passphrase resolves.
+export function loadLicensorKeys(root, projectId, { passphrase } = {}) {
+  const relPriv = join(root, 'state', 'keys', `${projectId}.release.ed25519.pem`);
+  const id = existsSync(relPriv) ? `${projectId}.release` : projectId;
+  const keys = ensureProjectKeys(root, id, { passphrase });
+  return { ...keys, is_release: id !== projectId };
+}
+
+export function createScopeManifest(fields = {}) {
   for (const k of Object.keys(fields)) {
     if (FORBIDDEN_MANIFEST_FIELDS.has(k))
       fail(`forbidden field '${k}' in manifest`);

@@ -15,6 +15,7 @@
 //   node ig.mjs verify <dir>              context integrity audit (imported copy)
 //   node ig.mjs probe <dir>               workability probe (imported copy)
 //   node ig.mjs anchor [--publish <url>]  sign + record (+ publish) chain-head attestation
+//   node ig.mjs keys [--delivery | --encrypt --key-pass <pw> | --release --key-pass <pw>]
 //   node ig.mjs test                      run the full suite
 
 import { spawnSync } from 'node:child_process';
@@ -131,18 +132,18 @@ switch (cmd) {
     const { writeBundle } = await import('./src/giant-bundle.mjs');
     const outPath = args[0];
     if (!outPath) fail('usage: ig export <out.igb.json> [--content]');
-    out(writeBundle(ROOT, resolve(outPath), { includeContent: has('--content') }));
+    out(writeBundle(ROOT, resolve(outPath), { includeContent: has('--content'), keyPass: flag('--key-pass') }));
     break;
   }
 
   case 'grant': {
     const { issueGrant } = await import('./src/giant-license.mjs');
-    const { ensureProjectKeys } = await import('./src/giant-scope.mjs');
+    const { loadLicensorKeys } = await import('./src/giant-scope.mjs');
     const { loadRegistry } = await import('./src/giant-identity.mjs');
     const licenseeId = args[0];
-    if (!licenseeId) fail('usage: ig grant <licensee-id> [--rights a,b] [--ttl <ms>] [--delivery-pub <pem>]');
+    if (!licenseeId) fail('usage: ig grant <licensee-id> [--rights a,b] [--ttl <ms>] [--delivery-pub <pem>] [--key-pass <pw>]');
     const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
-    const { privatePem, key_id } = ensureProjectKeys(ROOT, reg.project.project_id);
+    const { privatePem, key_id } = loadLicensorKeys(ROOT, reg.project.project_id, { passphrase: flag('--key-pass') });
     const { readFileSync } = await import('node:fs');
     const grant = issueGrant({ privatePem, key_id }, {
       project_id: reg.project.project_id,
@@ -164,15 +165,15 @@ switch (cmd) {
     // bundle + signer pubkey + exact pin instructions.
     const { exportBundle } = await import('./src/giant-bundle.mjs');
     const { issueGrant } = await import('./src/giant-license.mjs');
-    const { ensureProjectKeys } = await import('./src/giant-scope.mjs');
+    const { loadLicensorKeys } = await import('./src/giant-scope.mjs');
     const { loadRegistry } = await import('./src/giant-identity.mjs');
     const { readFileSync } = await import('node:fs');
     const outdir = args[0];
     const licensee = flag('--licensee');
     if (!outdir || !licensee)
-      fail('usage: ig send <outdir> --licensee <id> [--content] [--delivery-pub <pem>] [--ttl <ms>] [--rights a,b]');
+      fail('usage: ig send <outdir> --licensee <id> [--content] [--delivery-pub <pem>] [--ttl <ms>] [--rights a,b] [--key-pass <pw>]');
     const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
-    const { privatePem, publicPem, key_id } = ensureProjectKeys(ROOT, reg.project.project_id);
+    const { privatePem, publicPem, key_id } = loadLicensorKeys(ROOT, reg.project.project_id, { passphrase: flag('--key-pass') });
     const grant = issueGrant({ privatePem, key_id }, {
       project_id: reg.project.project_id,
       licensee: {
@@ -184,7 +185,7 @@ switch (cmd) {
       ttl_ms: flag('--ttl') ? Number(flag('--ttl')) : undefined,
     });
     const { bundle, findings } = exportBundle(ROOT, {
-      includeContent: has('--content'), license: grant,
+      includeContent: has('--content'), license: grant, keyPass: flag('--key-pass'),
     });
     if (findings.length) fail(`refusing to send: ${findings.join('; ')}`);
     const dir = resolve(outdir);
@@ -210,7 +211,7 @@ switch (cmd) {
     const { ensureProjectKeys } = await import('./src/giant-scope.mjs');
     const { loadRegistry } = await import('./src/giant-identity.mjs');
     const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
-    const { privatePem, key_id } = ensureProjectKeys(ROOT, reg.project.project_id);
+    const { privatePem, key_id } = ensureProjectKeys(ROOT, reg.project.project_id, { passphrase: flag('--key-pass') });
     const att = attestAnchor(ROOT, { project_id: reg.project.project_id, privatePem, key_id });
     recordAnchor(ROOT, att);
     const url = flag('--publish');
@@ -224,15 +225,51 @@ switch (cmd) {
   }
 
   case 'keys': {
-    // Recipient-side: mint a delivery keypair for sealed bundles.
+    // Key management: --delivery mints a recipient delivery keypair,
+    // --encrypt encrypts every plaintext key at rest, --release creates
+    // the separate licensor keypair that signs bundles and grants.
+    // Bare `ig keys` lists status.
     const { generateDeliveryKeypair } = await import('./src/giant-seal.mjs');
-    const kp = generateDeliveryKeypair();
+    const { encryptKeysDir, isEncryptedKey } = await import('./src/giant-keys.mjs');
+    const { readdirSync, readFileSync } = await import('node:fs');
     const dir = join(ROOT, 'state', 'keys');
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'delivery.x25519.pem'), kp.privatePem, 'utf8');
-    writeFileSync(join(dir, 'delivery.x25519.pub'), kp.publicPem, 'utf8');
-    out({ private: join(dir, 'delivery.x25519.pem'), public: join(dir, 'delivery.x25519.pub'),
-          note: 'share ONLY the .pub - it goes in the grant as delivery_pubkey' });
+    const pass = flag('--key-pass') || process.env.GIANT_KEY_PASSPHRASE || null;
+    if (has('--delivery')) {
+      const kp = generateDeliveryKeypair();
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'delivery.x25519.pem'),
+        pass ? (await import('./src/giant-keys.mjs')).encryptKeyPem(kp.privatePem, pass) : kp.privatePem, 'utf8');
+      writeFileSync(join(dir, 'delivery.x25519.pub'), kp.publicPem, 'utf8');
+      out({ private: join(dir, 'delivery.x25519.pem'), public: join(dir, 'delivery.x25519.pub'),
+            note: 'share ONLY the .pub - it goes in the grant as delivery_pubkey' });
+      break;
+    }
+    if (has('--encrypt')) {
+      if (!pass) fail('ig keys --encrypt needs --key-pass <passphrase> or GIANT_KEY_PASSPHRASE');
+      const done = encryptKeysDir(dir, pass);
+      out({ encrypted: done,
+            note: done.length
+              ? 'signing now needs --key-pass or GIANT_KEY_PASSPHRASE; audit falls back to unsigned entries without it'
+              : 'no plaintext private keys found' });
+      break;
+    }
+    if (has('--release')) {
+      const { ensureReleaseKeys } = await import('./src/giant-scope.mjs');
+      const { loadRegistry } = await import('./src/giant-identity.mjs');
+      const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
+      const k = ensureReleaseKeys(ROOT, reg.project.project_id, { passphrase: pass });
+      out({ release_key_id: k.key_id, path: k.privPath, encrypted: Boolean(pass),
+            note: 'grant/send/export now sign with this licensor identity; audit still uses the dev key' });
+      break;
+    }
+    const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.pem')) : [];
+    out({
+      keys: files.map((f) => ({
+        file: f,
+        encrypted: isEncryptedKey(readFileSync(join(dir, f), 'utf8')),
+      })),
+      note: 'ig keys --delivery [--key-pass] | --encrypt --key-pass <pw> | --release [--key-pass <pw>]',
+    });
     break;
   }
 
@@ -247,6 +284,6 @@ switch (cmd) {
   send <outdir> --licensee <id> [--content] [--delivery-pub pem]
   receive <bundle> <dir> [--pin k --pubkey f] [--confirm]
   verify <dir> | probe <dir>
-  keys (mint delivery keypair) | anchor [--publish url] | test`);
+  keys [--delivery | --encrypt --key-pass pw | --release --key-pass pw] | anchor [--publish url] | test`);
     process.exit(cmd ? 1 : 0);
 }

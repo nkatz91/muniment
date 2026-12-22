@@ -112,6 +112,22 @@ if (!pinned || pinned.public_pem !== body.signer.public_pem) {
   console.log(`  --pin ${body.signer.key_id} --pubkey <sender-pubkey.pem>`);
   process.exit(2);
 }
+// Associated dev signing key: attested by the pinned signer (it shipped
+// inside the signed bundle). Pin it so imported audit entries signed by
+// the dev key verify. A conflicting pin means substitution - refuse.
+if (body.signer.dev_key && body.signer.dev_key.public_pem) {
+  const dk = body.signer.dev_key;
+  if (sha256(dk.public_pem).slice(0, 16) !== dk.key_id)
+    fail('associated dev key id does not match its public key');
+  const existing = trusted.keys[dk.key_id];
+  if (existing && existing.public_pem !== dk.public_pem)
+    fail(`associated dev key ${dk.key_id} conflicts with an existing pin - possible substitution`);
+  trusted.keys[dk.key_id] = {
+    public_pem: dk.public_pem, project_id: body.project_id,
+    note: 'associated signing key attested by bundle signer',
+    pinned_at: new Date().toISOString(),
+  };
+}
 // --- license grant (if the bundle carries one) -------------------------------
 const grant = body.sections && body.sections.grant;
 if (grant) {

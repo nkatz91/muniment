@@ -6,3 +6,5 @@ state/keys/delivery.x25519.pem:private-key:1
 # values that exist to prove the secret scanner catches them.
 tests/hardening.test.mjs:jwt:216
 tests/hardening.test.mjs:generic-api-key:217
+# Format documentation, not key material - the armor marker in a comment.
+src/giant-keys.mjs:private-key:4

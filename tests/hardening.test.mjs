@@ -1,4 +1,4 @@
-// hardening.test.mjs - regression coverage for the internal security
+﻿// hardening.test.mjs - regression coverage for the internal security
 // audit findings: signed audit chain + truncation anchor, restore-path
 // containment, TOTP replay/2FA enforcement, canonicalize strictness,
 // expanded secret patterns, most-restrictive tier resolution.
@@ -244,5 +244,74 @@ test('scanProjectFiles never inventories secret-shaped paths', () => {
     assert.ok(!m.files['.env']);
     assert.ok(!m.files['server.pem']);
     assert.ok(!Object.keys(m.files).some((r) => r.startsWith('.ssh')));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('key armor: encrypted PEM round-trips and requires the passphrase', async () => {
+  const { encryptKeyPem, decryptKeyPem, isEncryptedKey } = await import('../src/giant-keys.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'giant-keys-'));
+  try {
+    const { privatePem } = ensureProjectKeys(dir, 'iron-giant');
+    const armored = encryptKeyPem(privatePem, 'correct horse');
+    assert.ok(isEncryptedKey(armored));
+    assert.ok(!armored.includes('BEGIN PRIVATE KEY'));
+    assert.equal(decryptKeyPem(armored, 'correct horse'), privatePem);
+    assert.throws(() => decryptKeyPem(armored, 'wrong horse'));
+    assert.throws(() => encryptKeyPem(privatePem, 'short'));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('encrypted at rest: ensureProjectKeys writes armored, loadProjectSigningKey unlocks', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'giant-keys-enc-'));
+  try {
+    mkdirSync(join(dir, 'state'), { recursive: true });
+    const reg = createRegistry({ projectId: 'iron-giant', name: 'Iron Giant', root: dir });
+    saveRegistry(reg, join(dir, 'state', 'registry.json'));
+    ensureProjectKeys(dir, 'iron-giant', { passphrase: 'vault-pw-1' });
+    const pem = readFileSync(join(dir, 'state', 'keys', 'iron-giant.ed25519.pem'), 'utf8');
+    assert.ok(!pem.includes('BEGIN PRIVATE KEY'));
+    // wrong pass -> null (dev signing degrades to unsigned rather than crash)
+    assert.equal(loadProjectSigningKey(dir, { passphrase: 'nope-wrong-pw' }), null);
+    // right pass (via env, like the CLI) signs
+    process.env.GIANT_KEY_PASSPHRASE = 'vault-pw-1';
+    try {
+      const k = loadProjectSigningKey(dir);
+      assert.ok(k.privatePem.includes('BEGIN PRIVATE KEY'));
+      const sig = sign(null, Buffer.from('x'), k.privatePem).toString('base64');
+      assert.ok(sig.length > 0);
+    } finally { delete process.env.GIANT_KEY_PASSPHRASE; }
+    // no pass and no env -> locked signal, dev signing degrades to unsigned
+    assert.equal(loadProjectSigningKey(dir).locked, true);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('dev/release separation: release key signs bundles, dev key signs audit', async () => {
+  const { ensureReleaseKeys, loadLicensorKeys } = await import('../src/giant-scope.mjs');
+  const { dir } = fullProject();
+  try {
+    const dev = ensureProjectKeys(dir, 'iron-giant');
+    const rel = ensureReleaseKeys(dir, 'iron-giant', { passphrase: 'release-pw-9' });
+    assert.notEqual(rel.key_id, dev.key_id);
+    // licensor identity = release key; unlocks only with its passphrase
+    assert.throws(() => loadLicensorKeys(dir, 'iron-giant'));
+    const l = loadLicensorKeys(dir, 'iron-giant', { passphrase: 'release-pw-9' });
+    assert.equal(l.key_id, rel.key_id);
+    // bundle attests the dev key inside signer.dev_key
+    const { bundle } = exportBundle(dir, { keyPass: 'release-pw-9' });
+    assert.equal(bundle.signer.key_id, rel.key_id);
+    assert.equal(bundle.signer.dev_key.key_id, dev.key_id);
+    // receiver pins both
+    const dest = mkdtempSync(join(tmpdir(), 'giant-keys-recv-'));
+    try {
+      mkdirSync(join(dest, 'state'), { recursive: true });
+      pinSignerKey(join(dest, 'state', 'trusted-keys.json'),
+        { key_id: rel.key_id, public_pem: bundle.signer.public_pem, project_id: 'iron-giant' });
+      const bp = join(dest, 'bundle.igb.json');
+      writeFileSync(bp, JSON.stringify(bundle), 'utf8');
+      importBundle(bp, dest, { confirmed: true });
+      const trusted = JSON.parse(readFileSync(join(dest, 'state', 'trusted-keys.json'), 'utf8'));
+      assert.ok(trusted.keys[dev.key_id]);
+      assert.equal(trusted.keys[dev.key_id].public_pem, dev.publicPem);
+    } finally { rmSync(dest, { recursive: true, force: true }); }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
