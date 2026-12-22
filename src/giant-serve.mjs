@@ -258,7 +258,10 @@ export function buildStatus(root) {
 // independently guarded - a queue the viewer can't see is null, never an
 // error. Read-only; actions stay on the CLI where the ceremony lives.
 function buildQueues(root, tree, token, user) {
-  const q = { roster: roster(tree, root) };
+  // Org-wide roster (seats, lockouts, tombstones, cap status) is admin
+  // information - a viewer sees queues they're entitled to, never the
+  // whole org's headcount.
+  const q = { roster: isAdminish(user) ? roster(tree, root) : null };
   try {
     q.moderation_pending = moderationQueue(tree, root, token).map((c) => ({
       comment_id: c.comment_id, project_id: c.project_id, task_id: c.task_id,

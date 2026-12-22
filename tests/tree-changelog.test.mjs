@@ -128,6 +128,14 @@ test('self lane: viewer sees their own restricted records in full', () => {
     // another user's self-lane doesn't contain worker's record
     const other = readChangelog(tree(), dir, aTok, { lane: 'self' });
     assert.ok(!other.entries.some((e) => e.actor === 'worker'));
+    // substring regression: 'worker' must NOT match target/actor 'coworker'
+    const t2 = tree();
+    addUser(t2, { user_id: 'coworker', kind: 'human', password: 'c-pw', clearance: 'viewer' });
+    saveTree(t2, dir);
+    const cwTok = authenticate(loadTree(dir), dir, { user_id: 'coworker', password: 'c-pw' });
+    assert.throws(() => checkout(tree(), dir, cwTok, 'proj-a'), /access denied/);
+    const self2 = readChangelog(tree(), dir, wTok, { lane: 'self' });
+    assert.ok(!self2.entries.some((e) => e.actor === 'coworker'));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

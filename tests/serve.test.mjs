@@ -92,6 +92,12 @@ test('admin endpoints: auth, add-user, assign, checkout round trip', async () =>
     assert.ok(Array.isArray(s.queues.tool_requests));
     assert.ok(Array.isArray(s.queues.scope_pending));
     assert.ok(Array.isArray(s.queues.material_grants));
+    // roster is admin information: a plain operator's queues hide it
+    const { token: wtok } = await post('/api/auth', { user_id: 'w1', password: 'wpw' });
+    const sv = await (await fetch(`${base}/api/status`,
+      { headers: { 'x-ig-session': wtok } })).json();
+    assert.equal(sv.viewer_clearance, 'operator');
+    assert.equal(sv.queues.roster, null);
   } finally {
     if (server) await new Promise((r) => server.close(r));
     rmSync(dir, { recursive: true, force: true });

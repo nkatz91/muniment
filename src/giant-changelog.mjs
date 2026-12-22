@@ -51,8 +51,12 @@ export function readChangelog(tree, root, actorToken, { limit = 200, lane = 'org
   const { user: actor } = verifySession(tree, actorToken);
   const { entries } = readAudit(auditPath(root));
   const full = seesRestricted(actor);
+  // Exact identity, never substring: 'ann' must not match target 'joann'
+  // or 'annex-grant'. Compound targets ('proj:serial:seat2') match on
+  // any exact ':'-separated segment.
   const aboutSelf = (e) => e.actor === actor.user_id
-    || (typeof e.target === 'string' && e.target.includes(actor.user_id));
+    || (typeof e.target === 'string'
+      && e.target.split(':').includes(actor.user_id));
   const view = entries
     .filter((e) => lane === 'self' ? aboutSelf(e) : true)
     .slice(-limit).map((e) => {
