@@ -6,7 +6,7 @@
 import {
   readFileSync, writeFileSync, renameSync, mkdirSync, existsSync,
   openSync, writeSync, closeSync, rmSync,
-} from 'node:fs';
+} from 'node:fs'; // roster() reads state/org-grant.json via existsSync/readFileSync
 import { join, dirname } from 'node:path';
 import {
   pbkdf2Sync, randomBytes, createHash, timingSafeEqual, createHmac,
@@ -345,6 +345,34 @@ export function removeUser(tree, root, actorToken, { user_id }) {
   saveTree(tree, root);
   signedAudit(root, { actor: actor.user_id, action: 'remove-user', target: user_id });
   return u;
+}
+
+// ---- roster: seats used vs the org's installed plan grant -----------------
+// Seat accounting counts ACTIVE HUMAN users only - agents (kind 'model')
+// never count against the package. The cap lives on the org's own
+// license grant at state/org-grant.json (vendor-signed); absent grant =
+// unlicensed local mode, cap display only.
+export function roster(tree, root) {
+  const users = Object.values(tree.users || {});
+  const humans = users.filter((u) => u.kind === 'human' && u.status === 'active').length;
+  const models = users.filter((u) => u.kind === 'model' && u.status === 'active').length;
+  const removed = users.filter((u) => u.status === 'removed').length;
+  const locked = users.filter((u) => u.status === 'locked-out').length;
+  let users_cap = null, plan = null;
+  const grantPath = join(root, 'state', 'org-grant.json');
+  if (existsSync(grantPath)) {
+    try {
+      const g = JSON.parse(readFileSync(grantPath, 'utf8'));
+      users_cap = typeof g.max_users === 'number' ? g.max_users : null;
+      plan = g.plan || g.licensee?.plan || null;
+    } catch { /* corrupt grant -> unlicensed display, never blocks */ }
+  }
+  return {
+    users_active: humans, users_cap, plan,
+    by_kind: { human: humans, model: models },
+    locked_out: locked, tombstoned: removed,
+    over_cap: users_cap !== null && humans > users_cap,
+  };
 }
 
 export function unassignProject(tree, root, actorToken, { user_id, project_id }) {

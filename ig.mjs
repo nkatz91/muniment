@@ -87,6 +87,79 @@ switch (cmd) {
     out({ added: userId, clearance: tree.users[userId].clearance });
     break;
   }
+  case 'tree': {
+    // Access management: roster, invites, cap grants, removals.
+    // Mutations authenticate as the acting user (-u/-p).
+    const t = await treeModules();
+    const tree = t.loadTree(ROOT);
+    const sub = args[0];
+    const uid = args[1];
+    const projs = flag('--projects') ? flag('--projects').split(',') : [];
+    if (!sub) fail('usage: ig tree <roster|users|invite|grant|revoke|master|remove|unassign|set-admin> ... [-u u -p pw]');
+    if (sub === 'roster') { out(t.roster(tree, ROOT)); break; }
+    if (sub === 'users') {
+      out({ users: Object.values(tree.users).map((u) => ({
+        user_id: u.user_id, kind: u.kind, clearance: u.clearance, status: u.status,
+        admin_scope: u.admin_scope, grants: u.grants, assigned: u.assigned,
+      })) });
+      break;
+    }
+    const token = await authenticateUser(tree, ROOT);
+    if (sub === 'invite') {
+      if (!uid) fail('usage: ig tree invite <user-id> [-c clearance] [--projects a,b] [--kind human|model]');
+      const inv = t.issueInvite(tree, ROOT, token, {
+        user_id: uid, kind: flag('--kind') || 'human',
+        clearance: flag('-c') || flag('--clearance') || 'viewer', projects: projs,
+      });
+      out({ invite: inv });
+    } else if (sub === 'grant') {
+      if (!uid) fail('usage: ig tree grant <user-id> --cap <cap> [--project <id>]');
+      out(t.grantCap(tree, ROOT, token, {
+        user_id: uid, cap: flag('--cap') || fail('--cap required'),
+        scope: flag('--project') || '*',
+      }));
+    } else if (sub === 'revoke') {
+      if (!uid) fail('usage: ig tree revoke <user-id> --cap <cap> [--project <id>]');
+      out(t.revokeCap(tree, ROOT, token, {
+        user_id: uid, cap: flag('--cap') || fail('--cap required'),
+        scope: flag('--project') || '*',
+      }));
+    } else if (sub === 'master') {
+      if (!uid) fail('usage: ig tree master <user-id> --acknowledge-master');
+      out(t.grantMaster(tree, ROOT, token, {
+        user_id: uid, acknowledge_master: has('--acknowledge-master'),
+      }));
+    } else if (sub === 'remove') {
+      if (!uid) fail('usage: ig tree remove <user-id>');
+      out(t.removeUser(tree, ROOT, token, { user_id: uid }));
+    } else if (sub === 'unassign') {
+      if (!uid) fail('usage: ig tree unassign <user-id> --project <id>');
+      out(t.unassignProject(tree, ROOT, token, {
+        user_id: uid, project_id: flag('--project') || fail('--project required'),
+      }));
+    } else if (sub === 'set-admin') {
+      if (!uid || !projs.length) fail('usage: ig tree set-admin <user-id> --projects a,b');
+      const u = tree.users[uid];
+      if (!u) fail(`unknown user '${uid}'`);
+      // Setting someone's admin reach is a manage-access act at '*' - a
+      // scoped admin cannot widen their own or others' administration.
+      const { verifySession, canDo, isTop } = await treeModules();
+      const { user: actor } = verifySession(tree, token);
+      if (!canDo(actor, 'manage-access', '*') && !isTop(actor))
+        fail('manage-access at global scope required to set admin scope');
+      u.clearance = 'admin';
+      u.admin_scope = projs;
+      t.saveTree(tree, ROOT);
+      const { appendAudit } = await import('./src/giant-audit.mjs');
+      const { loadProjectSigningKey } = await import('./src/giant-scope.mjs');
+      appendAudit(join(ROOT, 'state', 'audit.jsonl'), {
+        actor: actor.user_id, action: 'set-admin',
+        target: `${uid}:[${projs.join(',')}]`, signingKey: loadProjectSigningKey(ROOT),
+      });
+      out({ user_id: uid, clearance: 'admin', admin_scope: projs });
+    } else fail(`unknown tree subcommand '${sub}'`);
+    break;
+  }
   case 'demo': run('scripts/demo-loop.mjs', args); break;
   case 'serve': run('src/giant-serve.mjs', args); break;
   case 'launch': run('src/giant-launch.mjs', args); break;
