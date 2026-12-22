@@ -1,6 +1,6 @@
 # Iron Giant — Website Content Spec (Deliverable 1)
 
-Status: Draft for owner review. No code has been built; `src/` and `dist/` are untouched.
+Status: Updated with settled commercial model (Paddle MoR, invite-key gated trial, base + seats + projects pricing) and "traveler" category vocabulary. `src/` and `dist/` remain untouched.
 Prices, domain, and contact email addresses use explicit placeholders (`[PRICE_*]`, `[DOMAIN]`).
 
 ---
@@ -24,7 +24,7 @@ Prices, domain, and contact email addresses use explicit placeholders (`[PRICE_*
 ### Hero
 - **Eyebrow:** Local-first control plane · Node 22+ · Zero dependencies
 - **H1:** Ship project context and licensed work product with cryptographic receipts.
-- **Subhead:** Iron Giant is a local-first control plane and licensed-distribution system for AI-assisted work. It gives a project a verified identity, a signed scope perimeter, a tamper-evident audit chain, and a portable signed bundle that moves working context to another machine — verifiably intact and workable.
+- **Subhead:** Iron Giant is a local-first control plane and licensed-distribution system for AI-assisted work. It gives a project a verified identity, a signed scope perimeter, a tamper-evident audit chain, and a **traveler** — a portable signed handoff bundle that moves working context to another machine, verifiably intact and workable.
 - **Primary CTA:** View plans (`/pricing`)
 - **Secondary CTA:** Read the quickstart (`/docs`)
 - **Proof strip (3 compact stats):**
@@ -41,12 +41,12 @@ Prices, domain, and contact email addresses use explicit placeholders (`[PRICE_*
 **Problem 2 — Ungoverned work product**
 Sending proprietary code or project state to a contractor, external agent, or licensee usually means handing over an unattributed archive with no scope boundary, no enforceable record of acceptance, and no audit trail. If a copy drifts or turns up where it does not belong, there is no cryptographic receipt tying a grant to a recipient.
 
-### Section 2: The artifact pipeline (Seal → License → Verify)
-- **Heading:** How work product moves through Iron Giant
-- **Intro:** Work product ships as sealed, serialized, licensed artifacts. Every stage produces a verifiable record.
+### Section 2: The traveler pipeline (Seal → License → Verify)
+- **Heading:** How a traveler moves through Iron Giant
+- **Intro:** Every verified handoff object in Iron Giant is a **traveler** — a sealed, serialized, licensed bundle carrying project state, scope, and receipts from one machine to another. Every stage produces a verifiable record.
 
 1. **Seal**
-   `ig send` exports the project state and optional file contents (`--content`), running an export-time secret scan that refuses credential-shaped content. When `--delivery-pub` is provided, bundle contents are sealed to the recipient's X25519 delivery key (ephemeral ECDH, HKDF-SHA256, AES-256-GCM). A forwarded bundle is ciphertext and self-incriminating; passing it on without the recipient's private key yields nothing readable.
+   `ig send` packages a traveler from project state and optional file contents (`--content`), running an export-time secret scan that refuses credential-shaped content. When `--delivery-pub` is provided, traveler contents are sealed to the recipient's X25519 delivery key (ephemeral ECDH, HKDF-SHA256, AES-256-GCM). A forwarded traveler is ciphertext and self-incriminating; passing it on without the recipient's private key yields nothing readable.
 
 2. **License**
    Every transfer can carry a serialized, Ed25519-signed grant declaring the licensor key, licensee identity, rights (`use`, `work`, `export`, `redistribute`), `max_holders`, serial number, and expiry. On the receiving machine, `--confirm` writes a hash-chained `license-accepted` entry into the local audit log. Re-export from a licensed copy refuses unless the grant includes `redistribute`. When a grant names a `registry_url`, the copy registers its holder seat against `ig-sink`; over-cap licensees receive no receipt and run unattested and attributable.
@@ -80,29 +80,37 @@ Sending proprietary code or project state to a contractor, external agent, or li
 
 ### Header
 - **H1:** Pricing
-- **Subhead:** Subscription tiers map directly to `ig-sink` licensing plans: external audit-chain anchoring, signed grant registry, and holder seat receipts enforced by `max_holders`. The local CLI and standalone verifier tools (`ig-receive`, `ig-verify`, `ig-probe`) run locally on Node 22+ with zero dependencies.
+- **Subhead:** Paid subscriptions with no free tier. Pricing is structured as **base + seats + projects** line items covering `ig-sink` external audit-chain anchoring, signed grant registration, and holder seat receipts enforced by `max_holders`. Access to a gated trial requires an invite key.
 - **Placeholder note (internal — remove before launch):** All prices below are placeholders pending owner confirmation.
 
-### Tier Table
+### Gated Trial (Invite Key Required)
+- **Heading:** Gated trial via invite key
+- **Body:** Iron Giant does not offer an open free tier. Evaluating the full traveler and `ig-sink` licensing loop requires an invite key, entered either on this invite-key gate or directly at Paddle checkout.
+- **Form fields:** Invite key input (`IG-INVITE-...`) + `Unlock trial checkout` button (placeholder until Paddle checkout/invite validation is wired).
 
-| Feature | Eval | Membership | Deliverable |
+### Plan & Line-Item Structure (Base + Seats + Projects)
+
+| Feature | Solo | Company | 100+ Seats (Contract) |
 | --- | --- | --- | --- |
-| **Price** | `[PRICE_EVAL]` | `[PRICE_MEMBERSHIP]` | `[PRICE_DELIVERABLE]` |
-| **Active grants** | 3 | 50 | Unlimited |
-| **Seats per grant (`max_holders`)** | 1 | 5 | Unlimited |
-| **Total holder seats** | 3 | 100 | Unlimited |
+| **Base price** | `[PRICE_SOLO_BASE]` | `[PRICE_COMPANY_BASE]` | Invoiced contract (`[PRICE_CONTRACT]`) |
+| **Included seats** | 1 seat (operator) | ~10 seats | 100+ seats (custom allocation) |
+| **Included projects** | ~5 projects | ~15 projects | Custom / unlimited projects |
+| **Additional seat line item** | `[PRICE_ADDON_SEAT]` / seat | `[PRICE_ADDON_SEAT]` / seat | Custom schedule |
+| **Additional project line item** | `[PRICE_ADDON_PROJECT]` / project | `[PRICE_ADDON_PROJECT]` / project | Custom schedule |
 | **External audit anchoring (`POST /anchor`)** | Included (monotonic, rollback-refusing) | Included (monotonic, rollback-refusing) | Included (monotonic, rollback-refusing) |
 | **Grant registry (`POST /grant`)** | Included | Included | Included |
 | **Holder seat receipts (`POST /register`)** | Included | Included | Included |
 | **Plaintext project content sent to sink** | Never | Never | Never |
-| **Best for** | Evaluating the transfer and licensing loop on real hardware | Independent operators and small teams shipping work to contractors or agents | Agencies, studios, and teams distributing licensed deliverables at scale |
-| **Action** | `[CTA_EVAL: Start Eval]` | `[CTA_MEMBERSHIP: Choose Membership]` | `[CTA_DELIVERABLE: Choose Deliverable]` |
+| **Billing** | Paddle self-serve checkout | Paddle self-serve checkout | Invoiced contract (PO / net-30) |
+| **Best for** | Independent operators shipping travelers across ~5 active projects | Teams (~10 seats, ~15 projects) coordinating contractors and external agents | Organizations with 100+ seats, custom compliance, or dedicated `ig-sink` deployments |
+| **Action** | `[CTA_SOLO: Start Solo]` | `[CTA_COMPANY: Start Company]` | `[CTA_CONTRACT: Request contract]` |
 
 ### Plan Notes
+- **No free tier:** Evaluation is gated by invite keys to keep `ig-sink` anchor and registry capacity reserved for verified operators.
 - **What `ig-sink` sees:** The licensing service verifies Ed25519 signatures and stores anchor heads, signed grants, and holder receipts. It never sees plaintext project content or private keys.
 - **How seat caps work:** When a grant names a `registry_url`, receiving copies sign a registration with their Ed25519 holder key. Within `max_holders` and plan limits, the sink issues a seat receipt (a sha256 fingerprint, not a sink signature) stored in `state/registry-receipt.json`. Over-cap registrations are refused a receipt (HTTP 403); the copy is not bricked, but runs unattested and attributable.
 - **Self-hosted option:** `ig sink` (`dist/ig-sink.mjs`) can also be run on your own infrastructure with `--seed` to register project public keys and plan limits.
-- **Taxes & billing:** Checkout and global sales tax are handled by our Merchant of Record (`[MOR_PROVIDER: Lemon Squeezy / Paddle]`).
+- **Taxes & billing:** Checkout, global sales tax, and B2B invoicing are handled by **Paddle** as Merchant of Record.
 
 ### Enterprise / Custom Inquiries
 - **Heading:** Regulated or air-gapped deployment
@@ -308,13 +316,13 @@ Yes. `dist/ig-sink.mjs` is a standalone, zero-dependency Node.js HTTP server (`n
 
 ### Sales & Licensing
 - **Heading:** Plans, custom seats, and self-hosted `ig-sink`
-- **Body:** For Deliverable tier inquiries, custom `ig-sink` plan limits, or regulated-environment deployment questions, email our sales contact or use the form below.
+- **Body:** For invite-key trial requests, 100+ seat invoiced contracts, custom `ig-sink` limits, or regulated-environment deployment questions, email our sales contact or use the form below.
 - **Email:** `sales@[DOMAIN]` *(placeholder)*
 - **Form fields:**
   - Name (required)
   - Work email (required)
   - Organization / team size (optional)
-  - Topic (select: `Eval / Membership question`, `Deliverable tier`, `Self-hosted / regulated environment`, `Other`)
+  - Topic (select: `Invite key / gated trial`, `Solo / Company plans`, `100+ seats invoiced contract`, `Self-hosted / regulated environment`, `Other`)
   - Message (required)
   - Submit button: `Send inquiry`
 
@@ -350,27 +358,13 @@ Every security-adjacent claim in the copy above mapped to its proven basis and t
 
 ---
 
-## Architecture & Commerce Recommendations
+## Architecture & Commerce Decisions (Settled)
 
-### (a) Commerce (Merchant of Record): Recommend **Lemon Squeezy** over Paddle
+### (a) Commerce (Merchant of Record): **Paddle** (Settled)
+- **Decision:** Use **Paddle** as Merchant of Record for global sales tax, self-serve subscriptions (base + seats + projects line items), and B2B invoicing (100+ seat contracts).
+- **Rationale:** Lemon Squeezy is discontinued/dead; Stripe Managed Payments carries an effective ~7%+ rate and remains limited-rollout. Paddle natively supports line-item seat/project billing and invoiced B2B contracts.
+- **Commercial model:** No free tier; gated trial via invite keys (entered on the pricing invite gate or at Paddle checkout).
 
-| Criterion | Lemon Squeezy (Recommended) | Paddle |
-| --- | --- | --- |
-| **Merchant of Record (global tax)** | Yes (owned by Stripe) | Yes |
-| **Onboarding speed for indie / pre-1.0 dev tool** | Fast self-serve approval | Stricter compliance review; slower for pre-1.0 |
-| **Built-in license keys + digital file delivery** | Native (maps directly to the stretch goal: license-key-gated release downloads) | Not native (requires custom build) |
-| **Subscription tiers (`Eval`, `Membership`, `Deliverable`)** | Clean variant model + simple Next.js webhook handler | Strong, especially for B2B invoicing / POs / net-30 |
-| **Best fit right now** | Yes — fastest path to live checkout + license-key gating | Better later if Deliverable shifts to custom invoiced B2B contracts |
-
-**Recommendation:** Start with **Lemon Squeezy**. Its native license-key API and gated file downloads align directly with the stretch goal in `docs/website-brief.md` without building custom entitlement infrastructure.
-
-### (b) Repository Layout: Recommend a **separate repo (`iron-giant-site`)** over `site/` in `nkatz91/iron-giant`
-
-| Criterion | Separate repo `iron-giant-site` (Recommended) | `site/` inside `nkatz91/iron-giant` |
-| --- | --- | --- |
-| **Security-review isolation** | Complete — zero chance of touching `src/` or `dist/` | Shared working tree and PR surface |
-| **Zero-dependency product invariant** | Preserved — `iron-giant` stays pure Node 22+ with no `node_modules` | Adds Next.js / React / Tailwind / `package-lock.json` into the product repo |
-| **Vercel CI/CD & repo visibility** | Independent deploy cadence; Vercel does not need read access to private product source | Requires Vercel access to the private product repo + root-directory filtering |
-| **Tradeoff** | Docs updates require syncing from `iron-giant` | Docs and site live in one repo |
-
-**Recommendation:** Create a separate repo **`iron-giant-site`**. Keeping hundreds of Next.js/Tailwind npm packages and Vercel deployment hooks out of a zero-dependency product repo currently under security review is the cleaner boundary.
+### (b) Repository Layout: **Separate repo (`iron-giant-site`)** (Settled)
+- **Decision:** Build and deploy the website in `nkatz91/iron-giant-site` rather than `site/` inside `nkatz91/iron-giant`.
+- **Rationale:** Preserves the zero-dependency invariant, `.gitleaksignore` scope, and security-review boundary of `nkatz91/iron-giant` with no `node_modules` in the product repo.
