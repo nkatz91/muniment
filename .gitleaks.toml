@@ -1,0 +1,6 @@
+# gitleaks baseline - allowlisted false positives only.
+# The flagged strings are key FILE NAMES ('delivery.x25519.pem'),
+# never key material. Real secrets would fail here; filenames don't.
+[allowlist]
+description = "key filename literals, not secrets"
+regexes = ['''delivery\.x25519\.(pub|pem)''']

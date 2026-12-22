@@ -56,12 +56,6 @@ export function toolManifest(tools) {
 // or agent can run to verify deeper. No network calls ever.
 
 import { platform, networkInterfaces } from 'node:os';
-import { execSync } from 'node:child_process';
-
-function probeCmd(cmd) {
-  try { execSync(cmd, { stdio: 'ignore', timeout: 8000 }); return true; }
-  catch { return false; }
-}
 
 const CAP_PROBES = {
   shell: () => ({ available: true, detail: platform() }),
