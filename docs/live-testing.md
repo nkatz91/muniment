@@ -221,3 +221,7 @@ reports, do **not** open a public issue - see `SECURITY.md`.
 Include: the command you ran, what you expected, what you got, and
 `node --version`. If a bundle is involved, say whether it was exported
 with `--content` and whether it carried a grant.
+
+## Local fixture
+
+`C:\IronGiant` on SUPERCOMPUETOR is a standing *imported worker copy* (created via the ComPueTor sealed-transfer live test). It is a test fixture - the canonical root is `C:\Projects\iron-giant`. Use it to exercise licensed-copy behavior (re-export refusal, disclosure ledger, `ig-verify`/`ig-probe` against an aged import).
