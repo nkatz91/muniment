@@ -445,12 +445,22 @@ switch (cmd) {
     break;
   }
   case 'run': {
-    // ig run <project> -u u -p pw   (one bounded coordinator pass)
+    // ig run <project> [-u u -p pw] [--watch --interval ms --passes n --idle n]
     const R = await import('./src/giant-run.mjs');
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
     const token = await authenticateUser(tree, ROOT);
-    out(R.runPass(tree, ROOT, token, { project_id: args[0] || fail('usage: ig run <project> -u u -p pw') }));
+    const project_id = args[0] || fail('usage: ig run <project> [--watch] -u u -p pw');
+    if (has('--watch')) {
+      out(await R.runWatch(tree, ROOT, token, {
+        project_id,
+        intervalMs: flag('--interval') ? +flag('--interval') : undefined,
+        maxPasses: flag('--passes') ? +flag('--passes') : undefined,
+        maxIdle: flag('--idle') ? +flag('--idle') : undefined,
+      }));
+    } else {
+      out(R.runPass(tree, ROOT, token, { project_id }));
+    }
     break;
   }
   case 'scope': {

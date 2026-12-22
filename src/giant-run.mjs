@@ -21,7 +21,7 @@
 // Refuses to run auto/auto-skip when any deliverable lacks requires -
 // undeclared means human-gated by default.
 
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   loadProjectSigningKey, signManifest, validateDeliverables,
@@ -31,7 +31,7 @@ import { loadRegistry, saveRegistry, addTask, transitionTask } from './giant-ide
 import { emitEvent, contentRef } from './giant-events.mjs';
 import { verifyFiles } from './giant-files.mjs';
 import {
-  verifySession, isAdminFor, isTop, canDo, treeAudit,
+  verifySession, isAdminFor, isTop, canDo, treeAudit, loadTree,
 } from './giant-tree.mjs';
 
 function fail(message) {
@@ -214,4 +214,46 @@ export function runPass(tree, root, actorToken, { project_id }) {
     });
   }
   return { project_id, policy: policy.mode, results };
+}
+
+// ---- watch mode ---------------------------------------------------------------------
+// Daemon pass loop: an immediate pass, then a pass whenever the project's
+// event stream changes (worker hand-ins land in events.jsonl). Each pass
+// reloads the tree fresh - scope changes, re-eval flags, and lifecycle
+// transitions made by other processes are picked up, not stale.
+// Bounded by --passes/--idle for tests and unattended runs.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function runWatch(tree, root, actorToken, {
+  project_id, intervalMs = 5000, maxPasses = Infinity, maxIdle = Infinity,
+} = {}) {
+  const { user: actor } = verifySession(tree, actorToken);
+  gate(actor, project_id);
+  const proj = tree.projects[project_id];
+  if (!proj) fail(`unknown project '${project_id}'`);
+  const eventsPath = join(proj.canonical_root, 'state', 'events.jsonl');
+  const stamp = () => {
+    try { const s = statSync(eventsPath); return `${s.mtimeMs}:${s.size}`; }
+    catch { return 'none'; }
+  };
+  let last = stamp(), passes = 0, idle = 0;
+  const history = [];
+  const once = async () => {
+    passes++;
+    try {
+      history.push(runPass(loadTree(root), root, actorToken, { project_id }));
+    } catch (e) {
+      history.push({ error: e.message });
+      if (/only active projects run|no deliverables/.test(e.message)) throw e; // fatal: nothing left to watch
+    }
+  };
+  await once();
+  while (passes < maxPasses && idle < maxIdle) {
+    await sleep(intervalMs);
+    const now = stamp();
+    if (now === last) { idle++; continue; }
+    last = now; idle = 0;
+    await once();
+  }
+  return { project_id, passes, idle_checks: idle, history };
 }

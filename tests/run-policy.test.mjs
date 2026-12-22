@@ -1,18 +1,18 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   createTree, saveTree, loadTree, addUser, authenticate,
-  registerTreeProject, assignProject,
+  registerTreeProject, assignProject, setLifecycle,
 } from '../src/giant-tree.mjs';
 import {
   createScopeManifest, signManifest, ensureProjectKeys, loadProjectSigningKey,
 } from '../src/giant-scope.mjs';
 import { createRegistry, saveRegistry } from '../src/giant-identity.mjs';
 import { reportOutcome } from '../src/giant-coordinator.mjs';
-import { setRunPolicy, setDeliverables, runPass } from '../src/giant-run.mjs';
+import { setRunPolicy, setDeliverables, runPass, runWatch } from '../src/giant-run.mjs';
 import { writeFileSync, readFileSync } from 'node:fs';
 
 const APW = 'admin-' + 'pw-123';
@@ -167,5 +167,42 @@ test('auto modes refuse undeclared deliverables; review auto-accepts on green in
     reportOutcome(dir, 'dl-z', 'review', { source: 'devin' });
     const r = runPass(tree(), dir, bTok, { project_id: 'proj-a' });
     assert.equal(r.results[0].outcome, 'auto-resolved:review');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('watch mode: immediate pass, then a pass per event-stream change', async () => {
+  const { dir, tree, bTok } = setup();
+  try {
+    setDeliverables(tree(), dir, bTok, { project_id: 'proj-a', deliverables: DELIVERABLES });
+    setRunPolicy(tree(), dir, bTok, { project_id: 'proj-a', mode: 'auto-skip', skip: ['decision', 'review'] });
+    const watching = runWatch(tree(), dir, bTok, {
+      project_id: 'proj-a', intervalMs: 20, maxPasses: 5, maxIdle: 15,
+    });
+    await sleep(70); // let the immediate pass assign dl-a
+    reportOutcome(dir, 'dl-a', 'decision', {
+      source: 'devin', name: 'storage-choice', recommendation: 'sqlite',
+    });
+    const res = await watching;
+    assert.ok(res.passes >= 2, `expected >=2 passes, got ${res.passes}`);
+    const outcomes = res.history.flatMap((h) => (h.results || []).map((r) => r.outcome));
+    assert.ok(outcomes.includes('assigned'));
+    assert.ok(outcomes.includes('auto-resolved:decision'));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('watch mode stops when the project leaves active', async () => {
+  const { dir, tree, oTok, bTok } = setup();
+  try {
+    setDeliverables(tree(), dir, bTok, { project_id: 'proj-a', deliverables: DELIVERABLES });
+    const watching = runWatch(tree(), dir, bTok, {
+      project_id: 'proj-a', intervalMs: 20, maxPasses: 50, maxIdle: 50,
+    });
+    await sleep(40); // first (immediate) pass lands
+    setLifecycle(tree(), dir, oTok, { project_id: 'proj-a', lifecycle: 'finished' });
+    // touch the event stream so the watcher wakes for the fatal pass
+    reportOutcome(dir, 'dl-a', 'decision', { source: 'devin', name: 'x', recommendation: 'y' });
+    await assert.rejects(watching, /only active projects run/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
