@@ -84,6 +84,14 @@ test('admin endpoints: auth, add-user, assign, checkout round trip', async () =>
     assert.equal(s.tree.projects[0].state, 'checked-out');
     assert.equal(s.tree.users.length, 2);
     assert.equal(s.viewer_clearance, 'owner');
+    // queues surface: owner sees roster + the (empty) governed queues
+    assert.ok(s.queues);
+    assert.equal(s.queues.roster.users_active, 1);
+    assert.equal(s.queues.roster.by_kind.model, 1);
+    assert.ok(Array.isArray(s.queues.moderation_pending));
+    assert.ok(Array.isArray(s.queues.tool_requests));
+    assert.ok(Array.isArray(s.queues.scope_pending));
+    assert.ok(Array.isArray(s.queues.material_grants));
   } finally {
     if (server) await new Promise((r) => server.close(r));
     rmSync(dir, { recursive: true, force: true });

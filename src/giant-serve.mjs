@@ -14,8 +14,13 @@ import { replay } from './giant-events.mjs';
 import {
   loadTree, saveTree, addUser, authenticate, verifySession,
   registerTreeProject, assignProject, checkout, checkin, lockUser,
-  isTop, canDo,
+  isTop, isAdminFor, canDo, roster,
 } from './giant-tree.mjs';
+import { lockerOf } from './giant-locker-gov.mjs';
+import { moderationQueue } from './giant-comments.mjs';
+import { listScopeRequests } from './giant-scopecr.mjs';
+import { spendReport } from './giant-spend.mjs';
+import { materialGrants } from './giant-materialize.mjs';
 
 // Admin-panel actions map to capabilities: master/owner hold all caps
 // implicitly; a project-scoped admin sees the panel but each action still
@@ -106,6 +111,7 @@ const DASH = [
  '<button onclick="disc()" style="padding:6px 14px">scan</button>',
  '<div id="dresults" style="margin-top:8px"></div></div>',
  '</div></div></div>',
+ '<div class="card" id="quecard" style="grid-column:1/-1;display:none"><h2>Queues</h2><div id="queues"></div></div>',
 ].join('');
 let TOK = sessionStorage.getItem('ig_tok') || null;
 // Every server-supplied value interpolated into innerHTML goes through
@@ -120,6 +126,7 @@ async function load(){
   logincard.style.display='none';
   if(!document.getElementById('next')){root.innerHTML=DASH;root.querySelectorAll('[data-dismiss-fr]').forEach(b=>b.onclick=()=>{firstRun.style.display='none'});}
   if(['admin','master','owner'].includes(s.viewer_clearance)){admincard.style.display='block';renderAdmin(s);}else{admincard.style.display='none';}
+ if(s.queues&&document.getElementById('quecard')){quecard.style.display='block';renderQueues(s.queues);}
   document.getElementById('next').textContent = s.next;
   document.getElementById('projects').innerHTML = s.projects.map(p =>
     '<div class="task"><span>'+esc(p.project_id)+'</span><span class="mono">'+esc(p.threads.active)+' active &middot; '+esc(p.threads.suspect)+' suspect</span></div>').join('') || '<div class="ev">none</div>';
@@ -185,6 +192,18 @@ async function enroll(dir, sid, st){
   lmsg.textContent = r.project_id?' enrolled '+r.project_id+' ('+r.files+' files)':' '+(r.error||'failed');
   dresults.innerHTML=''; load();
 }
+function renderQueues(q){
+const h=[];
+const sec=(t,items,fmt)=>{if(!items||!items.length)return;h.push('<div style="margin-top:8px"><b>'+esc(t)+' ('+items.length+')</b></div>');for(const i of items.slice(0,6))h.push('<div class="ev">'+fmt(i)+'</div>');};
+if(q.roster)h.push('<div class="ev">seats: '+q.roster.users_active+(q.roster.users_cap?'/'+q.roster.users_cap:'')+' humans, '+q.roster.by_kind.model+' models'+(q.roster.over_cap?' - <b>OVER CAP</b>':'')+'</div>');
+sec('comments to moderate',q.moderation_pending,c=>esc((c.project_id||'')+' / '+(c.task_id||'')+' - '+(c.author||'')+': '+c.excerpt));
+sec('pending org tools',q.pending_org_tools,t=>esc(t.tool_id+' ('+t.capability+') declared by '+t.declared_by));
+sec('tool requests',q.tool_requests,r=>esc(r.request_id+' - '+r.kind+' - '+(r.tool_id||r.capability||'')+' on '+r.project_id));
+sec('scope requests pending decision',q.scope_pending,r=>esc((r.id||'')+' - '+(r.project_id||'')+' - '+(r.summary||'')));
+sec('live material grants',q.material_grants&&q.material_grants.filter(g=>g.status==='live'),g=>esc(g.tool_id+' - '+g.user_id+' - '+(g.project_id||'')+' - expires '+g.expires_at));
+if(q.spend&&q.spend.length)h.push('<div class="ev">spend: '+q.spend.map(x=>esc(x.project_id)+' '+x.currency+' cur / '+x.tool_units+' tools / '+Math.round(x.time_ms/1000)+'s'+(x.over_budget?' - <b>OVER BUDGET</b>':'')).join('<br>')+'</div>');
+document.getElementById('queues').innerHTML=h.join('')||'<div class="ev">no pending items</div>';
+}
 async function renderAdmin(s){
   if(!s.tree){users.innerHTML='<div class="ev">no tree initialized</div>';return;}
   users.innerHTML = s.tree.users.map(u=>
@@ -233,6 +252,51 @@ export function buildStatus(root) {
     metrics_total: metrics.total,
     tree: treeStatus(root),
   };
+}
+
+// Per-viewer queue surfaces: every section is entitlement-filtered and
+// independently guarded - a queue the viewer can't see is null, never an
+// error. Read-only; actions stay on the CLI where the ceremony lives.
+function buildQueues(root, tree, token, user) {
+  const q = { roster: roster(tree, root) };
+  try {
+    q.moderation_pending = moderationQueue(tree, root, token).map((c) => ({
+      comment_id: c.comment_id, project_id: c.project_id, task_id: c.task_id,
+      author: c.author, excerpt: String(c.text || '').slice(0, 80),
+    }));
+  } catch { q.moderation_pending = null; }
+  const lk = lockerOf(tree);
+  q.pending_org_tools = isTop(user)
+    ? Object.values(lk.tools).filter((t) => t.status === 'pending-approval')
+      .map((t) => ({ tool_id: t.tool_id, capability: t.capability, declared_by: t.declared_by }))
+    : null;
+  q.tool_requests = Object.values(lk.requests || {})
+    .filter((r) => r.status === 'pending'
+      && (isTop(user) || isAdminFor(user, r.project_id)))
+    .map((r) => ({
+      request_id: r.request_id, kind: r.kind, project_id: r.project_id,
+      tool_id: r.tool_id, capability: r.capability, note: r.note,
+    }));
+  try {
+    q.scope_pending = listScopeRequests(tree, root, token, {})
+      .filter((r) => r.status === 'pending')
+      .map((r) => ({ id: r.id || r.request_id, project_id: r.project_id, summary: r.summary }));
+  } catch { q.scope_pending = null; }
+  q.spend = [];
+  for (const [pid, p] of Object.entries(tree.projects)) {
+    if (p.lifecycle === 'archived' && !isTop(user) && !isAdminFor(user, pid)) continue;
+    try {
+      const r = spendReport(tree, root, token, { project_id: pid });
+      q.spend.push({
+        project_id: pid, currency: r.totals.currency, tool_units: r.totals.tool_units,
+        time_ms: r.totals.time_ms, over_budget: r.over_budget,
+        over_cap_deliverables: r.over_cap_deliverables,
+      });
+    } catch { /* not a member - invisible */ }
+  }
+  try { q.material_grants = materialGrants(tree, token, {}); }
+  catch { q.material_grants = null; }
+  return q;
 }
 
 function treeStatus(root) {
@@ -389,6 +453,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
       if (url.pathname === '/api/status') {
         const s = buildStatus(root);
         s.viewer_clearance = user.clearance;
+        s.queues = buildQueues(root, tree, req.headers['x-ig-session'], user);
         res.end(JSON.stringify(s));
       } else {
         if (!canDo(user, 'view-changelog')) { res.writeHead(403); res.end(JSON.stringify({ error: 'view-changelog required' })); return; }
