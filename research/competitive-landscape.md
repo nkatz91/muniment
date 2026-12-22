@@ -180,6 +180,14 @@ coherent.
   (SAST, secrets, deps, PBT, mutation, a11y, E2E, prose/license
   compliance) mapped to each audit dimension for the CLI and the site,
   with a ranked minimum stack and the manual layer no tool covers.
+- `research/ip-theft-guards.md` — gated-file protection landscape
+  (DocSend/Digify/HelpRange/DLP), forensic watermarking techniques for
+  code+text, collusion resistance, and what watermark evidence buys in
+  court (screener prosecutions, Compulife, DMCA §1202).
+- `research/planner-llm-backend.md` — honest backend minimums for the
+  native planner agent: OpenAI-compatible localhost endpoints as the
+  zero-dep interface, model-size floor, structured-output pitfalls, and
+  the deterministic-first design.
 
 ## Sources (key)
 
