@@ -53,6 +53,7 @@ function resign(body, privatePem) {
     body.checksums[k] = sha256(canonicalize(body.sections[k]));
   const payload = canonicalize({
     format: body.format, checksums: body.checksums, exported_at: body.exported_at,
+    project_id: body.project_id, signer: body.signer,
   });
   body.signature = sign(null, Buffer.from(payload), privatePem).toString('hex');
   return body;
@@ -210,7 +211,7 @@ test('require_2fa refuses unenrolled users instead of skipping the check', () =>
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('secret scanner catches common token shapes', () => {
+test('secret scanner catches common token shapes', async () => {
   // Canaries are assembled dynamically so this file itself passes the
   // export-time scan it tests.
   assert.ok(scanForSecrets('aws: ' + 'AKIA' + 'IOSFODNN7EXAMPLE').length > 0);
@@ -219,9 +220,15 @@ test('secret scanner catches common token shapes', () => {
   assert.ok(scanForSecrets('client_secret = "c2d1e4' + '-b6a8-f9c3e5d7"').length > 0);
   assert.ok(scanForSecrets('xoxb' + '-1234567890-abcdefghij').length > 0);
   assert.equal(scanForSecrets('const monkey = "bananas";').length, 0);
-  // Our own armor envelope is ciphertext, not key material - it must not
-  // trip the scanner (a real PKCS8 'BEGIN PRIVATE KEY' still does).
-  assert.equal(scanForSecrets('-----BEGIN IG ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END IG ENCRYPTED PRIVATE KEY-----').length, 0);
+  // Armor envelope handling: VALID envelopes (real ciphertext) pass,
+  // malformed ones are flagged - a smuggled key wrapped in fake armor is
+  // exactly the escape the marker-only exemption allowed.
+  const { encryptKeyPem } = await import('../src/giant-keys.mjs');
+  const pk = '-----BEGIN ' + 'PRIVATE KEY-----\nreal\n-----END ' + 'PRIVATE KEY-----\n';
+  const armored = encryptKeyPem(pk, 'pw-12345678');
+  assert.equal(scanForSecrets(armored).length, 0);
+  const armor = '-----BEGIN ' + 'IG ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ' + 'IG ENCRYPTED PRIVATE KEY-----';
+  assert.ok(scanForSecrets(armor).length > 0);
   assert.ok(scanForSecrets('-----BEGIN ' + 'PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA==\n-----END PRIVATE KEY-----').length > 0);
 });
 
@@ -274,8 +281,9 @@ test('encrypted at rest: ensureProjectKeys writes armored, loadProjectSigningKey
     ensureProjectKeys(dir, 'iron-giant', { passphrase: 'vault-pw-1' });
     const pem = readFileSync(join(dir, 'state', 'keys', 'iron-giant.ed25519.pem'), 'utf8');
     assert.ok(!pem.includes('BEGIN PRIVATE KEY'));
-    // wrong pass -> null (dev signing degrades to unsigned rather than crash)
-    assert.equal(loadProjectSigningKey(dir, { passphrase: 'nope-wrong-pw' }), null);
+    // wrong pass -> distinct error state (NOT null/absent): silent
+    // unsigned degradation was a real finding - it must be visible.
+    assert.ok(loadProjectSigningKey(dir, { passphrase: 'nope-wrong-pw' }).error);
     // right pass (via env, like the CLI) signs
     process.env.GIANT_KEY_PASSPHRASE = 'vault-pw-1';
     try {
@@ -316,6 +324,28 @@ test('dev/release separation: release key signs bundles, dev key signs audit', a
       const trusted = JSON.parse(readFileSync(join(dest, 'state', 'trusted-keys.json'), 'utf8'));
       assert.ok(trusted.keys[dev.key_id]);
       assert.equal(trusted.keys[dev.key_id].public_pem, dev.publicPem);
+    } finally { rmSync(dest, { recursive: true, force: true }); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('dev_key substitution fails signature verification (signed signer block)', async () => {
+  const { dir } = fullProject();
+  try {
+    const { bundle } = exportBundle(dir, {});
+    // Swap dev_key for an attacker key and re-deliver - the signature must
+    // fail because signer.dev_key rides inside the signed payload.
+    const { generateKeyPairSync, createPublicKey } = await import('node:crypto');
+    const evil = generateKeyPairSync('ed25519');
+    const evilPem = evil.publicKey.export({ type: 'spki', format: 'pem' });
+    bundle.signer.dev_key = { key_id: 'f'.repeat(16), public_pem: evilPem };
+    const dest = mkdtempSync(join(tmpdir(), 'giant-dkswap-'));
+    try {
+      const bp = join(dest, 'b.json');
+      writeFileSync(bp, JSON.stringify(bundle), 'utf8');
+      assert.throws(
+        () => importBundle(bp, dest, { confirmed: true }),
+        /signature verification failed|untrusted|not pinned/,
+      );
     } finally { rmSync(dest, { recursive: true, force: true }); }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

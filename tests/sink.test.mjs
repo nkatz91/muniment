@@ -113,6 +113,7 @@ test('sink: grant publish enforces plan limits; holders capped by max_holders', 
     // register seat 1 (holder signs with its Ed25519 identity key)
     const hreg = (id, priv = holderPriv, pub = holderPub) => {
       const reg = {
+        schema: 'ig-register/1.0',
         project_id: 'proj-a', serial: grant.serial, holder_id: id,
         holder_pubkey: pub, attested_at: new Date().toISOString(),
       };

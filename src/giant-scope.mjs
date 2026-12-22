@@ -87,7 +87,13 @@ export function loadProjectSigningKey(root, { passphrase } = {}) {
       privatePem, publicPem,
       key_id: createHash('sha256').update(publicPem).digest('hex').slice(0, 16),
     };
-  } catch { return null; }
+  } catch (e) {
+    // Distinguish "wrong passphrase" from "no key": a decrypt failure must
+    // be visible - silently degrading to unsigned weakens the whole chain.
+    if (/decryption failed|passphrase required/.test(e.message))
+      return { error: e.message };
+    return null;
+  }
 }
 
 // ---- dev/release key separation ---------------------------------------------

@@ -168,11 +168,14 @@ switch (cmd) {
           body: JSON.stringify(grant),
         });
         const r = await res.json();
-        if (!res.ok) console.error(`ig: registry refused grant: ${r.reason || res.status}`);
-        grant.registry = r;
-      } catch (e) { console.error(`ig: registry publish failed (${e.message})`); }
+        // Sibling field in the OUTPUT - never onto the signed grant
+        // object (any added field invalidates verifyGrantSignature).
+        if (!res.ok) fail(`registry refused grant: ${r.reason || res.status}`);
+        out({ grant, registry: r });
+      } catch (e) { fail(`registry publish failed: ${e.message}`); }
+    } else {
+      out({ grant });
     }
-    out(grant);
     break;
   }
 
@@ -205,7 +208,13 @@ switch (cmd) {
       ttl_ms: flag('--ttl') ? Number(flag('--ttl')) : undefined,
       registry_url: registryUrl,
     });
-    // Publish the grant so holder registrations have something to bind to.
+    const { bundle, findings } = exportBundle(ROOT, {
+      includeContent: has('--content'), license: grant, keyPass: flag('--key-pass'),
+    });
+    if (findings.length) fail(`refusing to send: ${findings.join('; ')}`);
+    // Publish AFTER the export passes - a published grant whose bundle
+    // never ships strands enforcement. When --registry was requested, a
+    // failed publish is fatal: the sender asked for enforcement.
     let registry = null;
     if (registryUrl) {
       try {
@@ -214,13 +223,9 @@ switch (cmd) {
           body: JSON.stringify(grant),
         });
         registry = { status: res.status, ...(await res.json()) };
-        if (!res.ok) console.error(`ig: registry refused grant: ${registry.reason || res.status}`);
-      } catch (e) { console.error(`ig: registry publish failed (${e.message}) - grant minted but unpublished; holders cannot register`); }
+        if (!res.ok) fail(`registry refused grant: ${registry.reason || res.status}`);
+      } catch (e) { fail(`registry publish failed: ${e.message}`); }
     }
-    const { bundle, findings } = exportBundle(ROOT, {
-      includeContent: has('--content'), license: grant, keyPass: flag('--key-pass'),
-    });
-    if (findings.length) fail(`refusing to send: ${findings.join('; ')}`);
     const dir = resolve(outdir);
     mkdirSync(dir, { recursive: true });
     const bundlePath = join(dir, `${reg.project.project_id}.igb.json`);
@@ -274,22 +279,28 @@ switch (cmd) {
       // registrations (x25519 delivery keys seal but cannot sign).
       const { generateKeyPairSync } = await import('node:crypto');
       const { writePrivateKey } = await import('./src/giant-keys.mjs');
+      const privPath = join(dir, 'holder.ed25519.pem');
+      if (existsSync(privPath) && !has('--force'))
+        fail('holder key exists - pass --force to rotate (breaks existing seat registrations)');
       const kp = generateKeyPairSync('ed25519');
       mkdirSync(dir, { recursive: true });
-      writePrivateKey(join(dir, 'holder.ed25519.pem'),
+      writePrivateKey(privPath,
         kp.privateKey.export({ type: 'pkcs8', format: 'pem' }), { passphrase: pass });
       writeFileSync(join(dir, 'holder.ed25519.pub'), kp.publicKey.export({ type: 'spki', format: 'pem' }), 'utf8');
-      out({ private: join(dir, 'holder.ed25519.pem'), public: join(dir, 'holder.ed25519.pub'),
+      out({ private: privPath, public: join(dir, 'holder.ed25519.pub'),
             note: 'share ONLY the .pub - it goes in the grant as holder_pubkey; sign registrations with the .pem' });
       break;
     }
     if (has('--delivery')) {
+      const { writePrivateKey } = await import('./src/giant-keys.mjs');
+      const privPath = join(dir, 'delivery.x25519.pem');
+      if (existsSync(privPath) && !has('--force'))
+        fail('delivery key exists - pass --force to rotate (existing sealed payloads will not open)');
       const kp = generateDeliveryKeypair();
       mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, 'delivery.x25519.pem'),
-        pass ? (await import('./src/giant-keys.mjs')).encryptKeyPem(kp.privatePem, pass) : kp.privatePem, 'utf8');
+      writePrivateKey(privPath, kp.privatePem, { passphrase: pass });
       writeFileSync(join(dir, 'delivery.x25519.pub'), kp.publicPem, 'utf8');
-      out({ private: join(dir, 'delivery.x25519.pem'), public: join(dir, 'delivery.x25519.pub'),
+      out({ private: privPath, public: join(dir, 'delivery.x25519.pub'),
             note: 'share ONLY the .pub - it goes in the grant as delivery_pubkey' });
       break;
     }
@@ -303,6 +314,9 @@ switch (cmd) {
       break;
     }
     if (has('--release')) {
+      // The release key IS the licensor identity - a plaintext one defeats
+      // the point of separation. Passphrase required, no silent fallback.
+      if (!pass) fail('ig keys --release requires --key-pass or GIANT_KEY_PASSPHRASE - a plaintext licensor key is refused');
       const { ensureReleaseKeys } = await import('./src/giant-scope.mjs');
       const { loadRegistry } = await import('./src/giant-identity.mjs');
       const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));

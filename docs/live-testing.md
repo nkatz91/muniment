@@ -201,9 +201,19 @@ endpoint you provide.
 node ig.mjs sink --port 4180 --state ./sink-state --seed seed.json
 ```
 
-`seed.json` registers accounts: `{"accounts": {"<project_id>":
-{"plan": "<plan>", "public_pem": "-----BEGIN PUBLIC KEY-----..."}}}`.
-Plans are limit sets (`max_grants`, `max_holders_per_grant`,
+`seed.json` registers accounts. Each account keys per role - **dev** for
+audit anchors, **release** for grants - so a sink can verify both
+identities separately:
+
+```json
+{"accounts": {"<project_id>": {"plan": "<plan>", "keys": {
+  "dev":     "-----BEGIN PUBLIC KEY-----\n<dev pem>\n-----END PUBLIC KEY-----",
+  "release": "-----BEGIN PUBLIC KEY-----\n<release pem>\n-----END PUBLIC KEY-----"
+}}}}
+```
+
+A single-identity account can instead carry a flat `public_pem` used for
+both roles. Plans are limit sets (`max_grants`, `max_holders_per_grant`,
 `max_seats_total`; -1 = unlimited) - built-ins: `eval`, `membership`,
 `deliverable`.
 

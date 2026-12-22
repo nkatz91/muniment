@@ -82,7 +82,16 @@ few days; if confirmed, a fix lands before any public disclosure.
   seat receipt - the copy still runs, it just runs *unattested* and
   attributable. A copy that never contacts the registry is likewise
   unattested. This is cooperative enforcement by design: the registry
-  records who holds a seat, it does not brick.
+  records who holds a seat, it does not brick. The sink verifies each
+  role's signature against per-role seeded keys (`keys.dev` for anchors,
+  `keys.release` for grants); registration is accepted only for grants
+  that bind a `holder_pubkey`, so seats cannot be claimed by a
+  self-asserted key.
+- **Signed bundle payload covers `signer` + `project_id`** - the dev-key
+  attestation (`signer.dev_key`) travels *inside* the signature, so a
+  transit attacker cannot swap or strip it. Bundles signed before this
+  change fail verification by design: a compat fallback would re-open
+  the strip attack. Re-export if needed.
 - **No freshness/anti-rollback on bundles** - a legitimately signed older
   bundle replays cleanly. `exported_at` is signed and logged for audit.
 - **Imported copies append unsigned audit entries** - they hold no

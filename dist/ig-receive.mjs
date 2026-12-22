@@ -88,6 +88,7 @@ for (const [k, want] of Object.entries(body.checksums || {})) {
 }
 const payload = canonicalize({
   format: BUNDLE_FORMAT, checksums: body.checksums, exported_at: body.exported_at,
+  project_id: body.project_id, signer: body.signer,
 });
 if (!verify(null, Buffer.from(payload), body.signer.public_pem, Buffer.from(body.signature, 'hex')))
   fail('signature verification failed - forged or corrupted bundle');
@@ -243,7 +244,20 @@ if (grant && grant.registry_url) {
     const holderPriv = readFileSync(resolve(flags[hkIdx + 1]), 'utf8');
     const holderPub = createPublicKey(createPrivateKey(holderPriv))
       .export({ type: 'spki', format: 'pem' });
+    // The holder key must be the identity the grant binds - a different
+    // key nominally registers but attests nothing.
+    if (grant.licensee.holder_pubkey && grant.licensee.holder_pubkey !== holderPub)
+      fail('holder key does not match grant.licensee.holder_pubkey');
+    // registry_url is signed into the grant by the licensor - enforce it
+    // is https (or loopback for dev) and never follow redirects, so the
+    // signed registration cannot be bounced to a second host.
+    const regUrl = new URL(grant.registry_url);
+    const loopback = ['127.0.0.1', 'localhost', '::1'].includes(regUrl.hostname);
+    if (regUrl.protocol !== 'https:' && !loopback)
+      console.log(`registry ${regUrl.hostname} is not https - registration skipped, copy runs unattested`);
+    else {
     const reg = {
+      schema: 'ig-register/1.0',
       project_id: grant.project_id, serial: grant.serial,
       // holder_id names THIS copy: machines sharing the licensee delivery
       // key claim separate seats. hostname is the human-readable handle.
@@ -255,7 +269,7 @@ if (grant && grant.registry_url) {
     reg.signature = sign(null, Buffer.from(canonicalize(reg)), holderPriv).toString('hex');
     const res = await fetch(`${grant.registry_url.replace(/\/$/, '')}/register`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(reg),
+      body: JSON.stringify(reg), redirect: 'error',
     });
     const r = await res.json();
     if (res.ok && r.ok && r.receipt) {
@@ -266,6 +280,7 @@ if (grant && grant.registry_url) {
       console.log(`registered (seat ${r.seat}/${grant.max_holders}) - replay of a pre-receipt registration`);
     } else {
       console.log(`registry refused registration: ${r.reason || res.status} - copy runs unattested`);
+    }
     }
   } catch (e) { console.log(`registry unreachable (${e.message}) - copy runs unattested`); }
 }

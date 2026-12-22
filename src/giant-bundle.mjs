@@ -22,9 +22,7 @@ import { sealPayload, openPayload, isSealed } from './giant-seal.mjs';
 export const BUNDLE_FORMAT = 'irongiant-bundle/1.0';
 
 const SECRET_PATTERNS = [
-  // 'IG ENCRYPTED PRIVATE KEY' is our own armor envelope (ciphertext,
-  // not material) - it must travel in bundles, so it is excluded here.
-  /-----BEGIN (?!IG ENCRYPTED )[A-Z ]*PRIVATE KEY-----/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /bearer\s+[a-z0-9._-]{10,}/i,
   /AKIA[0-9A-Z]{16}/,                     // AWS access key id
   /gh[pousr]_[A-Za-z0-9]{20,}/,           // GitHub tokens
@@ -104,8 +102,34 @@ function sha256(s) { return createHash('sha256').update(s).digest('hex'); }
 // whole rel as a single filename with literal backslashes.
 const relToAbs = (root, rel) => join(root, ...String(rel).split(/[\\/]/));
 
+// Well-formed IG ENCRYPTED PRIVATE KEY envelopes are ciphertext, not
+// material - they may travel in bundles. Strip them BEFORE the pattern
+// scan (their base64 body trips the b64 pattern anyway). A malformed
+// armor block IS a finding: it is exactly what a smuggled key wrapped in
+// fake armor looks like.
+const ARMOR_RE =
+  /-----BEGIN IG ENCRYPTED PRIVATE KEY-----([\s\S]*?)-----END IG ENCRYPTED PRIVATE KEY-----/g;
+const ARMOR_MARK_RE = /-----BEGIN IG ENCRYPTED/;
+
+function stripArmor(text, findings) {
+  let rest = text;
+  for (const m of text.matchAll(ARMOR_RE)) {
+    let env = null;
+    try { env = JSON.parse(Buffer.from(m[1].trim(), 'base64').toString('utf8')); } catch { /* not a real envelope */ }
+    if (!(env && env.v === 'ig-encrypted-key/1.0' && env.kdf === 'scrypt'
+        && typeof env.data === 'string' && typeof env.salt === 'string'
+        && typeof env.nonce === 'string' && typeof env.tag === 'string')) {
+      findings.push('malformed armor envelope - possible smuggled key');
+    }
+    rest = rest.replace(m[0], ' '.repeat(m[0].length));
+  }
+  if (ARMOR_MARK_RE.test(rest)) findings.push('unterminated armor marker');
+  return rest;
+}
+
 export function scanForSecrets(text) {
   const findings = [];
+  text = stripArmor(text, findings);
   for (const rx of SECRET_PATTERNS) {
     if (rx.test(text)) findings.push(`pattern ${rx.source.slice(0, 40)}`);
   }
@@ -216,7 +240,14 @@ export function exportBundle(root, {
     if (devId !== key_id) body.signer.dev_key = { key_id: devId, public_pem: devPem };
   }
   // Sign the checksum block - proves origin without embedding the key.
-  const payload = canonicalize({ format: BUNDLE_FORMAT, checksums, exported_at: body.exported_at });
+  // The signature covers the whole trust header - format, content
+  // checksums, timestamp, project AND the signer block (key_id, pem, and
+  // any attested dev_key). dev_key outside the signature was a real
+  // finding: a transit swap pinned the attacker's key as 'verified'.
+  const payload = canonicalize({
+    format: BUNDLE_FORMAT, checksums, exported_at: body.exported_at,
+    project_id: body.project_id, signer: body.signer,
+  });
   body.signature = sign(null, Buffer.from(payload), privatePem).toString('hex');
 
   const text = JSON.stringify(body, null, 2) + '\n';
@@ -248,6 +279,10 @@ export function pinSignerKey(trustedKeysPath, { key_id, public_pem, project_id, 
     fail(`invalid key_id '${key_id}'`);
   if (typeof public_pem !== 'string' || !public_pem.includes('BEGIN PUBLIC KEY'))
     fail('public_pem must be a PEM public key');
+  // key_id must actually be the fingerprint of this pem - squatting a
+  // foreign key_id poisons the trust store for the real key later.
+  if (sha256(public_pem).slice(0, 16) !== key_id)
+    fail(`key_id '${key_id}' is not the fingerprint of the supplied public key`);
   let store = { schema: 'trusted-keys/1.0', keys: {} };
   if (existsSync(trustedKeysPath)) {
     store = JSON.parse(readFileSync(trustedKeysPath, 'utf8'));
@@ -298,6 +333,7 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
   // signature over checksum block, with the embedded public key (TOFU)
   const payload = canonicalize({
     format: BUNDLE_FORMAT, checksums: body.checksums, exported_at: body.exported_at,
+    project_id: body.project_id, signer: body.signer,
   });
   const ok = verify(null, Buffer.from(payload), body.signer.public_pem,
     Buffer.from(body.signature, 'hex'));
@@ -348,17 +384,18 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
     };
   }
 
-  // Associated dev signing key: attested by the pinned signer (it shipped
-  // inside the signed bundle). Pin it so imported audit entries signed by
-  // the dev key verify. A conflicting pin means substitution - refuse.
-  if (body.signer.dev_key && body.signer.dev_key.public_pem) {
-    pinSignerKey(trustedPath, {
-      key_id: body.signer.dev_key.key_id,
-      public_pem: body.signer.dev_key.public_pem,
-      project_id: body.project_id,
-      note: 'associated signing key attested by bundle signer',
-    });
-  }
+  // Associated dev signing key: attested by the signer (it rides inside
+  // the signature-covered signer block). Buffered - the pin is written
+  // only after every payload validates, so a refused import leaves no
+  // trust-store residue. A conflicting pin means substitution - refuse.
+  const devKeyPin = (body.signer.dev_key && body.signer.dev_key.public_pem)
+    ? {
+        key_id: body.signer.dev_key.key_id,
+        public_pem: body.signer.dev_key.public_pem,
+        project_id: body.project_id,
+        note: 'associated signing key attested by bundle signer',
+      }
+    : null;
 
   // license grant: if the bundle carries one, its signature must verify
   // against the same pinned key, it must be live, and confirmation records
@@ -418,6 +455,9 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
     }
     if (bad.length) fail(`embedded payload refused: ${bad.slice(0, 8).join('; ')}`);
   }
+
+  // All checks passed - flush the buffered dev-key pin before state writes.
+  if (devKeyPin) pinSignerKey(trustedPath, devKeyPin);
 
   // write state into target root (no keys, no private material)
   const stateDir = join(targetRoot, 'state');

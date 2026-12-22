@@ -81,9 +81,14 @@ const paths = {
   receipts: join(STATE, 'receipts.jsonl'),
 };
 
+// A MISSING state file means "fresh" -> default. A CORRUPT one is a hard
+// error: silently reverting grants.json to {} would re-arm every plan cap
+// and holder seat (fail-open). Corrupt state must stop the world loudly.
+const corrupt = new Set();
 const loadJson = (p, dflt) => {
   if (!existsSync(p)) return dflt;
-  try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return dflt; }
+  try { return JSON.parse(readFileSync(p, 'utf8')); }
+  catch { corrupt.add(p); return dflt; }
 };
 
 function saveJson(p, obj) {
@@ -124,22 +129,42 @@ const activeGrants = (gs, pid, at = Date.now()) =>
     && (!g.grant.expires_at || Date.parse(g.grant.expires_at) > at));
 
 function checkPlan(pid) {
-  const acct = accounts()[pid];
+  if (corrupt.size)
+    return { ok: false, code: 500, reason: `state file corrupt: ${[...corrupt][0]} - refusing rather than fail open` };
+  const acct = Object.prototype.hasOwnProperty.call(accounts(), pid) ? accounts()[pid] : null;
   if (!acct) return { ok: false, code: 403, reason: `unknown project '${pid}' - seed the account first` };
   const plan = plans()[acct.plan];
   if (!plan) return { ok: false, code: 500, reason: `account plan '${acct.plan}' is not defined` };
   return { ok: true, acct, plan };
 }
 
+// Per-role keys: anchors are signed by the DEV key, grants by the
+// RELEASE/licensor key. Accounts seed 'keys': {dev: pem, release: pem};
+// a bare 'public_pem' is a single-identity account (same key both roles).
+function rolePem(acct, role) {
+  if (acct.keys && acct.keys[role]) return acct.keys[role];
+  return acct.public_pem || null;
+}
+const roleKeyId = (acct, role) => {
+  const pem = rolePem(acct, role);
+  return pem ? sha256(pem).slice(0, 16) : null;
+};
+
 // ---- handlers -------------------------------------------------------------------
 
 function postAnchor(att) {
   if (!att || att.schema !== 'ig-anchor/1.0')
     return { code: 400, body: { ok: false, reason: 'not an ig-anchor/1.0 attestation' } };
+  if (!Number.isSafeInteger(att.seq) || att.seq < 0)
+    return { code: 400, body: { ok: false, reason: 'seq must be a non-negative integer' } };
   const chk = checkPlan(att.project_id);
   if (!chk.ok) return { code: chk.code, body: chk };
+  const pem = rolePem(chk.acct, 'dev');
+  if (!pem) return { code: 403, body: { ok: false, reason: 'account has no dev key seeded' } };
+  if (att.key_id !== roleKeyId(chk.acct, 'dev'))
+    return { code: 403, body: { ok: false, reason: 'attestation key_id does not match the seeded dev key' } };
   const { signature, ...body } = att;
-  if (!verifySigned(body, signature, chk.acct.public_pem))
+  if (!verifySigned(body, signature, pem))
     return { code: 403, body: { ok: false, reason: 'attestation signature invalid' } };
   const store = anchors();
   const cur = store[att.project_id];
@@ -162,13 +187,21 @@ function postAnchor(att) {
 function postGrant(grant) {
   if (!grant || !grant.serial || !grant.signature || !grant.project_id)
     return { code: 400, body: { ok: false, reason: 'malformed grant' } };
+  // Intake validation: field types are enforced before accounting, so a
+  // malformed grant cannot disable its own caps.
+  if (!Number.isSafeInteger(grant.max_holders) || grant.max_holders < -1)
+    return { code: 400, body: { ok: false, reason: 'max_holders must be a non-negative integer or -1 (unlimited)' } };
+  if (grant.expires_at != null && Number.isNaN(Date.parse(grant.expires_at)))
+    return { code: 400, body: { ok: false, reason: `unparseable expires_at '${grant.expires_at}'` } };
   const chk = checkPlan(grant.project_id);
   if (!chk.ok) return { code: chk.code, body: chk };
+  const pem = rolePem(chk.acct, 'release');
+  if (!pem) return { code: 403, body: { ok: false, reason: 'account has no release key seeded' } };
   const { signature, ...unsigned } = grant;
-  if (!verifySigned(unsigned, signature, chk.acct.public_pem))
+  if (!verifySigned(unsigned, signature, pem))
     return { code: 403, body: { ok: false, reason: 'grant signature invalid' } };
-  if (grant.licensor !== sha256(chk.acct.public_pem).slice(0, 16))
-    return { code: 403, body: { ok: false, reason: `grant.licensor does not match seeded key for '${grant.project_id}'` } };
+  if (grant.licensor !== roleKeyId(chk.acct, 'release'))
+    return { code: 403, body: { ok: false, reason: `grant.licensor does not match seeded release key for '${grant.project_id}'` } };
   // Plan limits: grant count + per-grant seat cap.
   const gs = grants();
   const live = activeGrants(gs, grant.project_id);
@@ -176,8 +209,8 @@ function postGrant(grant) {
     return { code: 403, body: { ok: false, reason: `plan '${chk.acct.plan}' allows ${chk.plan.max_grants} active grants; ${live.length} live` } };
   if (chk.plan.max_holders_per_grant >= 0 && grant.max_holders > chk.plan.max_holders_per_grant)
     return { code: 403, body: { ok: false, reason: `plan '${chk.acct.plan}' caps max_holders at ${chk.plan.max_holders_per_grant}` } };
-  const existing = gs[grant.serial];
-  if (existing && JSON.stringify(existing.grant) !== JSON.stringify(grant))
+  const existing = Object.prototype.hasOwnProperty.call(gs, grant.serial) ? gs[grant.serial] : null;
+  if (existing && canonicalize(existing.grant) !== canonicalize(grant))
     return { code: 409, body: { ok: false, reason: `serial ${grant.serial} already registered with different grant - serial collision or mutation` } };
   if (!existing) {
     gs[grant.serial] = { grant, received_at: new Date().toISOString(), holders: [] };
@@ -187,22 +220,28 @@ function postGrant(grant) {
 }
 
 function postRegister(reg) {
-  if (!reg || !reg.project_id || !reg.serial || !reg.holder_id || !reg.holder_pubkey || !reg.signature)
-    return { code: 400, body: { ok: false, reason: 'malformed registration' } };
+  if (!reg || reg.schema !== 'ig-register/1.0' || !reg.project_id || !reg.serial
+      || !reg.holder_id || !reg.holder_pubkey || !reg.signature)
+    return { code: 400, body: { ok: false, reason: 'malformed registration (schema ig-register/1.0 required)' } };
   const chk = checkPlan(reg.project_id);
   if (!chk.ok) return { code: chk.code, body: chk };
   const gs = grants();
-  const g = gs[reg.serial];
+  const g = Object.prototype.hasOwnProperty.call(gs, reg.serial) ? gs[reg.serial] : null;
   if (!g) return { code: 404, body: { ok: false, reason: `grant ${reg.serial} not registered - licensor must publish it first` } };
+  if (reg.project_id !== g.grant.project_id)
+    return { code: 403, body: { ok: false, reason: `registration project '${reg.project_id}' does not match grant project '${g.grant.project_id}'` } };
   if (g.grant.expires_at && Date.parse(g.grant.expires_at) <= Date.now())
     return { code: 403, body: { ok: false, reason: `grant expired ${g.grant.expires_at}` } };
   const { signature, ...body } = reg;
   if (!verifySigned(body, signature, reg.holder_pubkey))
     return { code: 403, body: { ok: false, reason: 'holder signature invalid' } };
-  // The registering key must be the holder identity the grant names.
-  // (delivery_pubkey is x25519 - it seals payloads but cannot sign.)
-  if (g.grant.licensee.holder_pubkey
-      && g.grant.licensee.holder_pubkey !== reg.holder_pubkey)
+  // The registering key must be the holder identity the grant names -
+  // WITHOUT a bound holder_pubkey anyone could self-assert a key and
+  // consume every seat (delivery_pubkey is x25519; it cannot sign).
+  const bound = g.grant.licensee && g.grant.licensee.holder_pubkey;
+  if (!bound)
+    return { code: 403, body: { ok: false, reason: 'grant binds no holder_pubkey - it cannot accept registrations' } };
+  if (bound !== reg.holder_pubkey)
     return { code: 403, body: { ok: false, reason: 'holder key does not match grant holder_pubkey' } };
   // Idempotent: the same copy re-registering is a replay, not a new seat.
   // A seat is a (credential, holder identity) pair - machines that share
@@ -244,6 +283,8 @@ const rate = new Map(); // ip -> {n, reset}
 const RATE_MAX = 60, RATE_MS = 60_000;
 function rateOk(ip) {
   const now = Date.now();
+  if (rate.size > 10_000) // sweep before grow: stale entries are memory
+    for (const [k, v] of rate) if (now > v.reset) rate.delete(k);
   const r = rate.get(ip) || { n: 0, reset: now + RATE_MS };
   if (now > r.reset) { r.n = 0; r.reset = now + RATE_MS; }
   r.n += 1; rate.set(ip, r);
@@ -265,9 +306,15 @@ const server = createServer(async (req, res) => {
       return a ? json(200, { ok: true, anchor: a }) : json(404, { ok: false, reason: 'no anchor' });
     }
     if (req.method === 'GET' && url.pathname.startsWith('/grant/')) {
-      const g = grants()[decodeURIComponent(url.pathname.slice(7))];
-      return g ? json(200, { ok: true, serial: g.grant.serial, holders: g.holders, max_holders: g.grant.max_holders })
-               : json(404, { ok: false, reason: 'no grant' });
+      const serial = decodeURIComponent(url.pathname.slice(7));
+      const gs = grants();
+      const g = Object.prototype.hasOwnProperty.call(gs, serial) ? gs[serial] : null;
+      // Holder pubkeys stay server-side - ids+seats are enough for status.
+      return g ? json(200, {
+        ok: true, serial: g.grant.serial, max_holders: g.grant.max_holders,
+        expires_at: g.grant.expires_at,
+        holders: g.holders.map((h) => ({ holder_id: h.holder_id, holder_key_id: h.holder_key_id, seat: h.seat, registered_at: h.registered_at })),
+      }) : json(404, { ok: false, reason: 'no grant' });
     }
     if (req.method === 'GET' && url.pathname.startsWith('/account/')) {
       const pid = decodeURIComponent(url.pathname.slice(9));
@@ -282,7 +329,10 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'POST') {
       let raw = '';
-      for await (const c of req) raw += c;
+      for await (const c of req) {
+        raw += c;
+        if (raw.length > 65536) { req.destroy(); return; }
+      }
       const body = JSON.parse(raw || '{}');
       if (url.pathname === '/anchor') { const r = postAnchor(body); return json(r.code, r.body); }
       if (url.pathname === '/grant') { const r = postGrant(body); return json(r.code, r.body); }
@@ -293,6 +343,8 @@ const server = createServer(async (req, res) => {
   } catch (e) { return json(400, { ok: false, reason: e.message }); }
 });
 
+server.requestTimeout = 30_000;
+server.headersTimeout = 15_000;
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`ig-sink on http://127.0.0.1:${PORT} - state: ${STATE}`);
   console.log('endpoints: POST /anchor /grant /register · GET /anchor/<pid> /grant/<serial> /account/<pid> /health');

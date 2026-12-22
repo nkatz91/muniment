@@ -1,25 +1,23 @@
 // giant-keys.mjs - encrypted private-key storage. Keys on disk are
-// armored as:
-//
-//   -----BEGIN IG ENCRYPTED PRIVATE KEY-----
-//   <base64 JSON envelope>
-//   -----END IG ENCRYPTED PRIVATE KEY-----
-//
-// Envelope: {v, kdf:'scrypt', salt, nonce, tag, data} - scrypt derives
-// the AES-256-GCM key from the passphrase, so a stolen keys/ directory
-// yields ciphertext, not signing material.
+// armored in 'IG ENCRYPTED PRIVATE KEY' PEM blocks whose body is a
+// base64 JSON envelope {v, kdf:'scrypt', salt, nonce, tag, data} -
+// scrypt derives the AES-256-GCM key from the passphrase, so a stolen
+// keys/ directory yields ciphertext, not signing material. (The literal
+// BEGIN/END lines are omitted from this comment on purpose: the bundle
+// secret scanner treats armor-looking text that does not parse as a
+// valid envelope as a smuggle attempt.)
 //
 // Passphrase resolution order: explicit option -> GIANT_KEY_PASSPHRASE
 // env -> null (locked). Locked keys are never decrypted silently and
 // never silently skipped by callers that require signing.
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { scryptSync, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 export const KEY_FORMAT = 'ig-encrypted-key/1.0';
 const MARKER = 'IG ENCRYPTED PRIVATE KEY';
-const SCRYPT = { N: 2 ** 15, r: 8, p: 1, maxmem: 128 * (2 ** 15) * 8 * 2 };
+const SCRYPT = { N: 2 ** 16, r: 8, p: 1, maxmem: 128 * (2 ** 16) * 8 * 2 };
 
 function fail(message) {
   throw new Error(`giant-keys: ${message}`);
@@ -100,7 +98,11 @@ export function encryptKeysDir(keysDir, passphrase) {
     const p = join(keysDir, f);
     const text = readFileSync(p, 'utf8');
     if (isEncryptedKey(text) || !text.includes('PRIVATE KEY')) continue;
-    writeFileSync(p, encryptKeyPem(text, passphrase), { mode: 0o600 });
+    // Atomic per-file conversion: write+rename, never a direct overwrite.
+    // A crash mid-write would otherwise destroy the only plaintext copy.
+    const tmp = `${p}.tmp-${process.pid}`;
+    writeFileSync(tmp, encryptKeyPem(text, passphrase), { mode: 0o600 });
+    renameSync(tmp, p);
     done.push(p);
   }
   return done;

@@ -126,7 +126,12 @@ export async function registerHolder(root, grant, holderPrivatePem, { holder_id 
   if (!holderPrivatePem) fail('holder private key required');
   const holderPub = createPublicKey(createPrivateKey(holderPrivatePem))
     .export({ type: 'spki', format: 'pem' });
+  // The holder key must be the one the grant names - registering under a
+  // different key nominally 'succeeds' but attests nothing.
+  if (grant.licensee.holder_pubkey && grant.licensee.holder_pubkey !== holderPub)
+    fail('holder key does not match grant.licensee.holder_pubkey');
   const reg = {
+    schema: 'ig-register/1.0',
     project_id: grant.project_id, serial: grant.serial,
     // holder_id names THIS copy: machines sharing the licensee identity
     // claim separate seats.
@@ -143,11 +148,13 @@ export async function registerHolder(root, grant, holderPrivatePem, { holder_id 
   if (!res.ok || !r.ok) return { ok: false, reason: r.reason || `HTTP ${res.status}` };
   writeFileSync(join(root, 'state', 'registry-receipt.json'),
     JSON.stringify(r.receipt, null, 2) + '\n', 'utf8');
-  appendAudit(auditPath(root), {
-    actor: grant.licensee.id, action: 'holder-registered',
-    target: `${grant.project_id}:${grant.serial}:seat${r.seat}`,
-    signingKey: loadProjectSigningKey(root),
-  });
+  try {
+    appendAudit(auditPath(root), {
+      actor: grant.licensee.id, action: 'holder-registered',
+      target: `${grant.project_id}:${grant.serial}:seat${r.seat}`,
+      signingKey: loadProjectSigningKey(root),
+    });
+  } catch { /* receipt is ground truth; a failed audit append must not un-register */ }
   return { ok: true, ...r };
 }
 

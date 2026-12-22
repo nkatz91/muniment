@@ -188,16 +188,18 @@ function existsSyncForTest(p) {
   try { readFileSync(p); return true; } catch { return false; }
 }
 
-test('pinning a key_id to a different public key is refused', () => {
+test('pinning enforces key_id = fingerprint(public_pem)', () => {
   const d = mkdtempSync(join(tmpdir(), 'giant-pin-'));
   try {
     const p = join(d, 'trusted-keys.json');
     const src = fullProject();
     const { bundle } = exportBundle(src);
     pinSignerKey(p, { key_id: bundle.signer.key_id, public_pem: bundle.signer.public_pem, project_id: 'iron-giant' });
+    // A pem that is not the named fingerprint is refused before the
+    // conflict check - key_id squatting cannot poison the store.
     assert.throws(
       () => pinSignerKey(p, { key_id: bundle.signer.key_id, public_pem: '-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n', project_id: 'iron-giant' }),
-      /DIFFERENT key/,
+      /fingerprint/,
     );
     rmSync(src, { recursive: true, force: true });
   } finally { rmSync(d, { recursive: true, force: true }); }
