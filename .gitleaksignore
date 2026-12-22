@@ -1,5 +1,5 @@
-# Accepted risks - local dev keys, untracked, pending encryption-at-rest.
-# Track in SECURITY.md; do NOT add entries for anything committed to git.
+# Accepted risks - state/keys/ entries are armored envelopes now, but the
+# fingerprints stay so a plaintext regression is still a visible alert.
 state/keys/iron-giant.ed25519.pem:private-key:1
 state/keys/delivery.x25519.pem:private-key:1
 # Deliberate scanner canaries in the hardening regression tests - fake
