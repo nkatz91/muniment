@@ -66,7 +66,7 @@ function maskSection(name, v) {
     case 'audit':
       return Array.isArray(v)
         ? v.map((e) => (e && typeof e === 'object' && !Array.isArray(e)
-            ? maskKeys(e, ['hash', 'prev_hash']) : e))
+            ? maskKeys(e, ['hash', 'prev_hash', 'orig_hash']) : e))
         : v;
     case 'files':
       return v.files && typeof v.files === 'object'
@@ -89,6 +89,85 @@ function scanSections(sections, contentsMarker) {
   );
   masked.contents = contentsMarker;
   return scanForSecrets(JSON.stringify(masked));
+}
+
+// ---- export anonymization -------------------------------------------------------
+// Travelers never carry human identity. Human actors become role labels;
+// model agents ship verbatim (not PII). Each masked entry carries
+// orig_hash - the original entry's chain hash - so the exported chain is
+// self-consistent (re-chained over masked content) while a later
+// arbitration disclosure can prove 1:1 correspondence to the real chain.
+// sig/signer are dropped: masked content can't carry the original
+// signature; the bundle-level signature covers the masked chain.
+
+const GENESIS_HASH = '0'.repeat(64);
+const DECISION_ACTIONS = new Set([
+  'verdict-failed', 'comment-display', 'comment-edited', 'comment-sensitive',
+  'tool-refused', 'tool-request-refused', 'tool-request-fulfilled',
+  'tool-approved', 'grant-master', 'retention-set',
+]);
+const maskEntryHash = (e) => sha256(canonicalize({
+  seq: e.seq, ts: e.ts, actor: e.actor, action: e.action,
+  target: e.target, prev_hash: e.prev_hash,
+}));
+
+function maskTarget(target, humanIds) {
+  if (typeof target !== 'string') return target;
+  let t = target;
+  for (const id of humanIds) {
+    if (t.includes(id)) t = t.split(id).join('[human]');
+  }
+  return t;
+}
+
+export function anonymizeAuditEntries(entries, humanIds, modelIds = new Set()) {
+  let prev = GENESIS_HASH;
+  return entries.map((e) => {
+    // Model agents ship verbatim (not PII). Humans get role labels. An
+    // actor in NEITHER set (e.g. removed users on a stripped tree) is
+    // masked - privacy-preserving by default.
+    const isModel = modelIds.has(e.actor);
+    const maskedActor = modelIds.has(e.actor)
+      ? e.actor
+      : (DECISION_ACTIONS.has(e.action) ? 'decision made' : 'human interaction');
+    const masked = {
+      seq: e.seq, ts: e.ts,
+      actor: maskedActor,
+      action: e.action,
+      target: maskTarget(e.target, humanIds),
+      prev_hash: prev,
+      orig_hash: e.hash,
+    };
+    // keep non-identity metadata (visibility, sensitive, extra fields)
+    for (const [k, v] of Object.entries(e)) {
+      if (!(k in masked) && k !== 'hash' && k !== 'sig' && k !== 'signer' && k !== 'actor' && k !== 'target') {
+        masked[k] = v;
+      }
+    }
+    masked.hash = maskEntryHash(masked);
+    prev = masked.hash;
+    return masked;
+  });
+}
+
+// ACL anonymization: assigned_users -> count; locker_tools -> required
+// capabilities only + optional count (the receiver's machine-readiness
+// check needs required caps; optional tool shape is pure disclosure).
+export function anonymizeAcl(acl) {
+  if (!acl) return null;
+  const tools = Array.isArray(acl.locker_tools) ? acl.locker_tools : [];
+  return {
+    project_id: acl.project_id,
+    required_clearance: acl.required_clearance,
+    assigned_count: Array.isArray(acl.assigned_users) ? acl.assigned_users.length : 0,
+    locker_tools: {
+      required_capabilities: [...new Set(
+        tools.filter((t) => t.required).map((t) => t.capability),
+      )],
+      optional_count: tools.filter((t) => !t.required).length,
+    },
+    description_ref: acl.description_ref,
+  };
 }
 
 function fail(message) {
@@ -172,20 +251,29 @@ export function exportBundle(root, {
   const descPath = join(root, 'docs', `project-${registry.project.project_id}.md`);
   const description = existsSync(descPath) ? readFileSync(descPath, 'utf8') : null;
   // ACL is sanitized: ids and roles only - never sessions or credentials.
+  // Anonymized for travel: assigned_users -> count, locker_tools ->
+  // required capabilities only (research call: optional tool shape is
+  // disclosure with no receiver benefit).
   let acl = null;
+  let auditEntries = audit;
   const treePath = join(root, 'state', 'tree.json');
   if (existsSync(treePath)) {
     const tree = JSON.parse(readFileSync(treePath, 'utf8'));
     const p = tree.projects[registry.project.project_id];
     if (p) {
-      acl = {
+      acl = anonymizeAcl({
         project_id: p.project_id,
         required_clearance: p.required_clearance,
         assigned_users: [...p.assigned_users],
         locker_tools: p.locker_tools,
         description_ref: p.description_ref,
-      };
+      });
     }
+    const humanIds = new Set(Object.values(tree.users || {})
+      .filter((u) => u.kind !== 'model').map((u) => u.user_id));
+    const modelIds = new Set(Object.values(tree.users || {})
+      .filter((u) => u.kind === 'model').map((u) => u.user_id));
+    auditEntries = anonymizeAuditEntries(audit, humanIds, modelIds);
   }
 
   // Content embedding: each file is scanned for secrets in its DECODED
@@ -216,7 +304,7 @@ export function exportBundle(root, {
     }
   }
 
-  const sections = { registry, scope, launcher, events, audit, files: filesManifest, description, acl, contents, contents_skipped: skipped, grant: license };
+  const sections = { registry, scope, launcher, events, audit: auditEntries, files: filesManifest, description, acl, contents, contents_skipped: skipped, grant: license };
   const checksums = Object.fromEntries(
     Object.entries(sections).map(([k, v]) => [k, sha256(canonicalize(v))]),
   );
@@ -506,7 +594,14 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
   // Recovery report: what the project HAS and what it NEEDS to roll.
   const fileCheck = Object.keys(manifest).length
     ? verifyFiles(body.sections.files, resolvedTarget) : null;
-  const lockerTools = (body.sections.acl && body.sections.acl.locker_tools) || [];
+  // acl.locker_tools ships anonymized: {required_capabilities, optional_count}
+  // (or a legacy declaration array on pre-anonymization bundles). The
+  // machine-readiness check needs required caps only - the same data the
+  // receiver legitimately requires.
+  const lt = (body.sections.acl && body.sections.acl.locker_tools) || [];
+  const lockerTools = Array.isArray(lt)
+    ? lt
+    : (lt.required_capabilities || []).map((cap) => ({ tool_id: `req-${cap}`, capability: cap, required: true }));
   const needs = assessNeeds(lockerTools, machineCapabilities());
   const tasks = Object.values(reg.tasks || {});
   const nextTask = tasks.find((t) => t.status === 'active') || tasks.find((t) => t.status === 'pending');
