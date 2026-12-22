@@ -155,8 +155,12 @@ else check('events', true, `${events.length} events parse cleanly`);
 const acl = readJson(join(root, 'state', 'acl.json'));
 if (!acl) check('acl', false, 'state/acl.json missing');
 else {
-  const assigned = acl.assigned_users || Object.keys(acl.users || {});
-  const tools = (acl.locker_tools || []).map((t) => t.tool_id);
+  const assigned = acl.assigned_users || (acl.assigned_count != null
+    ? [`${acl.assigned_count} seat(s) (anonymized)`]
+    : Object.keys(acl.users || {}));
+  const lt = acl.locker_tools;
+  const tools = Array.isArray(lt) ? lt.map((t) => t.tool_id)
+    : (lt && lt.required_capabilities) || [];
   const blob = JSON.stringify(acl);
   check('acl', assigned.length > 0 && !!acl.required_clearance && !SECRET_RE.test(blob),
     `clearance '${acl.required_clearance}' | assigned [${assigned.join(', ')}] | tools [${tools.join(', ')}] | secret scan: ${SECRET_RE.test(blob) ? 'LEAK FOUND' : 'clean'}`);

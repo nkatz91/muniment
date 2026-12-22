@@ -337,8 +337,14 @@ const report = {
   project_id: body.project_id, target: targetRoot,
   files_restored: restored.length, files_missing: missing,
   audit_chain: auditOk ? `verified (${auditCount} entries)` : 'BROKEN - history was tampered or rehashed',
-  locker_tools_required: ((body.sections.acl && body.sections.acl.locker_tools) || [])
-    .filter((t) => t.required).map((t) => t.tool_id),
+  // Anonymized ACLs carry capability names only ({required_capabilities});
+  // pre-anonymization bundles carried the raw tool list.
+  locker_tools_required: (() => {
+    const lt = body.sections.acl && body.sections.acl.locker_tools;
+    if (Array.isArray(lt)) return lt.filter((t) => t.required).map((t) => t.tool_id);
+    if (lt && Array.isArray(lt.required_capabilities)) return lt.required_capabilities;
+    return [];
+  })(),
   next_action: nextTask ? `task ${nextTask.task_id}: ${nextTask.name} (${nextTask.status})` : 'no tasks',
   license: grant
     ? { serial: grant.serial, licensee: grant.licensee.id, rights: grant.rights,

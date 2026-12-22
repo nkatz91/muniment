@@ -317,6 +317,10 @@ export function exportBundle(root, {
       }
       const outBuf = Buffer.from(out, 'utf8');
       contents[rel] = { sha256: sha256(outBuf), b64: outBuf.toString('base64') };
+      // The signed manifest describes what the recipient receives, not
+      // what sits in our tree: marking changes bytes, so the manifest
+      // entry must carry the marked hash or receivers reject it.
+      filesManifest.files[rel] = { ...filesManifest.files[rel], sha256: sha256(outBuf), size: outBuf.length };
       total += data.length;
     }
     // Client-bound encryption: when the grant names a recipient delivery
