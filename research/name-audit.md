@@ -145,3 +145,47 @@ a known-registered domain before trusting its 404s.
 - GitHub namespace: api.github.com/users/* live queries (2026-12-22)
 - Domains: rdap.org live queries (2026-12-22)
 - Chopmark/tallystick/muniment/cartulary/privy-mark semantics: numismatic and legal-history literature (standard references)
+
+## Round 2 (2026-12-22 late): "Muniment" killed by live collision
+
+The user's challenge "are you sure it's really available" was correct. A
+product-collision screen (not just namespace checks) found the whole
+semantic field of attribution/marking/evidence names was colonized in
+the same 2026 wave of agent-governance products we documented in
+community-signals.md. Kill list, all verified live:
+
+| Candidate | Kill |
+| --- | --- |
+| **Muniment** | `muniment.ai` — live commercial "B2B AI harness" (desktop+mobile, admin-managed keys, FSL-1.1 source, BetaList Aug 2026). Adjacent market, same audience. Worse: **two pending USPTO applications, serials 50255799 (class 9, downloadable software) + 50255820 (class 42, SaaS), filed 2026-12-07 by Locus Consulting LLC** — i.e., *before* our first use in commerce. The squatted `.io/.dev/.app/.sh/.com` namespace is almost certainly theirs or priced on their launch. Triple dead: mark conflict + brand confusion + no domains. |
+| AssayMark | Two live products: `assaymark.co.uk` (Darklayer Tech, UK security assessment, founded Jan 2026) and `ai-assaymark.ai` (agent-protocol risk scoring — *our exact space*, renamed from MCPrisky Dec 6). Dead. |
+| Chopmark | `chopmark.dev` — live OSS dev tool, npm v0.3.0 created Dec 11: MCP server for agent-proposed Postgres writes a human approves. Nearly our own pitch. Also a dead-but-once-claimed USPTO app (Farmah Enterprises, abandoned Jul 2026). Dead. |
+| Tessera | Three live agent-workspace products (horang-labs/tessera 327 stars, tessera-agents, gettessera.dev). Dead. |
+| Indenture | `indenture.dev` — live document-verification product (bank statement extraction reconciling to the cent). Same niche. Dead. |
+| Suremark | **Registered USPTO marks** — Suremark Digital Identity Services Inc. (Provo UT), serial 99485072/99485092, reg. #8419533/#8419535, class 9+42, first use Aug 2025, "verifying credentials / authenticating content" — nearly our claim verbatim. Also WIPO + CIPO filings. Dead. |
+| Tallystick | npm + GitHub + .io/.dev all taken. Dead. |
+
+**Still alive, fully screened this round:**
+
+| Candidate | npm | GitHub | Domains | Note |
+| --- | --- | --- | --- | --- |
+| `gavelock` | FREE | FREE | `.dev`+`.io` FREE | Coined — trademarkable, ownable, bland |
+| `chartulary` | FREE | org taken | `.dev`+`.app` FREE | Deepest surviving semantics (cartulary = the archive itself); hard to spell |
+| `sealship` | FREE | FREE | `.io` FREE | Coined; softer claim |
+| `steeltrap` | FREE | variants free | `.dev` taken | Idiom problem stands (sharp memory, not a trap) |
+
+**Meta-finding:** every evocative real word in the evidence/attribution
+semantic field got claimed within the last ~4 months — Muniment (Aug),
+Suremark (Sep), AssayMark (Dec 6), Chopmark (Dec 11), Indenture
+(pre-launch). The name audit's original lesson inverts: real-word
+selection is now the *high-collision* strategy in this category; coined
+compounds are the safe path.
+
+**Decision options for the user:**
+1. `chartulary` — keep the scholarly-evidence register, fully free
+   primary namespaces except gh org (use `chartulary-dev`).
+2. `gavelock` — ownable coinage, zero collisions, weaker story.
+3. Stay semantic-first and screen a fresh coined batch before
+   committing (e.g., `sealship` + more).
+4. Decouple: keep `mun` binary/`.mnb` internals (already shipped, CLI
+   names needn't equal brand — cf. `rg`/ripgrep) and pick a public
+   product name independently.
