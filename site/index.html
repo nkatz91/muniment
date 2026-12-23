@@ -85,18 +85,20 @@
 // Fill in after catalog setup (see repo docs). Sandbox values are fine for
 // staging; swap env to "production" + live IDs at go-live.
 const PADDLE_ENV = "sandbox";
-const PADDLE_CLIENT_TOKEN = "";   // test_... (sandbox) or live_...
+const PADDLE_CLIENT_TOKEN = "test_6704d8e8cf8ec9574627aa76799";   // test_... (sandbox) or live_...
 const PRICES = {
-  pack10: "",                    // pri_... — Deliverable Pack 10, $149
-  pack25: "",                    // pri_... — Deliverable Pack 25, $299
-  solo:   "",                    // pri_... — Quittary Solo, $39/mo
+  pack10: "pri_01mag9f653p3szfqj2tfjk4jv4",  // pri_... — Deliverable Pack 10, $149
+  pack25: "pri_01mag9f67spjn69ysy8n5d8zht",  // pri_... — Deliverable Pack 25, $299
+  solo:   "pri_01mag9f6dybpp303b8f033cqk9",  // pri_... — Quittary Solo, $39/mo
 };
 // ---------------------------------------------------------------------------
 
-let paddle = null;
+let paddleReady = false;
 if (PADDLE_CLIENT_TOKEN) {
   if (PADDLE_ENV === "sandbox") Paddle.Environment.set("sandbox");
-  Paddle.Initialize({ token: PADDLE_CLIENT_TOKEN }).then(p => { paddle = p; enable(); });
+  Paddle.Initialize({ token: PADDLE_CLIENT_TOKEN });
+  paddleReady = true;
+  enable();
 }
 function enable() {
   document.querySelectorAll("button[data-price]").forEach(b => {
@@ -106,8 +108,8 @@ function enable() {
 document.querySelectorAll("button[data-price]").forEach(b => {
   b.addEventListener("click", () => {
     const priceId = PRICES[b.dataset.price];
-    if (paddle && priceId) {
-      paddle.Checkout.open({
+    if (paddleReady && priceId) {
+      Paddle.Checkout.open({
         items: [{ priceId, quantity: 1 }],
         settings: { variant: "one-page", theme: "dark" },
       });
