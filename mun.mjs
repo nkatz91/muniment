@@ -583,8 +583,12 @@ switch (cmd) {
   case 'export': {
     const { writeBundle } = await import('./src/mun-bundle.mjs');
     const outPath = args[0];
-    if (!outPath) fail('usage: mun export <out.mnb.json> [--content]');
-    out(writeBundle(ROOT, resolve(outPath), { includeContent: has('--content'), keyPass: flag('--key-pass') }));
+    if (!outPath) fail('usage: mun export <out.mnb.json> [--content] [--files a,b] [--exclude a,b]');
+    out(writeBundle(ROOT, resolve(outPath), {
+      includeContent: has('--content'), keyPass: flag('--key-pass'),
+      manifestPaths: flag('--files') ? flag('--files').split(',').map((s) => s.trim()).filter(Boolean) : null,
+      excludePaths: flag('--exclude') ? flag('--exclude').split(',').map((s) => s.trim()).filter(Boolean) : null,
+    }));
     break;
   }
 
@@ -641,7 +645,7 @@ switch (cmd) {
     const outdir = args[0];
     const licensee = flag('--licensee');
     if (!outdir || !licensee)
-      fail('usage: mun send <outdir> --licensee <id> [--content] [--delivery-pub <pem>] [--ttl <ms>] [--rights a,b] [--key-pass <pw>]');
+      fail('usage: mun send <outdir> --licensee <id> [--content] [--files a,b] [--exclude a,b] [--delivery-pub <pem>] [--ttl <ms>] [--rights a,b] [--key-pass <pw>]');
     const reg = loadRegistry(join(ROOT, 'state', 'registry.json'));
     const { privatePem, publicPem, key_id } = loadLicensorKeys(ROOT, reg.project.project_id, { passphrase: flag('--key-pass') });
     const registryUrl = flag('--registry');
@@ -660,6 +664,8 @@ switch (cmd) {
     });
     const { bundle, findings } = exportBundle(ROOT, {
       includeContent: has('--content'), license: grant, keyPass: flag('--key-pass'),
+      manifestPaths: flag('--files') ? flag('--files').split(',').map((s) => s.trim()).filter(Boolean) : null,
+      excludePaths: flag('--exclude') ? flag('--exclude').split(',').map((s) => s.trim()).filter(Boolean) : null,
     });
     if (findings.length) fail(`refusing to send: ${findings.join('; ')}`);
     // Publish AFTER the export passes - a published grant whose bundle
@@ -792,9 +798,9 @@ switch (cmd) {
 
   init [--admin <id> -p <pw>] | user <id> [-c clearance] [-p pw] | demo | serve | status | launch ...
   checkout <proj> -u <user> -p <pw> [--ttl ms] | checkin <token>
-  export <out.mnb.json> [--content]
+  export <out.mnb.json> [--content] [--files a,b] [--exclude a,b]
   grant <licensee-id> [--rights a,b] [--ttl ms] [--delivery-pub pem]
-  send <outdir> --licensee <id> [--content] [--delivery-pub pem]
+  send <outdir> --licensee <id> [--content] [--files a,b] [--exclude a,b] [--delivery-pub pem]
   receive <bundle> <dir> [--pin k --pubkey f] [--confirm]
   verify <dir> | probe <dir> | verify-suspect <file>  forensic leak check
   keys [--delivery | --encrypt --key-pass pw | --release --key-pass pw] | anchor [--publish url]

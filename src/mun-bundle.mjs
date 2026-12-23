@@ -223,10 +223,15 @@ export function scanForSecrets(text) {
 //   includeContent - embed actual file payloads (pick-up-and-drop-in)
 //   allowedPaths   - restrict embedded content to these manifest paths
 //                    (worker-scoped export: a checked-out worker's bundle
-//                    can only carry what their tier allows)
+//                    can only carry what their tier allows; the manifest
+//                    stays whole so the recipient sees what exists)
+//   manifestPaths  - ship only these paths/dirs: the signed manifest is
+//                    filtered to the selection (subset deliverable)
+//   excludePaths   - drop these paths/dirs from the manifest entirely
 //   maxFileBytes / maxTotalBytes - payload caps
 export function exportBundle(root, {
   includeContent = false, allowedPaths = null,
+  manifestPaths = null, excludePaths = null,
   maxFileBytes = 256 * 1024, maxTotalBytes = 10 * 1024 * 1024,
   license = null, keyPass = null,
 } = {}) {
@@ -249,6 +254,20 @@ export function exportBundle(root, {
   const filesManifest = scanProjectFiles(root, {
     exclude: ['exports', 'exports\\', 'transfer', 'transfer\\'],
   });
+  // Selections compare '/ '-canonically; entries may be files or dir prefixes.
+  const canonPath = (p) => String(p).replaceAll('\\', '/').replace(/^\.?\//, '').replace(/\/+$/, '');
+  const pathMatch = (rel, list) => {
+    const r = canonPath(rel);
+    return list.some((p) => { const c = canonPath(p); return r === c || r.startsWith(c + '/'); });
+  };
+  if (excludePaths || manifestPaths) {
+    for (const rel of Object.keys(filesManifest.files)) {
+      if ((excludePaths && pathMatch(rel, excludePaths))
+        || (manifestPaths && !pathMatch(rel, manifestPaths)))
+        delete filesManifest.files[rel];
+    }
+    filesManifest.count = Object.keys(filesManifest.files).length;
+  }
   const descPath = join(root, 'docs', `project-${registry.project.project_id}.md`);
   const description = existsSync(descPath) ? readFileSync(descPath, 'utf8') : null;
   // ACL is sanitized: ids and roles only - never sessions or credentials.

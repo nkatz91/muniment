@@ -5,7 +5,7 @@
 
 import { existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { createRegistry, saveRegistry, addTask } from '../src/mun-identity.mjs';
+import { createRegistry, saveRegistry } from '../src/mun-identity.mjs';
 import { recordMetric } from '../src/mun-metrics.mjs';
 
 const root = resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
@@ -17,21 +17,15 @@ if (existsSync(registryPath)) {
   process.exit(1);
 }
 
-const reg = createRegistry({
-  projectId: 'muniment',
-  name: 'Muniment',
-  root,
-  aliases: ['giant', 'mun'],
-});
-addTask(reg, { taskId: 'g1-foundation', name: 'G1 coordinator foundation' });
-addTask(reg, { taskId: 'g2-closed-loop', name: 'G2 closed-loop handoff demo' });
+// Generic seed: the project is named after the directory it lives in.
+// Task and metrics history belong to the owner of the tree - a fresh
+// install starts with an empty registry, not the toolkit's own gates.
+const dirName = (root.split(/[\\/]/).filter(Boolean).pop() || 'project');
+const projectId = dirName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'project';
+const reg = createRegistry({ projectId, name: dirName, root, aliases: [] });
 saveRegistry(reg, registryPath);
 
-recordMetric(metricsPath, 'session_start', { note: 'Muniment kickoff, Devin-led, no ChatGPT/Codex' });
-recordMetric(metricsPath, 'intervention', { reason: 'Nate kickoff prompt + isolation answers' });
-recordMetric(metricsPath, 'component_origin', { component: 'src/* tests/* docs', origin: 'iron-mun-original' });
-recordMetric(metricsPath, 'gate', { gate: 'G0', outcome: 'implemented', evidence: 'CHARTER.md EXPERIMENT.md provenance/imports.json isolation checker' });
-recordMetric(metricsPath, 'gate', { gate: 'G1', outcome: 'implemented', evidence: 'src/mun-*.mjs + tests 35/35 green' });
+recordMetric(metricsPath, 'session_start', { note: 'tree initialized' });
 
 console.log(`registry: ${registryPath}`);
 console.log(`metrics:  ${metricsPath}`);
