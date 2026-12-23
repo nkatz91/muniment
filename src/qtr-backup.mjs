@@ -47,7 +47,7 @@ export function createBackup(root, passphrase) {
   }), 'utf8');
   const salt = randomBytes(16), iv = randomBytes(12);
   const key = derive(passphrase, salt);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
   const data = Buffer.concat([cipher.update(payload), cipher.final()]);
   return {
     schema: BACKUP_SCHEMA,
@@ -63,8 +63,10 @@ export function restoreBackup(backup, destDir, passphrase) {
   if (backup?.schema !== BACKUP_SCHEMA) fail(`bad schema '${backup?.schema}'`);
   const salt = Buffer.from(backup.kdf.salt, 'base64');
   const key = derive(passphrase, salt);
-  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(backup.cipher.iv, 'base64'));
-  decipher.setAuthTag(Buffer.from(backup.cipher.tag, 'base64'));
+  const tag = Buffer.from(backup.cipher.tag, 'base64');
+  if (tag.length !== 16) fail('bad auth tag length');
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(backup.cipher.iv, 'base64'), { authTagLength: 16 });
+  decipher.setAuthTag(tag);
   let payload;
   try {
     payload = Buffer.concat([decipher.update(Buffer.from(backup.data, 'base64')), decipher.final()]);
