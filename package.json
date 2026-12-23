@@ -1,6 +1,6 @@
 {
   "name": "quittary",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Signed, sealed deliverables with invisible per-recipient marks - if a copy leaks, prove where it came from. Attribution, not DRM.",
   "type": "module",
   "bin": {
