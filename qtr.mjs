@@ -60,6 +60,29 @@ async function treeModules() {
   return await import('./src/qtr-tree.mjs');
 }
 
+async function promptLine(question) {
+  const { createInterface } = await import('node:readline');
+  return new Promise((res) => {
+    const rl = createInterface({ input: process.stdin, output: process.stderr });
+    rl.question(question, (a) => { rl.close(); res(a.trim()); });
+  });
+}
+function promptSecret(question) {
+  return new Promise((res) => {
+    process.stderr.write(question);
+    const stdin = process.stdin, buf = [];
+    stdin.setRawMode(true); stdin.resume(); stdin.setEncoding('utf8');
+    const onKey = (c) => {
+      if (c === '\r' || c === '\n') {
+        stdin.setRawMode(false); stdin.pause(); stdin.removeListener('data', onKey);
+        process.stderr.write('\n'); res(buf.join(''));
+      } else if (c === '') { process.exit(1); }
+      else if (c === '' || c === '') { buf.pop(); process.stderr.write(' '); }
+      else { buf.push(c); process.stderr.write('*'); }
+    };
+    stdin.on('data', onKey);
+  });
+}
 async function authenticateUser(tree, root) {
   const { authenticate } = await treeModules();
   const user = flag('-u') || flag('--user');
@@ -70,6 +93,7 @@ async function authenticateUser(tree, root) {
   });
 }
 
+try {
 switch (cmd) {
   case 'init': {
     // Seed project state, then optionally create the admin tree so the
@@ -78,14 +102,41 @@ switch (cmd) {
     //   qtr init --admin <id> -p <pw>  also creates tree + admin user
     const r = spawnSync(process.execPath, [join(PKG, 'scripts', 'init-state.mjs')], { stdio: 'inherit', cwd: ROOT, env: { ...process.env, QTR_ROOT: ROOT } });
     if (r.status !== 0) process.exit(r.status);
-    const admin = flag('--admin');
+    let admin = flag('--admin'), pw = flag('-p') || flag('--password');
+    if (admin && !pw) fail('--admin needs -p <password>');
+    // Guided setup: interactive terminals with no --admin flag get the
+    // full ceremony - admin, optional 2FA with QR, backup reminder.
+    if (!admin && process.stdin.isTTY && process.stderr.isTTY) {
+      console.log('\nquittary setup - create the admin account for this tree.');
+      admin = await promptLine('  admin username: ');
+      if (admin) {
+        pw = await promptSecret('  password (min 8 chars): ');
+        if (pw.length < 8) fail('password must be at least 8 characters');
+        const pw2 = await promptSecret('  confirm password: ');
+        if (pw !== pw2) fail('passwords do not match');
+      }
+    }
     if (admin) {
-      const pw = flag('-p') || flag('--password');
-      if (!pw) fail('--admin needs -p <password>');
       const t = await treeModules();
       if (!existsSync(join(ROOT, 'state', 'tree.json'))) {
         t.saveTree(t.createTree({ adminId: admin, adminPassword: pw }), ROOT);
         console.log(`tree created - admin '${admin}'. Sign in on the dashboard or checkout with -u ${admin} -p <pw>`);
+        if (!flag('--admin') && process.stdin.isTTY && process.stderr.isTTY) {
+          const yn = await promptLine('  enroll in two-factor now? [Y/n] ');
+          if (!/^n/i.test(yn)) {
+            const tree = t.loadTree(ROOT);
+            const enr = t.enroll2fa(tree, admin);
+            t.saveTree(tree, ROOT);
+            const { qrToTerminal } = await import('./src/qtr-qr.mjs');
+            console.log('\nScan with any authenticator app:\n');
+            console.log(qrToTerminal(enr.uri));
+            console.log(`\nCan't scan? Paste this URI manually:\n  ${enr.uri}`);
+            console.log(`\nRecovery codes - each works ONCE. Store offline:\n  ${enr.recovery.join('\n  ')}`);
+          }
+          console.log('\nNext: protect the tree - state/ holds your signing keys.');
+          console.log('  qtr backup my-backup.qtbck -p <passphrase>');
+          console.log('  qtr serve --port 4173   # dashboard\n');
+        }
       } else {
         console.log('tree.json already exists - admin bootstrap skipped');
       }
@@ -966,4 +1017,11 @@ switch (cmd) {
   keys [--delivery | --encrypt --key-pass pw | --release --key-pass pw] | anchor [--publish url]
   sink [--port n] [--state dir] [--seed json]  holder registry + anchor store | test`);
     process.exit(cmd ? 1 : 0);
+}
+} catch (e) {
+  // User-facing errors: strip the module prefix and stack - a typo'd flag
+  // should read 'qtr: invalid credentials', not a Node internals dump.
+  const m = String(e && e.message || e).replace(/^qtr(?:-[a-z]+)?:\s*/, '');
+  console.error(`qtr: ${m}`);
+  process.exit(1);
 }

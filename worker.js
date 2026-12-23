@@ -9,12 +9,25 @@ export default {
     if (url.pathname === "/api/paddle-webhook" && request.method === "POST")
       return handleWebhook(request, env);
     if (url.pathname === "/api/order" && request.method === "GET")
-      return handleOrder(url, env);
+      return rateLimited(request, env, () => handleOrder(url, env));
     if (url.pathname === "/api/license" && request.method === "GET")
-      return handleLicense(url, env);
+      return rateLimited(request, env, () => handleLicense(url, env));
     return env.ASSETS.fetch(request);
   },
 };
+
+// Sliding-window throttle for public lookups - serial/txn ids are the
+// bearer secrets, so probing is bounded per client IP. 30 req/min.
+async function rateLimited(request, env, handler) {
+  const ip = request.headers.get("cf-connecting-ip") || "anon";
+  const win = Math.floor(Date.now() / 60000);
+  const key = `rl:${ip}:${win}`;
+  const n = Number(await env.LICENSES.get(key) || 0) + 1;
+  await env.LICENSES.put(key, String(n), { expirationTtl: 120 });
+  if (n > 30)
+    return Response.json({ error: "rate limited" }, { status: 429 });
+  return handler();
+}
 
 async function handleWebhook(request, env) {
   const signature = request.headers.get("paddle-signature") ?? "";

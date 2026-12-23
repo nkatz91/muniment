@@ -299,8 +299,10 @@ export function verifyTotp(secretB32, code, atMs = Date.now(), lastCounter = nul
 }
 
 // Enroll a user in TOTP 2FA. Returns the secret + otpauth URI for their
-// authenticator app + one-time recovery codes. Secret and code hashes are
-// stored hashed-at-rest alongside password material - never in bundles.
+// authenticator app + one-time recovery codes. The secret is stored
+// alongside password material (TOTP secrets must be reversible to
+// verify - unlike passwords they cannot be hashed); recovery codes are
+// stored hashed. Neither enters bundles or events.
 export function enroll2fa(tree, userId) {
   const u = tree.users[userId];
   if (!u) fail(`unknown user '${userId}'`);

@@ -39,7 +39,7 @@ const HTML = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>quittary</title>
 <style>
-:root{--bg:#0d1117;--panel:#161b22;--edge:#2d333b;--fg:#e6edf3;--dim:#8b949e;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--accent:#58a6ff}
+:root{--bg:#0f0e0c;--panel:#171613;--edge:#2a2823;--fg:#e8e6e3;--dim:#9a968f;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--accent:#e0b356}
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--fg);font:14px/1.5 "Segoe UI",system-ui,sans-serif;padding:24px;max-width:1100px;margin:0 auto}
 h1{font-size:20px;letter-spacing:.5px}
@@ -47,7 +47,7 @@ h1{font-size:20px;letter-spacing:.5px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 .card{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:16px}
 .card h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);margin-bottom:10px}
-.next{background:linear-gradient(90deg,rgba(88,166,255,.12),transparent);border-left:3px solid var(--accent)}
+.next{background:linear-gradient(90deg,rgba(224,179,86,.12),transparent);border-left:3px solid var(--accent)}
 .next p{font-size:14px}
 .task{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--edge)}
 .task:last-child{border:none}

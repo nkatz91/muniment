@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recover your license — Quittary</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://quittary.dev/recover.html">
+<style>
+  :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:16px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  main { max-width:640px; margin:0 auto; padding:64px 24px 96px; }
+  h1 { font-size:1.8rem; line-height:1.2; }
+  h1 em { color:var(--accent); font-style:normal; }
+  .lede { color:var(--dim); margin:18px 0 28px; }
+  form { display:flex; gap:10px; margin:8px 0 24px; }
+  input { flex:1; background:#0a0a09; border:1px solid var(--line); border-radius:6px; padding:10px 14px; color:var(--ink); font:inherit; }
+  input:focus { outline:1px solid var(--accent); }
+  button { background:var(--accent); color:#0f0e0c; border:0; border-radius:6px; padding:10px 18px; font:inherit; font-weight:600; cursor:pointer; }
+  .result { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px 20px; display:none; }
+  .serial { display:block; background:#0a0a09; border:1px solid var(--line); border-radius:6px; padding:10px 14px; margin-top:10px; color:var(--accent); user-select:all; }
+  .err { color:#e08f8f; }
+  .fine { color:var(--dim); font-size:.8rem; margin-top:48px; border-top:1px solid var(--line); padding-top:20px; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Recover your <em>license serial</em></h1>
+  <p class="lede">Paste the Paddle transaction ID from your receipt — it starts with <code>txn_</code> — and we'll show the serial issued to that order.</p>
+  <form id="f">
+    <input id="txn" placeholder="txn_01…" autocomplete="off" spellcheck="false">
+    <button type="submit">Look up</button>
+  </form>
+  <div class="result" id="result"></div>
+  <p class="fine">No receipt? <a href="mailto:support@quittary.dev">support@quittary.dev</a> · <a href="/">quittary.dev</a></p>
+</main>
+<script>
+document.getElementById("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const txn = document.getElementById("txn").value.trim();
+  const box = document.getElementById("result");
+  box.style.display = "block";
+  if (!/^txn_[a-z0-9]+$/i.test(txn)) {
+    box.innerHTML = '<span class="err">That doesn\'t look like a transaction ID — it should start with txn_.</span>';
+    return;
+  }
+  box.textContent = "Looking up…";
+  try {
+    const r = await fetch("/api/order?txn=" + encodeURIComponent(txn));
+    if (r.ok) {
+      const d = await r.json();
+      box.innerHTML = 'Your license serial:<span class="serial">' + d.serial + '</span>' +
+        'Bind it to your project: <code>qtr activate ' + d.serial + '</code>';
+    } else {
+      box.innerHTML = '<span class="err">No license found for that transaction yet — if you just purchased, give it a minute and retry.</span>';
+    }
+  } catch (_) {
+    box.innerHTML = '<span class="err">Lookup failed — try again or email support@quittary.dev.</span>';
+  }
+});
+</script>
+</body>
+</html>
