@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quittary — signed, watermarked deliverables</title>
+<meta name="description" content="Ship deliverables that carry their own proof. Every copy signed, sealed, and forensically marked — if it leaks, you can name where it came from.">
+<style>
+  :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:16px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  main { max-width:760px; margin:0 auto; padding:64px 24px 96px; }
+  h1 { font-size:2.4rem; line-height:1.15; letter-spacing:-0.02em; }
+  h1 em { color:var(--accent); font-style:normal; }
+  .lede { color:var(--dim); margin:20px 0 40px; max-width:56ch; }
+  .lede strong { color:var(--ink); }
+  .badge { display:inline-block; border:1px solid var(--line); border-radius:4px; color:var(--dim); font-size:.75rem; padding:2px 8px; margin-bottom:16px; }
+  h2 { font-size:1rem; text-transform:uppercase; letter-spacing:.14em; color:var(--dim); margin:48px 0 16px; font-weight:600; }
+  ul { list-style:none; padding:0; }
+  li { padding:8px 0 8px 24px; position:relative; border-bottom:1px solid var(--line); }
+  li:last-child { border-bottom:0; }
+  li::before { content:"—"; position:absolute; left:0; color:var(--accent); }
+  .plans { display:grid; gap:14px; }
+  .plan { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:20px 22px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  .plan h3 { font-size:1.05rem; }
+  .plan p { color:var(--dim); font-size:.85rem; margin-top:2px; }
+  .price { font-size:1.3rem; white-space:nowrap; }
+  .price small { color:var(--dim); font-size:.75rem; }
+  button { background:var(--accent); color:#111; border:0; border-radius:6px; padding:10px 18px; font:600 .9rem ui-monospace,monospace; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:wait; }
+  button.alt { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  .fine { color:var(--dim); font-size:.8rem; margin-top:14px; }
+  a { color:var(--accent); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  footer { margin-top:64px; padding-top:24px; border-top:1px solid var(--line); color:var(--dim); font-size:.8rem; display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+  code { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:1px 6px; font-size:.85em; }
+</style>
+</head>
+<body>
+<main>
+  <span class="badge">source-available · BUSL-1.1 · zero-dependency Node</span>
+  <h1>Every copy of your work<br>knows <em>whose copy it is</em>.</h1>
+  <p class="lede">
+    Quittary ships deliverables as signed, sealed bundles with an invisible
+    per-recipient mark inside every file. If a copy leaks, you can name the
+    recipient it came from — and the signed hash chain proves what you sent
+    and when. <strong>It doesn't prevent theft. It makes theft provable.</strong>
+  </p>
+
+  <h2>How it works</h2>
+  <ul>
+    <li><code>qtr send</code> packs your files into a signed, optionally sealed "traveler" — Ed25519 signature, hash-chained manifest</li>
+    <li>Each licensed copy gets invisible forensic marks at keyed positions, unique per recipient</li>
+    <li>Your recipient verifies free — <code>qtr-receive</code>/<code>qtr-verify</code> are Apache-2.0, nothing gated</li>
+    <li><code>qtr verify-suspect</code> on a leaked file attributes it to the shipped copy — two independent channels</li>
+    <li>Built for agent workflows: clearance tiers, capability lockers, scope-change approvals, four-eyes on sensitive ops</li>
+  </ul>
+
+  <h2>Get it</h2>
+  <div class="plans">
+    <div class="plan">
+      <div><h3>Deliverable Pack — 10</h3><p>Ten licensed travelers. For the next contract.</p></div>
+      <div><span class="price">$149</span> <button data-price="pack10" disabled>Buy</button></div>
+    </div>
+    <div class="plan">
+      <div><h3>Deliverable Pack — 25</h3><p>Twenty-five licensed travelers. Better per-unit.</p></div>
+      <div><span class="price">$299</span> <button data-price="pack25" disabled>Buy</button></div>
+    </div>
+    <div class="plan">
+      <div><h3>Quittary Solo</h3><p>Unlimited travelers, one seat, cancel anytime.</p></div>
+      <div><span class="price">$39<small>/mo</small></span> <button data-price="solo" disabled>Buy</button></div>
+    </div>
+  </div>
+  <p class="fine">Payments by Paddle (merchant of record — they handle tax/VAT). Source is public: audit before you buy.</p>
+
+  <footer>
+    <span><a href="https://github.com/nkatz91/quittary">github.com/nkatz91/quittary</a> · <a href="https://github.com/nkatz91/quittary/blob/main/LICENSE">BUSL-1.1</a>, converts to Apache-2.0</span>
+    <span>quittary.dev</span>
+  </footer>
+</main>
+
+<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+<script>
+// --- Quittary checkout config ---------------------------------------------
+// Fill in after catalog setup (see repo docs). Sandbox values are fine for
+// staging; swap env to "production" + live IDs at go-live.
+const PADDLE_ENV = "sandbox";
+const PADDLE_CLIENT_TOKEN = "";   // test_... (sandbox) or live_...
+const PRICES = {
+  pack10: "",                    // pri_... — Deliverable Pack 10, $149
+  pack25: "",                    // pri_... — Deliverable Pack 25, $299
+  solo:   "",                    // pri_... — Quittary Solo, $39/mo
+};
+// ---------------------------------------------------------------------------
+
+let paddle = null;
+if (PADDLE_CLIENT_TOKEN) {
+  if (PADDLE_ENV === "sandbox") Paddle.Environment.set("sandbox");
+  Paddle.Initialize({ token: PADDLE_CLIENT_TOKEN }).then(p => { paddle = p; enable(); });
+}
+function enable() {
+  document.querySelectorAll("button[data-price]").forEach(b => {
+    if (PRICES[b.dataset.price]) b.disabled = false;
+  });
+}
+document.querySelectorAll("button[data-price]").forEach(b => {
+  b.addEventListener("click", () => {
+    const priceId = PRICES[b.dataset.price];
+    if (paddle && priceId) {
+      paddle.Checkout.open({
+        items: [{ priceId, quantity: 1 }],
+        settings: { variant: "one-page", theme: "dark" },
+      });
+    }
+  });
+});
+</script>
+</body>
+</html>
