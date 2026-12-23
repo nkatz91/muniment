@@ -98,6 +98,7 @@ export function validateRegistry(reg) {
 // fail closed - a human removes them after confirming the writer is gone.
 function withWriteLock(path, fn) {
   const lock = `${path}.writelock`;
+  mkdirSync(dirname(lock), { recursive: true }); // fresh trees have no state/
   let fd;
   try {
     fd = openSync(lock, 'wx');
