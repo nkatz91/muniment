@@ -13,6 +13,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { SLUG_PATTERN, loadRegistry, resolveProjectRoot } from './qtr-identity.mjs';
 import { emitEvent, replay } from './qtr-events.mjs';
 import { summarize, nextAction } from './qtr-status.mjs';
+import { readContinuity, localBrief, hasContinuity, nextStep } from './qtr-continuity.mjs';
 
 export const THREAD_STATES = ['active', 'stale', 'suspect', 'closed'];
 export const ADJUDICATIONS = ['confirm-foreign', 'restore'];
@@ -140,6 +141,15 @@ export function launchThread(launcher, root, projectId, harness) {
   return launcher.threads[id];
 }
 
+// Working memory for full local packs only; null when nothing is recorded.
+function localContinuity(root, projectId) {
+  const registryPath = join(root, 'state', 'registry.json');
+  if (!existsSync(registryPath)) return null;
+  const memory = readContinuity(root, projectId);
+  if (!hasContinuity(memory)) return null;
+  return { brief: localBrief(root, memory, loadRegistry(registryPath)), next: nextStep(memory) };
+}
+
 // The seed a new thread receives. Structured fields only. When the
 // launcher's tree has a visibility manifest for this user, the pack lists
 // ONLY allowed file paths - restricted paths cannot even be enumerated.
@@ -168,6 +178,11 @@ export function buildLaunchPack(launcher, projectId, visibility = null) {
       recent: summarize(rows, 3),
     };
   }
+  const continuity = !visibility && localContinuity(m.canonical_root, projectId);
+  if (continuity) {
+    pack.brief = continuity.brief;
+    if (continuity.next && pack.current) pack.current.next_action = continuity.next;
+  }
   return pack;
 }
 
@@ -180,7 +195,9 @@ export function buildResumePack(launcher, threadId) {
   const eventsPath = join(m.canonical_root, 'state', 'events.jsonl');
   const { rows } = replay(eventsPath);
   const since = rows.filter((r) => Date.parse(r.time) > Date.parse(t.last_event_at));
+  const continuity = localContinuity(m.canonical_root, t.project_id);
   return {
+    ...(continuity ? { brief: continuity.brief, next_action: continuity.next || null } : {}),
     thread_id: t.thread_id,
     project_id: t.project_id,
     identity_prompt: m.recognition.identity_prompt,

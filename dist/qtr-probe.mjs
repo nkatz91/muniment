@@ -15,6 +15,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLauncher, buildLaunchPack, buildResumePack, masterView } from '../src/qtr-launcher.mjs';
+import { readContinuity, nextStep, unmatchedFiles, confirmRestored } from '../src/qtr-continuity.mjs';
 
 const selfDir = dirname(fileURLToPath(import.meta.url));
 const root = process.argv[2]
@@ -29,7 +30,36 @@ const projectId = reg.project.project_id;
 const tasks = Object.values(reg.tasks || {});
 const next = tasks.find((t) => t.status === 'active') || tasks.find((t) => t.status === 'pending');
 check('identity', !!projectId, `project '${projectId}' | canonical_root '${reg.project.canonical_root}'`);
-check('next_action', !!next, next ? `${next.task_id}: ${next.name} (${next.status})` : 'none');
+let memory = null;
+try {
+  memory = readContinuity(root, projectId);
+} catch (e) {
+  check('continuity', false, e.message);
+}
+const explicit = memory ? nextStep(memory) : '';
+check('next_action', !!(explicit || next),
+  explicit || (next ? `${next.task_id}: ${next.name} (${next.status})` : 'none'));
+if (existsSync(join(root, 'state', 'continuity.json'))) {
+  check('objective', !!memory?.objective, memory?.objective ? 'recorded' : 'no objective recorded');
+  check('next_step', !!explicit, explicit ? 'recorded' : 'no explicit next action');
+  const briefPath = join(root, 'state', 'CONTINUE.md');
+  const hasBrief = existsSync(briefPath) && !!readFileSync(briefPath, 'utf8').trim();
+  check('agent_brief', hasBrief, hasBrief ? 'state/CONTINUE.md' : 'state/CONTINUE.md is missing or empty');
+}
+
+// imported manifest: context without its files is not workable
+const filesPath = join(root, 'state', 'files.json');
+if (existsSync(filesPath)) {
+  try {
+    const files = JSON.parse(readFileSync(filesPath, 'utf8')).files || {};
+    const bad = unmatchedFiles(root, files);
+    check('files', !bad.length, bad.length
+      ? `${bad.length} missing or changed: ${bad.slice(0, 5).join(', ')}` : `${Object.keys(files).length} match the manifest`);
+    confirmRestored(root, projectId);
+  } catch (e) {
+    check('files', false, e.message);
+  }
+}
 
 // launcher: loads, project manifest registered, root resolves HERE not elsewhere
 let launcher;

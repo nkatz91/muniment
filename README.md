@@ -1,34 +1,74 @@
 # Quittary
 
-A local-first control plane for AI-assisted work. Quittary gives
-projects a verified identity, tasks a bounded lifecycle, handoffs a
-structured event log, threads a legitimate launch point, and you a
-single dashboard that answers: what is happening, what is blocked, and
+**Give your project a memory of its own.**
+
+Switch agents, close a chat, or move to another computer. A **Traveler** carries
+what you record: your objective, decisions, failed attempts, evidence and the
+next step. The next person or agent can start from `state/CONTINUE.md` without
+the previous conversation. Quittary does not automatically capture every chat.
+
+[Try a handoff](https://quittary.com/travelers#demo) | [Download Quittary](https://quittary.com/travelers#download) | [First days](docs/first-days.md) | [Release notes](https://github.com/quittary/quittary/releases/tag/v0.2.0)
+
+## Start locally
+
+The desktop installer opens a local dashboard. Choose **Try an example** to
+see how a decision changes what the next agent should do. No cloud account
+or subscription is needed for individual local use.
+
+For the CLI, install with `npm install -g quittary@0.2.0` (Node.js 22+). From
+a source checkout, use `node <path-to-this-clone>/qtr.mjs` instead of `qtr`.
+In a fresh project folder:
+
+```powershell
+qtr init
+qtr intent --objective "Ship the parser" --constraints "no paid APIs"
+qtr checkpoint --summary "Tokenizer passes" --next "Handle nested blocks"
+qtr resume
+qtr travel parser.qtb.json        # then: qtr receive, qtr resume
+```
+
+Walkthrough and limits: [docs/continuity.md](docs/continuity.md). The working
+traveler is private: **signed by default, readable by anyone holding it unless
+you add `--encrypt`**. Copies you send to clients are separate exports and never
+include working memory.
+
+Local use of your own projects is free, including commercial work. Pro adds
+licensed client deliveries and portfolio reporting; shared multi-person use is a
+private pilot. See [License](#license).
+
+Around that sits a local-first control plane for AI-assisted work: verified
+project identity, a bounded task lifecycle, a structured event log, launched
+threads and a dashboard that answers what is happening, what is blocked, and
 what should happen next.
 
-No cloud. No telemetry. No dependencies beyond Node 22+.
+No cloud account. No background telemetry. No dependencies beyond Node 22+.
+Network use happens only when you ask for it: installing, activating or
+re-checking a purchase, publishing an anchor or grant to a registry, hosting a
+client delivery for pickup, and the optional planner backend.
 
-## Try it — name a leaker in 90 seconds
+More: [first days](docs/first-days.md) · [editor hooks](docs/agent-hooks.md) ·
+[traveler format](docs/traveler-format.md).
+
+## Recipient marks: what they can and cannot show
 
 ```bash
-npm install -g quittary
 cd demo
 qtr verify-suspect leaked-report.txt
 ```
 
-The kit in [`demo/`](demo/DEMO.md) contains a real marked copy pulled from
-a signed traveler — `verify-suspect` decodes its invisible watermark and
-scores it against the delivery registry, naming the recipient it was
-licensed to. Edit the file first; attribution survives.
+The kit in [`demo/`](demo/DEMO.md) holds a marked text copy;
+`verify-suspect` decodes its zero-width mark against the local delivery
+registry. Only UTF-8 `.txt` files in licensed exports are marked. Retyping or
+normalizing the text removes the mark, and the similarity fallback is a lead to
+investigate, not proof of who leaked it.
 
 ## Why it exists
 
-"New chat" is not a valid entry point for serious agent work. A fresh
-thread knows nothing; a stale thread may be carrying the wrong project
-entirely. Quittary replaces ad-hoc threads with launched threads:
-every thread is created against a signed project perimeter, seeded with
-the right context, watched for foreign content, and quarantined when
-something doesn't belong.
+A fresh chat knows nothing about the project, and a stale one may be carrying
+the wrong one. For threads you launch through Quittary, each is created against
+a signed project perimeter and seeded with its context, and it can be
+quarantined when something does not belong. It does not control chats you start
+elsewhere.
 
 ## What it does
 
@@ -55,14 +95,14 @@ something doesn't belong.
   expiry), checkout TTL, a cumulative-disclosure ledger that blocks
   piecemeal reconstruction, a per-worker trust ledger, client-bound
   AES-256-GCM payload sealing, and external audit-chain anchoring
-- **Forensic watermarking** - licensed exports embed invisible
-  per-recipient marks in every shipped file; `qtr verify-suspect <file>`
-  decodes a surviving mark to name the recipient, or falls back to
-  mark-free shingle similarity against the delivery registry - every
-  copy is attributable, every leak provable
-- **Dashboard** - read-only local web UI at http://127.0.0.1:4173
+- **Recipient marks** - licensed exports embed an invisible per-recipient
+  mark in UTF-8 `.txt` files; other files ship unmarked.
+  `qtr verify-suspect <file>` decodes a surviving mark or reports similarity
+  against the delivery registry
+- **Dashboard** - local web UI at http://127.0.0.1:4173: continue a project,
+  open a traveler, manage access, tools and budgets
 
-## Quick start
+## From a source checkout
 
 ```powershell
 # from the project root - qtr.mjs is the single entry point
@@ -131,31 +171,29 @@ docs/   design specs + live-testing runbook
 research/ competitive landscape dossier
 reviews/ Gemini checkpoint packets + verdicts
 metrics/ append-only experiment ledger
-provenance/ imports.json - Steel Trap-derived components (none)
 ```
 
 ## Boundaries
 
-- Everything is local files + Node builtins. No network, no installs.
-- Steel Trap (`C:\Games\vodka-run\agent-bridge`) is never read, imported,
-  or depended on at runtime; `src/qtr-isolation.mjs` enforces this.
-- Secrets never enter bundles, events, manifests, or metrics. The audit
+- Project data is local files, using Node builtins. Network use is limited to
+  the explicit actions listed at the top; the installers download Node and the
+  package when you run them.
+- The application does not depend on any other local project.
+- Exports refuse when the secret scanner flags something and leave out known
+  key and environment files. Screening is best effort, not a guarantee. The audit
   chain and signature checks fail closed.
-
-## Status
-
-Gates G0-G8 implemented and test-verified (68/68). G9 packaging: this
-README + first-run; external validation pending.
 
 ## License
 
 Quittary is **source-available**, not open source.
 
 - **`src/` and everything else: Business Source License 1.1** — read,
-  audit, modify, and evaluate freely; production use requires a
-  commercial license (or falls under the Additional Use Grant, which
-  covers deliverable *recipients* and evaluation). Each release
-  converts to Apache 2.0 two years after publication. See `LICENSE`.
+  audit, modify, and evaluate freely. The Additional Use Grant also covers one
+  individual's local use for their own projects (commercial included) and
+  deliverable *recipients*. Licensed client deliveries, portfolio reporting,
+  shared multi-person workspaces and hosted services need a commercial license.
+  Licenses are contractual, not metered. Each release converts to Apache 2.0
+  two years after publication. See `LICENSE`.
 - **`dist/` (the recipient tools): Apache 2.0** — anyone who receives a
   protected deliverable may use, copy, and distribute `qtr-receive`,
   `qtr-verify`, `qtr-probe`, and `qtr-sink` freely, forever.

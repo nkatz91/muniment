@@ -4,8 +4,10 @@
 // (users, checkout, intent, enroll) mutate tree/audit state.
 
 import { createServer } from 'node:http';
-import { readFileSync, existsSync, realpathSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { spawn } from 'node:child_process';
+import { readFileSync, writeFileSync, existsSync, realpathSync, mkdirSync, statSync } from 'node:fs';
+import { join, sep, resolve, dirname, basename } from 'node:path';
+import { createHash } from 'node:crypto';
 import { loadProject, statusView } from './qtr-coordinator.mjs';
 import { loadLauncher, masterView } from './qtr-launcher.mjs';
 import { verifyAudit, readAudit, appendAudit } from './qtr-audit.mjs';
@@ -15,11 +17,25 @@ import {
   loadTree, saveTree, addUser, authenticate, verifySession,
   registerTreeProject, assignProject, checkout, checkin, lockUser,
   isTop, isAdminFor, canDo, roster,
+  setProjectBrief, markDeliverable, grantMaster, MASTER_WARNING, setLifecycle,
 } from './qtr-tree.mjs';
-import { lockerOf } from './qtr-locker-gov.mjs';
+import { pinSignerKey, exportBundle, scanForSecrets, importBundleText } from './qtr-bundle.mjs';
+import { lockTraveler } from './qtr-travel-lock.mjs';
+import { readDraft, consumeDraft } from './qtr-hook.mjs';
+import { createExample } from './qtr-example.mjs';
+import { lockerOf, declareLockerTool, decideLockerTool } from './qtr-locker-gov.mjs';
 import { moderationQueue } from './qtr-comments.mjs';
 import { listScopeRequests } from './qtr-scopecr.mjs';
-import { spendReport } from './qtr-spend.mjs';
+import { spendReport, setBudget, recordSpend } from './qtr-spend.mjs';
+import { subscriptionStatus, reverifySubscription, activatePurchase, maskSerial, issueGrant } from './qtr-license.mjs';
+import { loadLicensorKeys } from './qtr-scope.mjs';
+import { loadRegistry, saveRegistry } from './qtr-identity.mjs';
+import { readContinuity, saveIntent, checkpoint, syncBrief, nextStep, localBrief, samePath } from './qtr-continuity.mjs';
+import { DASH_CLIENT } from './qtr-dash-continuity.mjs';
+import { DASH_STYLE } from './qtr-dash-style.mjs';
+import { ICONS, ART, SIGNIN_HTML, SHELL_HTML, WORKSPACE_CLIENT } from './qtr-dash-workspace.mjs';
+import { PROJECT_CLIENT } from './qtr-dash-project.mjs';
+import { MANAGE_CLIENT } from './qtr-dash-manage.mjs';
 import { materialGrants } from './qtr-materialize.mjs';
 
 // Admin-panel actions map to capabilities: master/owner hold all caps
@@ -29,7 +45,7 @@ const isAdminish = (user) => user.clearance === 'admin' || isTop(user);
 const adminGate = (user, cap) => (canDo(user, cap) ? null : `${cap} required`);
 import { discover } from './qtr-discover.mjs';
 import { loadProjectSigningKey } from './qtr-scope.mjs';
-import { scanProjectFiles, TIERS } from './qtr-files.mjs';
+import { scanProjectFiles, verifyFiles, TIERS } from './qtr-files.mjs';
 import { trustScore } from './qtr-trust.mjs';
 import { loadDisclosure, servedPaths, checkDisclosureCap, recordDisclosure } from './qtr-disclosure.mjs';
 import { existsSync as fsExists } from 'node:fs';
@@ -37,283 +53,23 @@ import { existsSync as fsExists } from 'node:fs';
 const HTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>quittary</title>
-<style>
-:root{--bg:#0f0e0c;--panel:#171613;--edge:#2a2823;--fg:#e8e6e3;--dim:#9a968f;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--accent:#e0b356}
-*{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--fg);font:14px/1.5 "Segoe UI",system-ui,sans-serif;padding:24px;max-width:1100px;margin:0 auto}
-h1{font-size:20px;letter-spacing:.5px}
-.sub{color:var(--dim);font-size:12px;margin-bottom:20px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
-.card{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:16px}
-.card h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);margin-bottom:10px}
-.next{background:linear-gradient(90deg,rgba(224,179,86,.12),transparent);border-left:3px solid var(--accent)}
-.next p{font-size:14px}
-.task{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--edge)}
-.task:last-child{border:none}
-.badge{font-size:11px;padding:2px 8px;border-radius:10px;border:1px solid var(--edge)}
-.b-active{color:var(--accent);border-color:var(--accent)}
-.b-completed{color:var(--ok);border-color:var(--ok)}
-.b-blocked,.b-failed{color:var(--bad);border-color:var(--bad)}
-.b-decision,.b-review,.b-pending{color:var(--warn);border-color:var(--warn)}
-.ev{color:var(--dim);font-size:13px;padding:5px 0;border-bottom:1px solid var(--edge)}
-.ev:last-child{border:none}
-.th{display:flex;gap:8px;align-items:center;padding:4px 0;font-size:13px}
-.dot{width:8px;height:8px;border-radius:50%}
-.d-active{background:var(--ok)}.d-stale{background:var(--warn)}.d-suspect{background:var(--bad)}.d-closed{background:var(--dim)}
-.mono{font-family:Consolas,monospace;font-size:12px;color:var(--dim)}
-</style></head>
+<title>Quittary</title>
+<style>${DASH_STYLE}</style></head>
 <body>
-<h1>quittary</h1>
-<div class="sub">local control plane &middot; <span id="ts"></span> <button onclick="signout()" style="padding:2px 10px;font-size:11px">sign out</button></div>
-<div class="grid">
-  <div class="card" id="logincard" style="display:none"><h2>Sign in</h2>
-    <div id="loginbox">
-      <input id="lu" placeholder="user" style="background:#0d1117;border:1px solid var(--edge);color:var(--fg);padding:6px;border-radius:6px">
-      <input id="lp" type="password" placeholder="password" style="background:#0d1117;border:1px solid var(--edge);color:var(--fg);padding:6px;border-radius:6px">
-      <button onclick="login()" style="padding:6px 14px">sign in</button>
-      <span id="lmsg" class="mono"></span>
-    </div>
-  </div>
-  <div id="root" style="grid-column:1/-1"></div>
-</div>
+<div id="boot" class="boot" role="status">Opening your workspace…</div>
+${SIGNIN_HTML}
+${SHELL_HTML}
 <script>
-// Dashboard markup is injected only after a session is verified - the
-// DOM contains nothing but the sign-in card before then.
-const DASH = [
- '<div class="grid">',
- '<div class="card" id="alertcard" style="grid-column:1/-1;display:none;border-left:3px solid var(--bad)"><h2>Alerts</h2><div id="alerts"></div></div>',
- '<div class="card next"><h2>Next action</h2><p id="next">...</p></div>',
- '<div class="card" id="accesscard" style="display:none"><h2>Access &middot; who is in what</h2><div id="access"></div></div>',
- '<div class="card" id="lockercard" style="display:none"><h2>Locker cage</h2><div id="locker"></div></div>',
- '<div class="card"><h2>Projects</h2><div id="projects"></div></div>',
- '<div class="card"><h2>Tasks</h2><div id="tasks"></div></div>',
- '<div class="card"><h2>Threads</h2><div id="threads"></div></div>',
- '<div class="card"><h2>Integrity</h2><div id="integrity" class="mono"></div></div>',
- '<div class="card" style="grid-column:1/-1"><h2>Activity &middot; signed audit</h2><div id="activity"></div></div>',
- '<div class="card" style="grid-column:1/-1"><h2>Event log</h2><div id="events"></div></div>',
- '<div class="card" id="admincard" style="grid-column:1/-1;display:none"><h2>Admin</h2>',
- '<div id="adminpanel">',
- '<div id="firstRun" style="margin-bottom:12px;padding:10px;border:1px solid var(--accent);border-radius:8px">',
- '<b>Getting started</b>',
- '<div class="mono" style="margin:6px 0">want to scan for your projects? put a folder in the scan box below - or tell me where to start:</div>',
- '<input id="intent" placeholder="what do you want to get started on today?" style="width:300px;background:#0d1117;border:1px solid var(--edge);color:var(--fg);padding:6px;border-radius:6px">',
- '<button onclick="setIntent()" style="padding:6px 14px">set goal</button>',
- '<button data-dismiss-fr style="padding:6px 10px">dismiss</button>',
- '<span id="intentmsg" class="mono"></span></div>',
- '<div id="users"></div>',
- '<div style="margin-top:10px">',
- '<input id="nu" placeholder="new user id" style="background:#0d1117;border:1px solid var(--edge);color:var(--fg);padding:6px;border-radius:6px">',
- '<input id="np" placeholder="password" style="background:#0d1117;border:1px solid var(--edge);color:var(--fg);padding:6px;border-radius:6px">',
- '<select id="nk" style="padding:6px"><option>human</option><option>model</option></select>',
- '<select id="nc" style="padding:6px"><option>viewer</option><option>operator</option><option>admin</option></select>',
- '<button onclick="adduser()" style="padding:6px 14px">add user</button></div>',
- '<div id="tprojects" style="margin-top:12px"></div>',
- '<div style="margin-top:14px;border-top:1px solid var(--edge);padding-top:10px">',
- '<div class="mono" style="margin-bottom:6px">discover projects - point at a folder to find your projects</div>',
- '<input id="dpath" placeholder="C:/path/to/scan" style="width:280px;background:#0d1117;border:1px solid var(--edge);color:var(--fg);padding:6px;border-radius:6px">',
- '<button onclick="disc()" style="padding:6px 14px">scan</button>',
- '<div id="dresults" style="margin-top:8px"></div></div>',
- '</div></div></div>',
- '<div class="card" id="quecard" style="grid-column:1/-1;display:none"><h2>Queues</h2><div id="queues"></div></div>',
-].join('');
+const ICONS = ${JSON.stringify(ICONS)};
+const ART = ${JSON.stringify(ART)};
 let TOK = sessionStorage.getItem('QTR_tok') || null;
-let VIEW = 'dash'; // 'dash' | project_id - the poll must not destroy a detail view
-// Every server-supplied value interpolated into innerHTML goes through
-// esc() - status lines, goals, ids, and event lines are attacker-writable
-// via the API, and unescaped markup here is a session-theft vector.
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function load(){
-  const r = await fetch('/api/status',{headers:{'x-qtr-session':TOK||''}}); const s = await r.json();
-  document.getElementById('ts').textContent = new Date().toISOString();
-  if(s.error==='auth required'){sessionStorage.removeItem('QTR_tok');TOK=null;VIEW='dash';root.innerHTML='';logincard.style.display='block';return;}
-  if(s.needs_setup){root.innerHTML='<div class="card"><h2>Setup</h2><div class="ev">no tree initialized - run init-state first</div></div>';logincard.style.display='none';return;}
-  if(VIEW!=='dash')return;
-  logincard.style.display='none';
-  if(!document.getElementById('next')){root.innerHTML=DASH;root.querySelectorAll('[data-dismiss-fr]').forEach(b=>b.onclick=()=>{firstRun.style.display='none'});}
-  if(['admin','master','owner'].includes(s.viewer_clearance)){admincard.style.display='block';renderAdmin(s);}else{admincard.style.display='none';}
- if(s.queues&&document.getElementById('quecard')){quecard.style.display='block';renderQueues(s.queues);}
- if(s.operator)renderOperator(s.operator);
-  document.getElementById('next').textContent = s.next;
-  document.getElementById('projects').innerHTML = s.projects.map(p =>
-    '<div class="task"><span data-open="'+esc(p.project_id)+'" style="cursor:pointer;color:var(--accent)">'+esc(p.project_id)+'</span><span class="mono">'+esc(p.threads.active)+' active &middot; '+esc(p.threads.suspect)+' suspect</span></div>').join('') || '<div class="ev">none</div>';
-  document.getElementById('projects').querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>openProject(el.dataset.open));
-  document.getElementById('tasks').innerHTML = s.tasks.map(t =>
-    '<div class="task"><span>'+esc(t.name)+'</span><span class="badge b-'+esc(t.status)+'">'+esc(t.status)+'</span></div>').join('') || '<div class="ev">no tasks</div>';
-  document.getElementById('threads').innerHTML = s.threads.map(t =>
-    '<div class="th"><span class="dot d-'+esc(t.state)+'"></span><span class="mono">'+esc(t.thread_id)+'</span><span>'+esc(t.harness)+'</span></div>').join('') || '<div class="ev">no threads</div>';
-  document.getElementById('integrity').innerHTML =
-    'audit chain: '+(s.audit_ok?'OK ('+esc(s.audit_checked)+' entries)':'BROKEN at seq '+esc(s.first_bad))+'<br>'+
-    'events dropped: '+esc(s.dropped)+'<br>metrics: '+esc(s.metrics_total)+' entries';
-  document.getElementById('events').innerHTML = s.lines.map(l => '<div class="ev">'+esc(l)+'</div>').join('') || '<div class="ev">quiet</div>';
-}
-const TIER_BADGE={public:'b-completed',internal:'b-active',confidential:'b-review',restricted:'b-blocked'};
-const fmtSize=(n)=>n>1048576?(n/1048576).toFixed(1)+'M':n>1024?(n/1024).toFixed(1)+'K':n+'B';
-async function openProject(pid){
-  const r=await fetch('/api/project?id='+encodeURIComponent(pid),{headers:{'x-qtr-session':TOK}});
-  const d=await r.json();
-  if(d.error){root.innerHTML='<div class="card" style="grid-column:1/-1"><button id="pback" style="padding:3px 10px;font-size:11px">&larr; back</button><div class="ev" style="margin-top:8px;color:var(--bad)">'+esc(d.error)+'</div></div>';document.getElementById('pback').onclick=()=>{VIEW='dash';root.innerHTML='';load();};return;}
-  const p=d.project;
-  const rows=(list,fmt,empty)=>list.length?list.map(fmt).join(''):'<div class="ev">'+empty+'</div>';
-  VIEW=pid;
-  root.innerHTML=[
-   '<div class="card" style="grid-column:1/-1">',
-   '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">',
-   '<button id="pback" style="padding:3px 10px;font-size:11px">&larr; back</button>',
-   '<b style="font-size:16px">'+esc(pid)+'</b>',
-   '<span class="badge">'+esc(p.required_clearance)+'</span>',
-   (p.checked_out_by?'<span class="badge b-blocked">checked out: '+esc(p.checked_out_by)+'</span>':'<span class="badge b-completed">free</span>'),
-   (d.can_checkout?'<button id="pco" style="padding:3px 10px;font-size:11px">check out</button>':''),
-   '</div>',
-   (p.status_line?'<div class="ev" style="margin-top:8px">'+esc(p.status_line)+'</div>':''),
-   (p.next_steps.length?'<div class="ev">next: '+esc(p.next_steps.join(' &middot; '))+'</div>':''),
-   '<div class="mono" style="margin-top:4px">work on it: <b>qtr launch '+esc(pid)+'</b> resumes a thread into this saved context &middot; <b>qtr checkout '+esc(pid)+'</b> from the CLI</div>',
-   '<h2 style="margin-top:14px">Files <span class="mono" style="font-weight:400;text-transform:none">served to you: '+esc(d.served)+' &middot; cap '+(p.disclosure_cap*100)+'% of manifest</span></h2>',
-   '<div style="max-height:240px;overflow:auto">'+rows(d.files,f=>'<div class="th" data-file="'+esc(f.path)+'" style="cursor:pointer"><span class="badge '+(TIER_BADGE[f.tier]||'')+'">'+esc(f.tier)+'</span><span class="mono" style="color:var(--fg)">'+esc(f.path)+'</span><span class="mono">'+fmtSize(f.size)+'</span></div>','no file manifest - enroll the project to index it')+'</div>',
-   '<div id="pview" style="display:none;margin-top:8px"><div id="pvmeta" class="mono" style="margin-bottom:4px"></div><pre id="pvtext" style="background:#0d1117;border:1px solid var(--edge);border-radius:8px;padding:10px;max-height:340px;overflow:auto;font-size:12px;white-space:pre-wrap"></pre></div>',
-   '<div class="grid" style="margin-top:12px"><div class="card"><h2>Tasks</h2>'+rows(d.tasks,t=>'<div class="task"><span>'+esc(t.name)+'</span><span class="badge b-'+esc(t.status)+'">'+esc(t.status)+'</span></div>','none')+'</div>',
-   '<div class="card"><h2>Threads</h2>'+rows(d.threads,t=>'<div class="th"><span class="dot d-'+esc(t.state)+'"></span><span class="mono">'+esc(t.thread_id)+'</span><span>'+esc(t.harness)+'</span></div>','none')+'</div></div>',
-   '<h2 style="margin-top:12px">Activity</h2>'+rows(d.activity,e=>'<div class="ev"><span class="mono">'+esc(e.ts.slice(5,19).replace('T',' '))+'Z</span> <b>'+esc(e.actor)+'</b> '+esc(e.action)+'</div>','nothing yet'),
-   '<div id="pmsg" class="mono" style="margin-top:6px"></div>',
-   '</div>'
-  ].join('');
-  document.getElementById('pback').onclick=()=>{VIEW='dash';root.innerHTML='';load();};
-  if(d.can_checkout)document.getElementById('pco').onclick=async()=>{
-    const r=await api('/api/checkout',{project_id:pid});
-    if(r.checkout_token)openProject(pid);
-    else document.getElementById('pmsg').textContent=' '+(r.error||'denied');
-  };
-  root.querySelectorAll('[data-file]').forEach(el=>el.onclick=()=>viewFile(pid,el.dataset.file));
-}
-async function viewFile(pid,path){
-  const r=await fetch('/api/file?project='+encodeURIComponent(pid)+'&path='+encodeURIComponent(path),{headers:{'x-qtr-session':TOK}});
-  const d=await r.json();
-  pview.style.display='block';
-  if(d.error){pvmeta.textContent=' denied: '+d.error;pvtext.textContent='';return;}
-  pvmeta.textContent=d.path+' · '+d.tier+' · '+d.size+'B · sha256 '+d.sha256.slice(0,16)+'… · served into your disclosure ledger'+(d.truncated?' · truncated':'');
-  pvtext.textContent=d.text;
-}
-async function api(path, body){
-  const r = await fetch(path,{method:'POST',headers:{'content-type':'application/json','x-qtr-session':TOK||''},body:JSON.stringify(body||{})});
-  return r.json();
-}
-async function login(){
-  const r = await api('/api/auth',{user_id:lu.value,password:lp.value});
-  if(r.token){TOK=r.token;sessionStorage.setItem('QTR_tok',TOK);load();}
-  else lmsg.textContent=' sign-in failed';
-}
-function signout(){sessionStorage.removeItem('QTR_tok');TOK=null;root.innerHTML='';logincard.style.display='block';}
-async function setIntent(){
-  const r = await api('/api/admin/intent',{text:intent.value});
-  intentmsg.textContent = r.ok?' goal logged':' '+(r.error||'failed');
-}
-async function adduser(){
-  const r = await api('/api/admin/add-user',{user_id:nu.value,password:np.value,kind:nk.value,clearance:nc.value});
-  lmsg.textContent = r.added?' added '+r.added:' '+(r.error||'failed');
-  load();
-}
-async function assign(uid,pid){
-  await api('/api/admin/assign',{user_id:uid,project_id:pid});load();
-}
-async function lock(uid,locked){
-  await api('/api/admin/lock-user',{user_id:uid,locked});load();
-}
-async function co(pid){
-  const r = await api('/api/checkout',{project_id:pid});
-  lmsg.textContent = r.checkout_token?' checked out '+pid:' '+(r.error||'denied');
-  load();
-}
-async function disc(){
-  dresults.innerHTML='<div class="ev">scanning...</div>';
-  const r = await api('/api/admin/discover',{path:dpath.value});
-  if(r.error){dresults.innerHTML='<div class="ev">'+esc(r.error)+'</div>';return;}
-  dresults.innerHTML = r.candidates.map(c=>
-    '<div class="th"><span class="badge b-'+(c.confidence==='high'||c.confidence==='managed'?'completed':c.confidence==='medium'?'pending':'blocked')+'">'+esc(c.confidence)+'</span>'+
-    '<span><b>'+esc(c.suggested_id||c.dir)+'</b></span><span class="mono">'+esc(c.dir)+'</span></div>'+
-    '<div class="ev" style="padding-left:20px">'+esc(c.signals.join(', '))+(c.active?' · active':' · idle')+'</div>'+
-    (c.goal?'<div class="ev" style="padding-left:20px">goal: '+esc(c.goal)+'</div>':'')+
-    (c.dependencies&&c.dependencies.length?'<div class="ev" style="padding-left:20px">deps: '+esc(c.dependencies.join(', '))+'</div>':'')+
-    (c.exposure&&c.exposure.secrets_found?'<div class="ev" style="padding-left:20px;color:var(--warn)">exposure: '+esc(c.exposure.secrets_found)+' secret-shaped path(s) - proposed restricted</div>':'')+
-    (c.confidence!=='managed'?'<div style="padding-left:20px;padding-bottom:6px"><button style="font-size:11px" data-enroll data-dir="'+esc(c.dir)+'" data-id="'+esc(c.suggested_id)+'" data-st="'+esc(c.suggested_status)+'">verify &amp; enroll</button></div>':'')
-  ).join('') || '<div class="ev">no project-shaped directories found</div>';
-  dresults.querySelectorAll('[data-enroll]').forEach(b=>b.onclick=()=>enroll(b.dataset.dir,b.dataset.id,b.dataset.st));
-}
-async function enroll(dir, sid, st){
-  const id = prompt('project id', sid)||sid;
-  const cl = prompt('required clearance (viewer/operator/admin)', 'operator')||'operator';
-  const goal = prompt('project goal / status line', st)||st;
-  const r = await api('/api/admin/enroll',{project_id:id, canonical_root:dir, required_clearance:cl, status_line:goal});
-  lmsg.textContent = r.project_id?' enrolled '+r.project_id+' ('+r.files+' files)':' '+(r.error||'failed');
-  dresults.innerHTML=''; load();
-}
-function renderQueues(q){
-const h=[];
-const sec=(t,items,fmt)=>{if(!items||!items.length)return;h.push('<div style="margin-top:8px"><b>'+esc(t)+' ('+items.length+')</b></div>');for(const i of items.slice(0,6))h.push('<div class="ev">'+fmt(i)+'</div>');};
-if(q.roster)h.push('<div class="ev">seats: '+q.roster.users_active+(q.roster.users_cap?'/'+q.roster.users_cap:'')+' humans, '+q.roster.by_kind.model+' models'+(q.roster.over_cap?' - <b>OVER CAP</b>':'')+'</div>');
-sec('comments to moderate',q.moderation_pending,c=>esc((c.project_id||'')+' / '+(c.task_id||'')+' - '+(c.author||'')+': '+c.excerpt));
-sec('scope requests pending decision',q.scope_pending,r=>esc((r.id||'')+' - '+(r.project_id||'')+' - '+(r.summary||'')));
-if(q.spend&&q.spend.length)h.push('<div class="ev">spend: '+q.spend.map(x=>esc(x.project_id)+' '+x.currency+' cur / '+x.tool_units+' tools / '+Math.round(x.time_ms/1000)+'s'+(x.over_budget?' - <b>OVER BUDGET</b>':'')).join('<br>')+'</div>');
-document.getElementById('queues').innerHTML=h.join('')||'<div class="ev">no pending items</div>';
-}
-function renderOperator(o){
-  const ac=document.getElementById('alertcard');
-  if(o.alerts&&o.alerts.length){
-    ac.style.display='block';
-    document.getElementById('alerts').innerHTML=o.alerts.map(a=>
-      '<div class="ev" style="color:'+(a.level==='bad'?'var(--bad)':'var(--warn)')+'">'+esc(a.text)+'</div>').join('');
-  } else ac.style.display='none';
-  if(o.access){
-    accesscard.style.display='block';
-    const h=[];
-    const ss=o.access.sessions;
-    if(ss.length){h.push('<div class="ev"><b>live sessions ('+ss.length+')</b></div>');
-      for(const s of ss)h.push('<div class="th"><span class="dot d-active"></span><span><b>'+esc(s.user_id)+'</b></span><span class="mono">in '+esc(s.issued_at.slice(11,19))+'Z &middot; out '+esc(s.expires_at.slice(11,19))+'Z</span></div>');}
-    else h.push('<div class="ev">no live sessions</div>');
-    h.push('<div class="ev" style="margin-top:6px"><b>roster</b></div>');
-    for(const u of o.access.users)h.push('<div class="th"><span class="badge">'+esc(u.clearance)+'</span><span><b>'+esc(u.user_id)+'</b> <span class="mono">'+esc(u.kind)+'</span></span><span class="mono">'+(u.two_factor?'2FA ':'')+(u.status!=='active'?esc(u.status)+' ':'')+'trust '+esc(u.trust)+'</span><span class="mono">'+(u.assigned&&u.assigned.length?esc(u.assigned.join(', ')):'-')+(u.disclosed_paths?' · '+esc(u.disclosed_paths)+' paths':'')+'</span></div>');
-    access.innerHTML=h.join('');
-  }
-  if(o.locker){
-    lockercard.style.display='block';
-    const h=[];
-    for(const t of o.locker.tools){
-      const st=t.status==='active'?(t.holders.length?'in use':'caged'):t.status;
-      h.push('<div class="task"><span><b>'+esc(t.tool_id)+'</b> <span class="mono">'+esc(t.capability)+' · '+esc(t.owner)+'</span></span><span class="badge '+(st==='caged'?'b-active':st==='in use'?'b-review':'b-pending')+'">'+esc(st)+'</span></div>'+
-        t.holders.map(hh=>'<div class="ev" style="padding-left:16px">held by <b>'+esc(hh.user_id)+'</b>'+(hh.project_id?' on '+esc(hh.project_id):'')+' since '+esc(hh.at.slice(5,16).replace('T',' '))+'Z</div>').join(''));
-    }
-    if(!o.locker.tools.length)h.push('<div class="ev">no tools declared</div>');
-    if(o.locker.requests&&o.locker.requests.length){
-      h.push('<div class="ev" style="margin-top:6px"><b>requests</b></div>');
-      for(const r of o.locker.requests)h.push('<div class="ev"><span class="badge b-'+(r.status==='pending'?'pending':r.status==='fulfilled'?'completed':'blocked')+'">'+esc(r.status)+'</span> '+esc(r.request_id)+' · '+esc(r.kind)+' · '+esc(r.tool_id||r.capability||'')+' on '+esc(r.project_id||'-')+'</div>');
-    }
-    if(o.locker.grants&&o.locker.grants.length){
-      h.push('<div class="ev" style="margin-top:6px"><b>live material grants</b></div>');
-      for(const g of o.locker.grants)h.push('<div class="ev">'+esc(g.tool_id)+' &rarr; <b>'+esc(g.user_id)+'</b>'+(g.project_id?' @ '+esc(g.project_id):'')+' <span class="mono">expires '+esc(g.expires_at)+'</span></div>');
-    }
-    locker.innerHTML=h.join('');
-  }
-  const act=document.getElementById('activity');
-  act.innerHTML=o.activity?o.activity.map(e=>
-    '<div class="ev"><span class="mono">'+esc(e.ts.slice(5,19).replace('T',' '))+'Z</span> <b>'+esc(e.actor)+'</b> '+esc(e.action)+(e.target?' &rarr; '+esc(e.target):'')+'</div>').join(''):'<div class="ev">view-changelog capability required</div>';
-}
-async function renderAdmin(s){
-  if(!s.tree){users.innerHTML='<div class="ev">no tree initialized</div>';return;}
-  users.innerHTML = s.tree.users.map(u=>
-    '<div class="th"><span class="badge">'+esc(u.clearance)+'</span><span>'+esc(u.user_id)+'</span><span class="mono">'+esc(u.kind)+' '+esc(u.status)+'</span>'+
-    s.tree.projects.map(p=>' <button style="font-size:11px" data-assign data-uid="'+esc(u.user_id)+'" data-pid="'+esc(p.project_id)+'">+'+esc(p.project_id)+'</button>').join('')+
-    (u.user_id!==s.tree.admin_id?' <button style="font-size:11px" data-lock data-uid="'+esc(u.user_id)+'" data-locked="'+(u.status==='active')+'">'+(u.status==='active'?'lock':'unlock')+'</button>':'')+
-    '</div>').join('');
-  users.querySelectorAll('[data-assign]').forEach(b=>b.onclick=()=>assign(b.dataset.uid,b.dataset.pid));
-  users.querySelectorAll('[data-lock]').forEach(b=>b.onclick=()=>lock(b.dataset.uid,b.dataset.locked==='true'));
-  tprojects.innerHTML = s.tree.projects.map(p=>
-    '<div class="task"><span><b>'+esc(p.project_id)+'</b> <span class="mono">'+esc(p.required_clearance)+' · tools: '+(esc(p.locker_tools.join(', '))||'none')+' · '+esc(p.description_ref||'no description')+'</span>'+
-    (p.status_line?'<div style="font-size:12px;color:#9ab;margin-top:2px">'+esc(p.status_line)+'</div>':'')+
-    (p.next_steps&&p.next_steps.length?'<div style="font-size:11px;color:#789;margin-top:2px">next: '+esc(p.next_steps.join(' · '))+'</div>':'')+
-    (p.checked_out_by?' <span class="badge b-blocked">checked out: '+esc(p.checked_out_by)+'</span>':'')+
-    '</span><button data-co data-pid="'+esc(p.project_id)+'">check out</button></div>').join('');
-  tprojects.querySelectorAll('[data-co]').forEach(b=>b.onclick=()=>co(b.dataset.pid));
-}
-load(); setInterval(load, 5000);
+let STATUS = null, PAGE = null, NAVSEQ = 0, LOADSEQ = 0, LOADING = 0, COPYSEQ = 0, FORCE = false, SHOWN = null, RETURN = null;
+const KEPT = new Map();
+${WORKSPACE_CLIENT}
+${PROJECT_CLIENT}
+${MANAGE_CLIENT}
+${DASH_CLIENT}
+boot();
 </script>
 </body></html>`;
 
@@ -353,7 +109,8 @@ function buildQueues(root, tree, token, user) {
   // Org-wide roster (seats, lockouts, tombstones, cap status) is admin
   // information - a viewer sees queues they're entitled to, never the
   // whole org's headcount.
-  const q = { roster: isAdminish(user) ? roster(tree, root) : null };
+  const q = { roster: isAdminish(user) ? roster(tree, root) : null,
+            subscription: subscriptionStatus(root) };
   try {
     q.moderation_pending = moderationQueue(tree, root, token).map((c) => ({
       comment_id: c.comment_id, project_id: c.project_id, task_id: c.task_id,
@@ -386,6 +143,8 @@ function buildQueues(root, tree, token, user) {
         project_id: pid, currency: r.totals.currency, tool_units: r.totals.tool_units,
         time_ms: r.totals.time_ms, over_budget: r.over_budget,
         over_cap_deliverables: r.over_cap_deliverables,
+        budget: r.budget, entries: r.entries,
+        disclosure_cap: p.disclosure_cap ?? 1, lifecycle: p.lifecycle,
       });
     } catch { /* not a member - invisible */ }
   }
@@ -398,8 +157,8 @@ function buildQueues(root, tree, token, user) {
 // audit tail. Access + locker are admin-ish only (roster and tool custody
 // are org data); the audit feed uses the same view-changelog gate as
 // /api/audit. Read-only - actions stay on the CLI where the ceremony lives.
-function buildOperatorView(root, tree, user, s, queues) {
-  const v = { alerts: [], activity: null, access: null, locker: null };
+function buildOperatorView(root, tree, user, s, queues, verified) {
+  const v = { alerts: [], activity: null, access: null, locker: null, is_top: isTop(user) };
   const adminish = isAdminish(user);
   if (!s.audit_ok) v.alerts.push({ level: 'bad', text: `audit chain BROKEN at seq ${s.first_bad}` });
   if (s.dropped > 0) v.alerts.push({ level: 'warn', text: `${s.dropped} event(s) dropped by log cap` });
@@ -407,9 +166,10 @@ function buildOperatorView(root, tree, user, s, queues) {
   if (suspect) v.alerts.push({ level: 'bad', text: `${suspect} suspect thread(s) open` });
   if (queues) {
     if (queues.roster && queues.roster.over_cap) v.alerts.push({ level: 'bad', text: 'seat cap exceeded' });
+    if (queues.roster && queues.roster.over_project_cap) v.alerts.push({ level: 'bad', text: `over the project limit of your existing plan: ${queues.roster.projects_active} of ${queues.roster.projects_cap}` });
     for (const sp of queues.spend || []) {
       if (sp.over_budget) v.alerts.push({ level: 'warn', text: `project '${sp.project_id}' over budget` });
-      if (sp.over_cap_deliverables) v.alerts.push({ level: 'warn', text: `project '${sp.project_id}' over deliverable cap` });
+      if (sp.over_cap_deliverables?.length) v.alerts.push({ level: 'warn', text: `project '${sp.project_id}' over deliverable cap` });
     }
     if (queues.tool_requests) v.alerts.push(...queues.tool_requests.map((r) => ({ level: 'warn', text: `tool request ${r.request_id} pending on '${r.project_id}'` })));
     if (queues.pending_org_tools) v.alerts.push(...queues.pending_org_tools.map((t) => ({ level: 'warn', text: `org tool '${t.tool_id}' awaiting approval` })));
@@ -418,6 +178,24 @@ function buildOperatorView(root, tree, user, s, queues) {
   if (locked.length) v.alerts.push({ level: 'warn', text: `${locked.length} user(s) locked: ${locked.map((u) => u.user_id).join(', ')}` });
   if (adminish) {
     const now = Date.now();
+    // Context-trust alerts: drifted manifests and stale checkpoints are
+    // "lost context wearing the costume of saved context" - surface them.
+    const STALE_MS = 7 * 24 * 60 * 60 * 1000;
+    for (const [pid, p] of Object.entries(tree.projects)) {
+      // No background rescans: report the last check made when it was opened.
+      const last = verified.get(pid);
+      if (last && !last.ok) {
+        v.alerts.push({
+          level: 'bad',
+          text: `'${pid}' files differed at the last check (${last.at.slice(0, 16).replace('T', ' ')}Z): ${last.changed} changed / ${last.missing} missing / ${last.unexpected} new`,
+        });
+      }
+      const ck = p.last_checkpoint && Date.parse(p.last_checkpoint.at);
+      // A newer working-memory checkpoint supersedes an old check-in note.
+      if (ck && now - ck > STALE_MS && !(Date.parse(latestCheckpointAt(p)) > now - STALE_MS)) {
+        v.alerts.push({ level: 'warn', text: `'${pid}' context is ${Math.round((now - ck) / 86400000)}d stale (last checkpoint ${p.last_checkpoint.at.slice(0, 10)} by ${p.last_checkpoint.by})` });
+      }
+    }
     const sessions = Object.values(tree.sessions || {})
       .filter((x) => Date.parse(x.expires_at) > now)
       .map((x) => ({ user_id: x.user_id, issued_at: x.issued_at, expires_at: x.expires_at }));
@@ -439,6 +217,7 @@ function buildOperatorView(root, tree, user, s, queues) {
   if (canDo(user, 'view-changelog')) {
     const { entries } = readAudit(join(root, 'state', 'audit.jsonl'));
     v.activity = entries.slice(-15).reverse()
+      .map(maskPurchase)
       .map((e) => ({ ts: e.ts, actor: e.actor, action: e.action, target: e.target }));
   }
   return v;
@@ -472,14 +251,93 @@ function treeStatus(root) {
     })),
     projects: Object.values(tree.projects).map((p) => ({
       project_id: p.project_id, required_clearance: p.required_clearance,
+      name: p.name || null, example: !!p.example,
       state: p.state, checked_out_by: p.checked_out_by || null,
+      require_2fa: !!p.require_2fa,
       assigned_users: p.assigned_users,
       locker_tools: (p.locker_tools || []).map((t) => t.tool_id),
       description_ref: p.description_ref,
+      description: p.description || null,
+      deliverables: p.deliverables || [],
+      needs: p.needs || { people: [], tools: [], materials: [] },
       status_line: p.status_line || null,
       next_steps: p.next_steps || [],
     })),
   };
+}
+
+// The enrolled project and its real folder - never a path from the request.
+function enrolledProject(tree, pid) {
+  const p = Object.hasOwn(tree.projects, pid) ? tree.projects[pid] : null;
+  if (!p) throw new Error(`unknown project '${pid}'`);
+  const projectRoot = realpathSync(p.canonical_root);
+  const registryPath = join(projectRoot, 'state', 'registry.json');
+  const registry = existsSync(registryPath) ? loadRegistry(registryPath) : null;
+  if (registry && registry.project.project_id !== pid)
+    throw new Error(`project folder is registered as '${registry.project.project_id}', not '${pid}'`);
+  const enrolledRoots = Object.values(tree.projects)
+    .filter((x) => x.project_id !== pid).map((x) => x.canonical_root);
+  return { p, projectRoot, registry, enrolledRoots };
+}
+
+function latestCheckpointAt(p) {
+  try { return readContinuity(realpathSync(p.canonical_root), p.project_id, p).history.at(-1)?.at || null; }
+  catch { return null; }
+}
+
+// Home needs the viewer's own projects, plus where each one left off for
+// those allowed to read its memory. Never the memory itself or its location.
+function shapeForViewer(s, tree, user) {
+  s.viewer_id = user.user_id;
+  s.can_enroll = canDo(user, 'create-project');
+  const mine = (id) => Object.hasOwn(tree.projects, id) && entitledTo(user, id);
+  s.tree.projects = s.tree.projects.filter((p) => entitledTo(user, p.project_id));
+  s.projects = s.projects.filter((p) => isAdminish(user) || mine(p.project_id));
+  s.threads = s.threads.filter((t) => isAdminish(user) || mine(t.project_id));
+  if (!isAdminish(user)) s.tree.users = s.tree.users.filter((u) => u.user_id === user.user_id);
+  for (const item of s.tree.projects) {
+    const p = tree.projects[item.project_id];
+    item.lifecycle = p.lifecycle;
+    item.registered_at = p.registered_at;
+    item.last_checkin_at = p.last_checkpoint?.at || null;
+    if (!existsSync(p.canonical_root)) item.unavailable = true;
+    if (!ownsContext(user, p.project_id)) continue;
+    try {
+      const { projectRoot } = enrolledProject(tree, p.project_id);
+      const memory = readContinuity(projectRoot, p.project_id, p);
+      const recent = memory.history.at(-1);
+      item.resume = {
+        next: nextStep(memory), summary: recent?.summary || '', at: recent?.at || null,
+        blocker: recent?.blocker || '', has_brief: !!(memory.objective || recent),
+      };
+    } catch { item.unavailable = true; }
+  }
+}
+
+// Full working memory is for the owner/master who administers the project.
+const ownsContext = (user, pid) => isTop(user) && isAdminFor(user, pid);
+
+const maskPurchase = (e) => (String(e.action).startsWith('purchase-') ? { ...e, target: maskSerial(e.target) } : e);
+
+function isLarge(files) {
+  return files.some((f) => f.size > 256 * 1024)
+    || files.reduce((total, f) => total + (f.size || 0), 0) > 10 * 1024 * 1024;
+}
+
+function continuationOf(tree, pid) {
+  try {
+    const { p, projectRoot, registry } = enrolledProject(tree, pid);
+    const memory = readContinuity(projectRoot, pid, p);
+    return {
+      objective: memory.objective, constraints: memory.constraints,
+      latest: memory.history.at(-1) || null, next: nextStep(memory), history: memory.history,
+      brief: localBrief(projectRoot, memory,
+        registry || (p.name ? { project: { name: p.name }, tasks: {} } : null)),
+      draft: readDraft(projectRoot, memory),
+      // Past the full-traveler caps: recommend context only before export.
+      large_transfer: isLarge(Object.values(p.files_manifest?.files || {})),
+    };
+  } catch (e) { return { error: e.message }; }
 }
 
 async function readBody(req) {
@@ -498,6 +356,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
   // Auth throttling: per-user failure counting with a lockout window.
   // localhost-only doesn't mean trusted - any local process can POST.
   const authFails = new Map(); // user_id -> {count, lockedUntil}
+  const verified = new Map(); // project_id -> last manifest check
   const AUTH_MAX_FAILS = 5, AUTH_LOCK_MS = 60_000;
   const server = createServer((req, res) => {
     const url = new URL(req.url, `http://${host}`);
@@ -511,7 +370,8 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
     // Write endpoints require a session token (x-qtr-session header).
     // Admin-only endpoints additionally require clearance 'admin'.
     if (url.pathname.startsWith('/api/admin/') || url.pathname === '/api/auth'
-        || url.pathname === '/api/checkout' || url.pathname === '/api/checkin') {
+        || url.pathname === '/api/checkout' || url.pathname === '/api/checkin'
+        || url.pathname === '/api/deliverable' || url.pathname === '/api/file-write') {
       res.setHeader('content-type', 'application/json');
       const handle = async () => {
         const body = await readBody(req);
@@ -541,9 +401,268 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
           case '/api/admin/add-user': {
             const { user } = session();
             const g = adminGate(user, 'invite-users'); if (g) return { error: g };
+            // Master is allaccess: every project, every cap, org tool
+            // approval, project deletion. Minting one is owner-only -
+            // the same gate grantMaster enforces for promotions.
+            if (body.clearance === 'master' && user.clearance !== 'owner')
+              return { error: 'owner clearance required to mint master' };
             const u = addUser(tree, body);
             saveTree(tree, root);
             return { added: u.user_id };
+          }
+          case '/api/admin/grant-master': {
+            // The acknowledge gate is server-side, not a UI checkbox.
+            return grantMaster(tree, root, req.headers['x-qtr-session'], {
+              user_id: body.user_id, acknowledge_master: body.acknowledge === true });
+          }
+          case '/api/admin/continuity': {
+            const { user } = session();
+            const pid = String(body.project_id || '');
+            if (!ownsContext(user, pid)) return { error: 'owner or master access required' };
+            const { p, projectRoot } = enrolledProject(tree, pid);
+            if (body.kind === 'intent') saveIntent(projectRoot, pid, body.fields);
+            else if (body.kind === 'checkpoint') checkpoint(projectRoot, pid, body.fields);
+            else return { error: 'kind must be intent or checkpoint' };
+            if (body.kind === 'checkpoint' && body.draft_id) consumeDraft(projectRoot, body.draft_id);
+            let warning;
+            try { syncBrief(projectRoot, p); } catch (e) { warning = `project brief not refreshed: ${e.message}`; }
+            appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: `continuity-${body.kind}`, target: pid, signingKey: loadProjectSigningKey(root) });
+            return { ok: true, warning };
+          }
+          case '/api/admin/example': {
+            const { user } = session();
+            if (!isTop(user)) return { error: 'owner or master access required' };
+            if (body.action === 'hide') {
+              for (const x of Object.values(tree.projects).filter((x) => x.example && x.lifecycle === 'active'))
+                setLifecycle(tree, root, req.headers['x-qtr-session'], { project_id: x.project_id, lifecycle: 'archived' });
+              return { ok: true };
+            }
+            const made = createExample(tree, root);
+            appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: 'example-created', target: made.project_id, signingKey: loadProjectSigningKey(root) });
+            return made;
+          }
+          case '/api/admin/project-name': {
+            const { user } = session();
+            const pid = String(body.project_id || '');
+            if (!isTop(user)) return { error: 'owner or master access required' };
+            if (!Object.hasOwn(tree.projects, pid)) return { error: 'unknown project' };
+            const name = String(body.name ?? '').trim();
+            if (name.length > 100) return { error: 'name is limited to 100 characters' };
+            const { p, projectRoot, registry } = enrolledProject(tree, pid);
+            p.name = name || null;
+            if (registry) {
+              registry.project.name = name || pid;
+              saveRegistry(registry, join(projectRoot, 'state', 'registry.json'));
+            }
+            saveTree(tree, root);
+            let warning;
+            try { syncBrief(projectRoot, p); } catch (e) { warning = `brief not refreshed: ${e.message}`; }
+            appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: 'project-renamed', target: pid, signingKey: loadProjectSigningKey(root) });
+            return { ok: true, warning };
+          }
+          case '/api/admin/operator-brief': {
+            const { user } = session();
+            const pid = String(body.project_id || '');
+            if (!isTop(user)) return { error: 'owner or master access required' };
+            if (!Object.hasOwn(tree.projects, pid)) return { error: 'unknown project' };
+            if (typeof body.text !== 'string') return { error: 'text must be a string' };
+            const text = body.text.trim();
+            if (text.length > 2000) return { error: 'the instruction is limited to 2000 characters' };
+            if (scanForSecrets(text).length) return { error: 'that looks like it contains a secret - remove it first' };
+            tree.projects[pid].operator_brief = text ? { text, at: new Date().toISOString() } : null;
+            saveTree(tree, root);
+            appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: 'operator-brief-updated', target: pid, signingKey: loadProjectSigningKey(root) });
+            return { ok: true };
+          }
+          case '/api/admin/discard-draft': {
+            const { user } = session();
+            const pid = String(body.project_id || '');
+            if (!isTop(user) || !ownsContext(user, pid)) return { error: 'owner or master access required' };
+            const { p, projectRoot } = enrolledProject(tree, pid);
+            const draft = readDraft(projectRoot, readContinuity(projectRoot, pid, p));
+            return draft && draft.id === body.draft_id && consumeDraft(projectRoot, draft.id)
+              ? { ok: true } : { error: 'that draft is no longer current' };
+          }
+          case '/api/admin/travel': {
+            const { user } = session();
+            const pid = String(body.project_id || '');
+            if (!ownsContext(user, pid)) return { error: 'owner or master access required' };
+            const { p, projectRoot, enrolledRoots } = enrolledProject(tree, pid);
+            const contextOnly = body.context_only === true;
+            const passphrase = body.encrypt === true ? body.traveler_passphrase : null;
+            if (body.encrypt === true && (typeof passphrase !== 'string' || passphrase.length < 12))
+              return { error: 'the transfer passphrase needs at least 12 characters' };
+            // Returned in the response only: /api/download serves any session.
+            const { text, bundle, findings } = exportBundle(projectRoot, {
+              working: true, project: p, enrolledRoots, keyPass: body.key_pass || undefined, contextOnly });
+            if (findings.length) return { error: `refusing to export: ${findings.join('; ')}` };
+            appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: 'traveler-created', target: pid, signingKey: loadProjectSigningKey(root) });
+            return {
+              bundle_text: passphrase ? lockTraveler(text, passphrase) : text, encrypted: !!passphrase,
+              signer_pub: bundle.signer.public_pem, key_id: bundle.signer.key_id, context_only: contextOnly,
+            };
+          }
+          case '/api/admin/brief': {
+            const saved = setProjectBrief(tree, root, req.headers['x-qtr-session'], {
+              project_id: body.project_id, description: body.description,
+              deliverables: body.deliverables, needs: body.needs });
+            return { ok: true, warning: saved.continuity_warning };
+          }
+          case '/api/admin/export': {
+            const { user } = session();
+            const g = adminGate(user, 'issue-licenses'); if (g) return { error: g };
+            // Browser flow: write bundle + signer pubkey into state/exports,
+            // return download paths. The receiver needs BOTH files - the
+            // pubkey is the out-of-band trust pin, not a secret.
+            let source = root, selected = {};
+            if (body.project_id) {
+              const pid = String(body.project_id);
+              if (!isAdminFor(user, pid)) return { error: 'admin for this project required' };
+              const { p, projectRoot, enrolledRoots } = enrolledProject(tree, pid);
+              source = projectRoot;
+              selected = { project: p, enrolledRoots };
+            }
+            const { text, bundle, findings } = exportBundle(source, {
+              ...selected, includeContent: body.include_content === true, keyPass: body.key_pass || undefined });
+            if (findings.length) return { error: `refusing to export: ${findings.join('; ')}` };
+            const dir = join(root, 'state', 'exports');
+            mkdirSync(dir, { recursive: true });
+            const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+            const out = join(dir, `${bundle.project_id}-${stamp}.qtb.json`);
+            const pub = join(dir, `signer-${bundle.signer.key_id}.pem`);
+            writeFileSync(out, text, 'utf8');
+            writeFileSync(pub, bundle.signer.public_pem, 'utf8');
+            appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: 'bundle-exported', target: out, signingKey: loadProjectSigningKey(root) });
+            return { bundle: basename(out), pubkey: basename(pub), signer_key_id: bundle.signer.key_id };
+          }
+          case '/api/admin/import': {
+            // Staged verify -> pin -> confirm, entirely from memory: an
+            // inbound (possibly decrypted) traveler is never saved here.
+            // confirmed=false returns the preview (signer fingerprint,
+            // license, seal state) so the human verifies out-of-band first.
+            const { user } = session();
+            if (!isAdminish(user)) return { error: 'admin required' };
+            const text = String(body.bundle_text || '');
+            const tp = join(root, 'state', 'trusted-keys.json');
+            const target = body.target_dir ? resolve(body.target_dir) : join(root, 'restored');
+            const options = { trustedKeysPath: tp, travelerPassphrase: body.traveler_passphrase || null };
+            // The first preview precedes folder selection. Check the real destination before pinning.
+            const preview = importBundleText(text, body.confirmed === true ? target : null, options);
+            // Working memory is the owner's: the same rule as creating it.
+            if (preview.working && !isTop(user)) return { error: 'owner or master access required to open a working traveler' };
+            let r = preview;
+            if (body.confirmed === true) {
+              // Trust is written only for the signer of a traveler that opened and verified.
+              if (body.pin_key_id && body.pin_pubkey) {
+                if (preview.signer_key_id !== body.pin_key_id)
+                  return { error: 'the signer does not match the fingerprint you confirmed' };
+                pinSignerKey(tp, { key_id: body.pin_key_id, public_pem: body.pin_pubkey, project_id: preview.project_id, note: 'pinned via dashboard' });
+              }
+              r = importBundleText(text, target, { ...options, confirmed: true });
+            }
+            if (r.staged && r.recovery.agent_brief)
+              r.brief = readFileSync(join(r.target, 'state', 'CONTINUE.md'), 'utf8');
+            appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: r.staged ? 'bundle-imported' : 'bundle-staged', target: r.project_id || 'inbound', signingKey: loadProjectSigningKey(root) });
+            return r;
+          }
+          case '/api/admin/ship': {
+            // Deliver to a licensee: minted grant + per-recipient forensic
+            // marks in plain .txt files + optional seal to their delivery key +
+            // the delivery recorded in state/marks.json. All buttons, no
+            // terminal: returns state/exports files for download.
+            const { user } = session();
+            const g = adminGate(user, 'issue-licenses'); if (g) return { error: g };
+            const licensee = String(body.licensee || '').trim();
+            if (!licensee) return { error: 'licensee id required' };
+            const pid = String(body.project_id || '');
+            if (!pid) return { error: 'project_id required' };
+            if (!isAdminFor(user, pid)) return { error: 'admin for this project required' };
+            const { p, projectRoot, enrolledRoots } = enrolledProject(tree, pid);
+            const { privatePem, publicPem, key_id } = loadLicensorKeys(projectRoot, pid,
+              { passphrase: body.key_pass || undefined });
+            const grant = issueGrant({ privatePem, key_id }, {
+              project_id: pid,
+              licensee: {
+                id: licensee,
+                delivery_pubkey: body.delivery_pub ? String(body.delivery_pub) : undefined,
+              },
+              ttl_ms: body.ttl_ms ? Number(body.ttl_ms) : undefined,
+            });
+            const { text, findings, marking } = exportBundle(projectRoot, {
+              project: p, enrolledRoots,
+              includeContent: body.include_content === true,
+              license: grant, keyPass: body.key_pass || undefined,
+            });
+            if (findings.length) return { error: `refusing to ship: ${findings.join('; ')}` };
+            const dir = join(root, 'state', 'exports');
+            mkdirSync(dir, { recursive: true });
+            const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+            const safe = licensee.replace(/[^a-z0-9._-]/gi, '_');
+            const out = join(dir, `ship-${safe}-${stamp}.qtb.json`);
+            const pub = join(dir, `ship-${safe}-${stamp}-signer.pem`);
+            const grj = join(dir, `ship-${safe}-${stamp}-grant.json`);
+            writeFileSync(out, text, 'utf8');
+            writeFileSync(pub, publicPem, 'utf8');
+            writeFileSync(grj, JSON.stringify(grant, null, 2) + '\n', 'utf8');
+            appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: 'deliverable-shipped', target: `${licensee}:${basename(out)}`, signingKey: loadProjectSigningKey(root) });
+            // Hosted pickup: upload the signed bundle to the delivery
+            // surface so the recipient needs nothing installed - a link.
+            let pickup = null;
+            if (body.publish === true) {
+              try {
+                const reg_url = (body.registry || 'https://quittary.dev').replace(/\/$/, '');
+                const up = await fetch(`${reg_url}/api/shipment`, {
+                  method: 'POST', headers: { 'content-type': 'application/json' },
+                  body: text, signal: AbortSignal.timeout(15000),
+                });
+                const d = await up.json();
+                if (up.ok) pickup = { url: d.url, expires_days: d.expires_days };
+              } catch { /* publish is best-effort - files already downloaded */ }
+            }
+            return {
+              files: [basename(out), basename(pub), basename(grj)],
+              pickup,
+              sealed: !!body.delivery_pub,
+              marked: marking.marked > 0,
+              marked_files: marking.marked,
+              unmarked_files: marking.unmarked,
+              note: 'send the recipient the bundle + signer pem; the grant is your copy of the terms',
+            };
+          }
+          case '/api/deliverable': {
+            return markDeliverable(tree, root, req.headers['x-qtr-session'], {
+              project_id: body.project_id, deliverable_id: body.deliverable_id, done: body.done === true });
+          }
+          case '/api/file-write': {
+            // Editing through the workspace: same tier gate as reading,
+            // plus you must hold the checkout (or administer the project).
+            // The manifest re-hashes the saved file so a legitimate edit
+            // doesn't masquerade as drift; the write itself is audited.
+            const { user } = session();
+            const pid = String(body.project || ''), rel = String(body.path || '');
+            const p = tree.projects[pid];
+            if (!p || !entitledTo(user, pid)) return { error: 'not assigned to this project' };
+            const holder = Object.values(tree.checkouts || {})
+              .some((c) => c.project_id === pid && c.user_id === user.user_id
+                && (!c.expires_at || Date.parse(c.expires_at) > Date.now()));
+            if (!holder && !isAdminFor(user, pid)) return { error: 'check the project out to edit its files' };
+            const entry = p.files_manifest && p.files_manifest.files[rel];
+            if (!entry) return { error: 'not in project manifest - new files land via the CLI scan' };
+            const ftier = entry.tier || 'internal';
+            if (TIERS.indexOf(ftier) > clearTierOf(user)) return { error: `'${ftier}' is above your clearance tier` };
+            const text = String(body.text ?? '');
+            if (text.length > 262144) return { error: 'write cap is 256KB' };
+            const projRoot = realpathSync(p.canonical_root);
+            const full = join(projRoot, rel);
+            const resolvedDir = realpathSync(dirname(full));
+            if (resolvedDir !== projRoot && !resolvedDir.startsWith(projRoot + sep))
+              return { error: 'path escapes project root' };
+            writeFileSync(full, text, 'utf8');
+            entry.sha256 = createHash('sha256').update(text, 'utf8').digest('hex');
+            entry.size = Buffer.byteLength(text, 'utf8');
+            saveTree(tree, root);
+            appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: 'file-edited', target: `${pid}:${rel}`, signingKey: loadProjectSigningKey(root) });
+            return { ok: true, path: rel, size: entry.size };
           }
           case '/api/admin/lock-user': {
             const { user } = session();
@@ -554,6 +673,42 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
           }
           case '/api/admin/assign': {
             return assignProject(tree, root, req.headers['x-qtr-session'], body);
+          }
+          case '/api/admin/locker-declare': {
+            const t = declareLockerTool(tree, root, req.headers['x-qtr-session'], {
+              tool_id: body.tool_id, capability: body.capability, note: body.note || '', org: body.org === true });
+            return { declared: t.tool_id, status: t.status };
+          }
+          case '/api/admin/budget': {
+            // Usage controls: per-project currency/time/tool caps plus the
+            // disclosure cap (what fraction of the manifest any one user
+            // may ever be served). Audit-signed via setBudget/caps-set.
+            const { user } = session();
+            const b = setBudget(tree, root, req.headers['x-qtr-session'], {
+              project_id: body.project_id, currency: body.currency || 'USD',
+              total: body.total ?? null, per_deliverable: body.per_deliverable || {},
+              time_cap_ms: body.time_cap_ms ?? null, tool_cap_units: body.tool_cap_units ?? null });
+            if (body.disclosure_cap !== undefined) {
+              if (!Number.isFinite(body.disclosure_cap) || body.disclosure_cap <= 0 || body.disclosure_cap > 1)
+                return { error: 'disclosure_cap must be a fraction 0..1' };
+              const p = tree.projects[body.project_id];
+              p.disclosure_cap = body.disclosure_cap;
+              saveTree(tree, root);
+              appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: 'caps-set', target: `${body.project_id}:disclosure=${body.disclosure_cap}`, signingKey: loadProjectSigningKey(root) });
+            }
+            return { ok: true, budget: b };
+          }
+          case '/api/admin/spend': {
+            const r = recordSpend(tree, root, req.headers['x-qtr-session'], {
+              project_id: body.project_id, deliverable: body.deliverable || null,
+              kind: body.kind, amount: body.amount ?? null,
+              tool_id: body.tool_id || null, units: body.units ?? null,
+              ms: body.ms ?? null, note: body.note || '' });
+            return { ok: true, at: r.at };
+          }
+          case '/api/admin/locker-decide': {
+            return decideLockerTool(tree, root, req.headers['x-qtr-session'], {
+              tool_id: body.tool_id, approve: body.approve === true, reason: body.reason || '' });
           }
           case '/api/admin/intent': {
             const { user } = session();
@@ -570,25 +725,72 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
           case '/api/admin/enroll': {
             const { user } = session();
             const g = adminGate(user, 'create-project'); if (g) return { error: g };
+            // Enrolling again would replace the project's assignments and brief.
+            if (Object.hasOwn(tree.projects, body.project_id))
+              return { error: `project '${body.project_id}' is already enrolled` };
+            if (typeof body.canonical_root !== 'string' || !existsSync(body.canonical_root)
+                || !statSync(body.canonical_root).isDirectory())
+              return { error: 'that folder does not exist on this computer' };
+            const folder = realpathSync(body.canonical_root);
+            const holder = Object.values(tree.projects).find((x) => samePath(x.canonical_root, folder));
+            if (holder) return { error: `that folder is already enrolled as '${holder.project_id}'` };
+            const registryPath = join(folder, 'state', 'registry.json');
+            const known = existsSync(registryPath) ? loadRegistry(registryPath).project.project_id : null;
+            if (known && known !== body.project_id)
+              return { error: `that folder is registered as '${known}' - use '${known}' as the Project ID` };
+            // Scan first: a failed scan must not leave a half-enrolled project.
+            const policy = Array.isArray(body.content_policy) ? body.content_policy : [];
+            const manifest = scanProjectFiles(folder, { policy });
             const p = registerTreeProject(tree, root, {
               project_id: body.project_id,
-              canonical_root: body.canonical_root,
+              canonical_root: folder,
               required_clearance: body.required_clearance || 'operator',
               content_policy: Array.isArray(body.content_policy) ? body.content_policy : [],
             });
-            p.status_line = typeof body.status_line === 'string' ? body.status_line : null;
-            p.next_steps = Array.isArray(body.next_steps) ? body.next_steps.filter((s) => typeof s === 'string') : [];
-            p.files_manifest = scanProjectFiles(body.canonical_root, { policy: p.content_policy });
+            const given = String(body.name || '').trim().slice(0, 100);
+            const restoredName = known && loadRegistry(registryPath).project.name;
+            p.name = given || (restoredName && restoredName !== p.project_id ? restoredName : null);
+            let warning;
+            const objective = String(body.objective || '').trim();
+            if (objective && isTop(user)) {
+              // Never replaces an objective that came with a restored folder.
+              try {
+                if (!readContinuity(folder, p.project_id).objective) saveIntent(folder, p.project_id, { objective });
+              } catch (e) { warning = `objective not saved: ${e.message}`; }
+            }
+            // Only explicit input overrides a brief restored with the folder.
+            if (typeof body.status_line === 'string' && body.status_line) p.status_line = body.status_line;
+            if (Array.isArray(body.next_steps)) p.next_steps = body.next_steps.filter((s) => typeof s === 'string');
+            p.files_manifest = manifest;
             saveTree(tree, root);
-            return { project_id: p.project_id, files: p.files_manifest.count };
+            return { project_id: p.project_id, files: p.files_manifest.count, warning };
+          }
+          case '/api/admin/activate': {
+            const { user } = session();
+            if (!isTop(user)) return { error: 'owner or master access required' };
+            // Only the default issuer: a request body never picks the endpoint.
+            const { purchase, note } = await activatePurchase(root, body.serial);
+            return purchase.verified && !note ? { ok: true }
+              : { error: note || 'the serial could not be verified' };
+          }
+          case '/api/admin/reverify': {
+            const { user } = session();
+            if (!isTop(user)) return { error: 'owner or master access required' };
+            await reverifySubscription(root);
+            return { ok: true };
           }
           case '/api/checkout':
-            return checkout(tree, root, req.headers['x-qtr-session'], body.project_id);
+            return checkout(tree, root, req.headers['x-qtr-session'], body.project_id,
+              { second_factor: body.second_factor });
           case '/api/checkin':
             // Session-bound: the caller must hold a live session AND be
             // the checkout owner; expired tokens are refused inside.
-            return checkin(tree, root, body.checkout_token,
-              { sessionToken: req.headers['x-qtr-session'] });
+            // project_id resolves the caller's own live checkout (the raw
+            // qtc_ token need not transit the dashboard); note writes a
+            // signed checkpoint - the saved context a returner resumes into.
+            return checkin(tree, root, body.checkout_token || null,
+              { sessionToken: req.headers['x-qtr-session'],
+                note: body.note ?? null, projectId: body.project_id || null });
           default:
             return { error: 'unknown admin endpoint' };
         }
@@ -613,8 +815,18 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
       if (url.pathname === '/api/status') {
         const s = buildStatus(root);
         s.viewer_clearance = user.clearance;
+        const orgProject = loadProject(root).registry.project.project_id;
+        if (!isAdminish(user) && !(Object.hasOwn(tree.projects, orgProject) && entitledTo(user, orgProject))) {
+          s.tasks = [];
+          s.lines = [];
+          s.next = '';
+        }
+        shapeForViewer(s, tree, user);
         s.queues = buildQueues(root, tree, req.headers['x-qtr-session'], user);
-        s.operator = buildOperatorView(root, tree, user, s, s.queues);
+        if (!isAdminish(user)) s.queues.spend = s.queues.spend.filter((x) => entitledTo(user, x.project_id));
+        const plan = s.queues.subscription;
+        s.queues.subscription = isTop(user) ? { ...plan, serial: maskSerial(plan.serial) } : null;
+        s.operator = buildOperatorView(root, tree, user, s, s.queues, verified);
         res.end(JSON.stringify(s));
       } else if (url.pathname === '/api/project') {
         const pid = url.searchParams.get('id') || '';
@@ -624,15 +836,49 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
         const { registry } = loadProject(root);
         const launcher = loadLauncher(root);
         const { entries } = readAudit(join(root, 'state', 'audit.jsonl'));
+        // Manifest verification on open: intact vs drifted is displayed,
+        // not asserted - this is what "you didn't lose context" means.
+        let verify = null;
+        if (p.files_manifest && p.canonical_root) {
+          try {
+            const v = verifyFiles(p.files_manifest, p.canonical_root);
+            verify = {
+              ok: v.ok, count: p.files_manifest.count, scanned_at: p.files_manifest.scanned_at,
+              checked_at: new Date().toISOString(),
+              counts: { changed: v.changed.length, missing: v.missing.length, unexpected: v.unexpected.length },
+              changed: v.changed.slice(0, 10), missing: v.missing.slice(0, 10),
+              unexpected: v.unexpected.slice(0, 10),
+            };
+            verified.set(pid, { ok: v.ok, at: verify.checked_at, ...verify.counts });
+          } catch { verify = { ok: null, count: p.files_manifest.count, error: 'project root unreadable' }; }
+        }
+        const myCheckout = Object.values(tree.checkouts || {})
+          .some((c) => c.project_id === pid && c.user_id === user.user_id
+            && (!c.expires_at || Date.parse(c.expires_at) > Date.now()));
         res.end(JSON.stringify({
+          continuation: ownsContext(user, pid) ? continuationOf(tree, pid) : undefined,
           project: {
             project_id: pid, status_line: p.status_line || null,
+            name: p.name || null, example: !!p.example,
+            // The one text an owner chose to share; nothing else is implied.
+            operator_brief: ownsContext(user, pid)
+              || (user.clearance === 'operator' && p.assigned_users.includes(user.user_id))
+              ? p.operator_brief || null : undefined,
+            description: p.description || null,
+            deliverables: p.deliverables || [], needs: p.needs || { people: [], tools: [], materials: [] },
             next_steps: p.next_steps || [], required_clearance: p.required_clearance,
             state: p.state, lifecycle: p.lifecycle, checked_out_by: p.checked_out_by || null,
             disclosure_cap: p.disclosure_cap ?? 1,
+            // A check-in note is the owner's working context.
+            last_checkpoint: (ownsContext(user, pid) && p.last_checkpoint) || null,
+            require_2fa: !!p.require_2fa,
             canonical_root: isAdminish(user) ? p.canonical_root : null,
           },
-          can_checkout: !p.checked_out_by,
+          verify,
+          folder_available: existsSync(p.canonical_root),
+          can_checkout: !p.checked_out_by, can_checkin: myCheckout,
+          can_brief: isAdminFor(user, pid), is_admin: isAdminish(user),
+          can_edit: myCheckout || isAdminFor(user, pid),
           tasks: Object.values(registry.tasks).filter((t) => t.project_id === pid)
             .map((t) => ({ task_id: t.task_id, name: t.name, status: t.status })),
           threads: Object.values(launcher.threads).filter((t) => t.project_id === pid)
@@ -674,13 +920,27 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
       } else {
         if (!canDo(user, 'view-changelog')) { res.writeHead(403); res.end(JSON.stringify({ error: 'view-changelog required' })); return; }
         const { entries } = readAudit(join(root, 'state', 'audit.jsonl'));
-        res.end(JSON.stringify(entries.slice(-20), null, 2));
+        res.end(JSON.stringify(entries.slice(-20).map(maskPurchase)
+          .map(({ note, ...e }) => (isTop(user) ? { ...e, note } : e)), null, 2));
       }
       return;
     }
     if (url.pathname === '/') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(HTML);
+    } else if (url.pathname === '/api/download' && req.method === 'GET') {
+      // Export downloads: session-gated, confined to state/exports.
+      const t2 = loadTree(root);
+      try { verifySession(t2, req.headers['x-qtr-session']); }
+      catch { res.writeHead(401); res.end('auth required'); return; }
+      const dir = join(root, 'state', 'exports');
+      const name = basename(String(url.searchParams.get('f') || ''));
+      const full = join(dir, name);
+      if (!name || !existsSync(full) || dirname(realpathSync(full)) !== realpathSync(dir)) {
+        res.writeHead(404); res.end('not found'); return;
+      }
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="${name}"` });
+      res.end(readFileSync(full));
     } else {
       res.writeHead(404); res.end('not found');
     }
@@ -691,13 +951,38 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
   });
 }
 
+// Best effort, argument array only: a failed launch leaves the server running.
+function openBrowser(url) {
+  const [command, args] = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
+    : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
+  const failed = () => console.log(`open ${url} in your browser`);
+  try {
+    spawn(command, args, { stdio: 'ignore', detached: true }).on('error', failed).unref();
+  } catch { failed(); }
+}
+
 // CLI entry
 if (process.argv[1] && process.argv[1].endsWith('qtr-serve.mjs')) {
   const root = process.cwd();
   const pIdx = process.argv.indexOf('--port');
+  const hIdx = process.argv.indexOf('--host');
   const port = pIdx >= 0 ? Number(process.argv[pIdx + 1]) : undefined;
-  startServer(root, port ? { port } : {}).then((s) => {
+  // --host 0.0.0.0 serves the LAN. Off-localhost always wants
+  // QUITTARY_DASH_TOKEN set - the session model assumes a trusted
+  // channel, and bare LAN HTTP is not one.
+  const host = hIdx >= 0 ? process.argv[hIdx + 1] : undefined;
+  if (host && host !== '127.0.0.1' && !process.env.QUITTARY_DASH_TOKEN)
+    console.warn('warning: serving off-localhost without QUITTARY_DASH_TOKEN - set it');
+  const launch = process.argv.includes('--open');
+  startServer(root, { port, host }).catch((err) => {
+    // The launcher needs its own loopback listener, never a different app on the same port.
+    if (!launch || (host && host !== '127.0.0.1') || err.code !== 'EADDRINUSE') throw err;
+    console.log(`Port ${port ?? 4173} is busy. Opening this workspace on a free local port instead.`);
+    return startServer(root, { port: 0, host: '127.0.0.1' });
+  }).then((s) => {
     const a = s.address();
     console.log(`quittary dashboard: http://${a.address}:${a.port}`);
+    if (launch && process.env.QUITTARY_NO_OPEN !== '1' && a.address === '127.0.0.1')
+      openBrowser(`http://127.0.0.1:${a.port}`);
   });
 }

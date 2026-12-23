@@ -6,7 +6,13 @@
 //   node qtr.mjs serve                     dashboard at http://127.0.0.1:4173
 //   node qtr.mjs launch ...                master launcher (list|launch|pack|resume|suspect|adjudicate|scan)
 //   node qtr.mjs checkout <proj> -u <user> -p <pw> [--ttl <ms>]
-//   node qtr.mjs checkin <co_token>
+//   node qtr.mjs checkin <co_token> [--note <text>]
+//   node qtr.mjs intent --objective <text> [--constraints <text>]
+//   node qtr.mjs checkpoint --summary <text> --next <text> [--decision --reason --supersedes N
+//                           --failed --blocker --evidence --files --environment]
+//   node qtr.mjs resume [--json]             print the brief a fresh agent resumes from
+//   node qtr.mjs travel <out.qtb.json> [--key-pass <pw>] [--context-only] [--encrypt]   your own working traveler
+//   node qtr.mjs hook [--capture-draft]      editor hook: one JSON event on stdin
 //   node qtr.mjs export <out.qtb.json> [--content]
 //   node qtr.mjs grant <licensee-id> [--rights a,b] [--ttl <ms>] [--delivery-pub <pem>]
 //   node qtr.mjs send <outdir> --licensee <id> [--content] [--delivery-pub <pem>]
@@ -16,7 +22,8 @@
 //   node qtr.mjs probe <dir>               workability probe (imported copy)
 //   node qtr.mjs anchor [--publish <url>]  sign + record (+ publish) chain-head attestation
 //   node qtr.mjs keys [--delivery | --encrypt --key-pass <pw> | --release --key-pass <pw>]
-//   node qtr.mjs activate <serial>           bind a quittary.dev pack serial to this tree
+//   node qtr.mjs activate <serial>           bind a quittary.dev purchase serial to this tree
+//   node qtr.mjs reverify                    re-check that serial with the issuer
 //   node qtr.mjs backup <file> -p <pw>       encrypted state archive (keys + tree + registry)
 //   node qtr.mjs restore <file> -p <pw>      restore a backup archive
 //   node qtr.mjs tree 2fa [user] -u u -p pw  enroll TOTP + print recovery codes
@@ -54,6 +61,34 @@ const fail = (m) => { console.error(`qtr: ${m}`); process.exit(1); };
 function run(script, scriptArgs) {
   const r = spawnSync(process.execPath, [join(PKG, script), ...scriptArgs], { stdio: 'inherit', env: { ...process.env, QTR_ROOT: ROOT } });
   process.exit(r.status ?? 1);
+}
+
+// --name value pairs only: a mistyped flag must not silently drop context.
+// Windows PowerShell drops '' arguments, so a bare --blocker clears it.
+function fieldsFrom(names) {
+  const fields = {};
+  for (let i = 0; i < args.length; i++) {
+    const name = args[i].replace(/^--/, '');
+    if (!args[i].startsWith('--') || !names.includes(name)) fail(`unknown option '${args[i]}'`);
+    const value = args[i + 1];
+    if (name === 'blocker' && (value === undefined || value.startsWith('--'))) fields[name] = '';
+    else if (value === undefined || value.startsWith('--')) fail(`${args[i]} needs a value`);
+    else { fields[name] = value; i++; }
+  }
+  return fields;
+}
+
+// The registry, or for a dashboard-enrolled folder without one, the id its
+// working memory was recorded under.
+async function projectId() {
+  const registryPath = join(ROOT, 'state', 'registry.json');
+  if (!existsSync(registryPath)) {
+    const { storedProjectId } = await import('./src/qtr-continuity.mjs');
+    const stored = storedProjectId(ROOT);
+    if (stored) return stored;
+  }
+  const { loadRegistry } = await import('./src/qtr-identity.mjs');
+  return loadRegistry(registryPath).project.project_id;
 }
 
 async function treeModules() {
@@ -100,8 +135,18 @@ switch (cmd) {
     // dashboard and checkout flow are usable immediately:
     //   qtr init                       project files only
     //   qtr init --admin <id> -p <pw>  also creates tree + admin user
-    const r = spawnSync(process.execPath, [join(PKG, 'scripts', 'init-state.mjs')], { stdio: 'inherit', cwd: ROOT, env: { ...process.env, QTR_ROOT: ROOT } });
-    if (r.status !== 0) process.exit(r.status);
+    // Setup interrupted after the project record but before the admin tree:
+    // finish it, leaving the existing registry untouched.
+    const resumeSetup = existsSync(join(ROOT, 'state', 'registry.json'))
+      && !existsSync(join(ROOT, 'state', 'tree.json'))
+      && (flag('--admin') || (process.stdin.isTTY && process.stderr.isTTY));
+    if (resumeSetup) {
+      const { loadRegistry } = await import('./src/qtr-identity.mjs');
+      loadRegistry(join(ROOT, 'state', 'registry.json'));
+    } else {
+      const r = spawnSync(process.execPath, [join(PKG, 'scripts', 'init-state.mjs')], { stdio: 'inherit', cwd: ROOT, env: { ...process.env, QTR_ROOT: ROOT } });
+      if (r.status !== 0) process.exit(r.status);
+    }
     let admin = flag('--admin'), pw = flag('-p') || flag('--password');
     if (admin && !pw) fail('--admin needs -p <password>');
     // Guided setup: interactive terminals with no --admin flag get the
@@ -242,7 +287,7 @@ switch (cmd) {
         required_clearance: flag('--clearance') || 'operator',
         description_ref: flag('--description') || null,
       });
-      p.status_line = flag('--status') || null;
+      if (flag('--status')) p.status_line = flag('--status');
       p.files_manifest = scanProjectFiles(dir, { policy: p.content_policy });
       t.saveTree(tree, ROOT);
       appendAudit(join(ROOT, 'state', 'audit.jsonl'), {
@@ -716,9 +761,12 @@ switch (cmd) {
     const tree = t.loadTree(ROOT);
     const token = await authenticateUser(tree, ROOT);
     const projectId = args[0];
-    if (!projectId) fail('usage: qtr checkout <project_id> -u <user> -p <pw> [--ttl <ms>]');
+    if (!projectId) fail('usage: qtr checkout <project_id> -u <user> -p <pw> [--totp c] [--checkout-totp c] [--ttl <ms>]');
     const ttl = flag('--ttl') ? Number(flag('--ttl')) : undefined;
-    out(t.checkout(tree, ROOT, token, projectId, ttl ? { ttlMs: ttl } : {}));
+    // --totp signs in; a project that requires 2FA wants a second, fresh code.
+    out(t.checkout(tree, ROOT, token, projectId, {
+      ...(ttl ? { ttlMs: ttl } : {}), second_factor: flag('--checkout-totp') || undefined,
+    }));
     break;
   }
 
@@ -726,8 +774,8 @@ switch (cmd) {
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
     const token = args[0];
-    if (!token) fail('usage: qtr checkin <checkout_token>');
-    out(t.checkin(tree, ROOT, token));
+    if (!token) fail('usage: qtr checkin <checkout_token> [--note <text>]');
+    out(t.checkin(tree, ROOT, token, { note: flag('--note') }));
     break;
   }
 
@@ -743,33 +791,87 @@ switch (cmd) {
     break;
   }
 
-  case 'activate': {
-    // qtr activate qtl_xxxxxxxx-xxxx-xxxx
-    // Records the pack serial on this tree; every grant minted afterwards
-    // carries it. Best-effort verification against quittary.dev - offline
-    // records unverified (attribution, not DRM).
-    const { recordPurchase } = await import('./src/qtr-license.mjs');
-    const serial = args[0];
-    if (!serial || !/^qtl_[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}$/i.test(serial))
-      fail('usage: qtr activate qtl_xxxxxxxx-xxxx-xxxx');
-    const base = (flag('--registry') || 'https://quittary.dev').replace(/\/$/, '');
-    let verified = false, txn_id = null, note = null;
-    try {
-      const res = await fetch(`${base}/api/license?serial=${encodeURIComponent(serial)}`,
-        { signal: AbortSignal.timeout(5000) });
-      if (res.ok) {
-        const d = await res.json();
-        verified = true; txn_id = d.txn_id ?? null;
-      } else if (res.status === 404) {
-        fail('serial not recognized - check the code from your purchase email/page');
-      } else {
-        note = `verify endpoint returned HTTP ${res.status}`;
-      }
-    } catch (e) {
-      if (/^qtr:/.test(e.message)) throw e;
-      note = `verify endpoint unreachable - recorded unverified`;
+  case 'intent': {
+    const { saveIntent } = await import('./src/qtr-continuity.mjs');
+    const memory = saveIntent(ROOT, await projectId(), fieldsFrom(['objective', 'constraints']));
+    out({ objective: memory.objective, constraints: memory.constraints, agent_brief: 'state/CONTINUE.md' });
+    break;
+  }
+
+  case 'checkpoint': {
+    const { checkpoint } = await import('./src/qtr-continuity.mjs');
+    const memory = checkpoint(ROOT, await projectId(), fieldsFrom([
+      'summary', 'next', 'decision', 'reason', 'supersedes', 'failed', 'blocker', 'evidence', 'files', 'environment',
+    ]));
+    out({ checkpoint: memory.history.at(-1), agent_brief: 'state/CONTINUE.md' });
+    break;
+  }
+
+  case 'resume': {
+    const { readContinuity, localBrief } = await import('./src/qtr-continuity.mjs');
+    const { loadRegistry } = await import('./src/qtr-identity.mjs');
+    const registryPath = join(ROOT, 'state', 'registry.json');
+    const id = await projectId();
+    const registry = existsSync(registryPath) ? loadRegistry(registryPath) : null;
+    const memory = readContinuity(ROOT, id);
+    const brief = localBrief(ROOT, memory, registry);
+    if (has('--json')) out({ memory, brief });
+    else console.log(brief);
+    break;
+  }
+
+  case 'travel': {
+    const usage = 'usage: qtr travel <out.qtb.json> [--key-pass <pw>] [--context-only] [--encrypt]';
+    if (!args[0] || !/\.qtb\.json$/i.test(args[0])) fail(usage);
+    // A mistyped flag must not fall through to an unencrypted export.
+    let contextOnly = false, encrypt = false, keyPass = null;
+    for (let i = 1; i < args.length; i++) {
+      if (args[i] === '--context-only') contextOnly = true;
+      else if (args[i] === '--encrypt') encrypt = true;
+      else if (args[i] === '--key-pass' && args[i + 1] !== undefined && !args[i + 1].startsWith('--')) keyPass = args[++i];
+      else fail(`unknown option '${args[i]}' - ${usage}`);
     }
-    out({ purchase: recordPurchase(ROOT, { serial, verified, txn_id }), note });
+    const passphrase = process.env.QUITTARY_TRAVEL_PASSPHRASE;
+    if (encrypt && (!passphrase || passphrase.length < 12))
+      fail('set QUITTARY_TRAVEL_PASSPHRASE (12 or more characters) to use --encrypt');
+    const bundlePath = resolve(args[0]);
+    const pubPath = `${bundlePath}.pem`;
+    for (const p of [bundlePath, pubPath])
+      if (existsSync(p)) fail(`refusing to overwrite ${p}`);
+    const { exportBundle } = await import('./src/qtr-bundle.mjs');
+    const { text, findings, bundle } = exportBundle(ROOT, { working: true, contextOnly, keyPass });
+    if (findings.length) fail(`refusing to export: ${findings.join('; ')}`);
+    const { lockTraveler } = await import('./src/qtr-travel-lock.mjs');
+    const written = encrypt ? lockTraveler(text, passphrase) : text;
+    mkdirSync(dirname(bundlePath), { recursive: true });
+    writeFileSync(bundlePath, written, { flag: 'wx' });
+    writeFileSync(pubPath, bundle.signer.public_pem, { flag: 'wx' });
+    out({ bundle: bundlePath, signer_pub: pubPath, key_id: bundle.signer.key_id, encrypted: encrypt,
+      ...(contextOnly ? { context_only: true, note: 'project files not included - transfer them separately' } : {}) });
+    break;
+  }
+
+  case 'hook': {
+    const { runHook } = await import('./src/qtr-hook.mjs');
+    const result = await runHook(process.stdin, process.cwd(), args.includes('--capture-draft'));
+    if (result) out(result);
+    break;
+  }
+
+  case 'activate': {
+    // qtr activate qtl_xxxxxxxx-xxxxxxxx-xxxxxxxx
+    // Records the purchase serial on this tree; every grant minted afterwards
+    // carries it. Offline records it unverified (attribution, not DRM).
+    const { activatePurchase } = await import('./src/qtr-license.mjs');
+    if (!args[0]) fail('usage: qtr activate qtl_xxxxxxxx-xxxxxxxx-xxxxxxxx');
+    out(await activatePurchase(ROOT, args[0], { registry: flag('--registry') || 'https://quittary.dev' }));
+    break;
+  }
+
+  case 'reverify': {
+    // Re-check the stored subscription serial - an explicit network call.
+    const { reverifySubscription } = await import('./src/qtr-license.mjs');
+    out(await reverifySubscription(ROOT, { registry: flag('--registry') || 'https://quittary.dev' }));
     break;
   }
 
@@ -799,7 +901,7 @@ switch (cmd) {
   }
 
   case 'grant': {
-    const { issueGrant, loadPurchase } = await import('./src/qtr-license.mjs');
+    const { issueGrant } = await import('./src/qtr-license.mjs');
     const { loadLicensorKeys } = await import('./src/qtr-scope.mjs');
     const { loadRegistry } = await import('./src/qtr-identity.mjs');
     const licenseeId = args[0];
@@ -820,7 +922,6 @@ switch (cmd) {
       rights: flag('--rights') ? flag('--rights').split(',') : undefined,
       ttl_ms: flag('--ttl') ? Number(flag('--ttl')) : undefined,
       registry_url: registryUrl,
-      pack_serial: loadPurchase(ROOT)?.serial ?? null,
     });
     if (registryUrl) {
       try {
@@ -845,7 +946,7 @@ switch (cmd) {
     // it in a signed bundle, and emit everything the receiver needs -
     // bundle + signer pubkey + exact pin instructions.
     const { exportBundle } = await import('./src/qtr-bundle.mjs');
-    const { issueGrant, loadPurchase } = await import('./src/qtr-license.mjs');
+    const { issueGrant } = await import('./src/qtr-license.mjs');
     const { loadLicensorKeys } = await import('./src/qtr-scope.mjs');
     const { loadRegistry } = await import('./src/qtr-identity.mjs');
     const { readFileSync } = await import('node:fs');
@@ -868,7 +969,6 @@ switch (cmd) {
       rights: flag('--rights') ? flag('--rights').split(',') : undefined,
       ttl_ms: flag('--ttl') ? Number(flag('--ttl')) : undefined,
       registry_url: registryUrl,
-      pack_serial: loadPurchase(ROOT)?.serial ?? null,
     });
     const { bundle, findings } = exportBundle(ROOT, {
       includeContent: has('--content'), license: grant, keyPass: flag('--key-pass'),
@@ -1008,7 +1108,11 @@ switch (cmd) {
     console.log(`quittary CLI
 
   init [--admin <id> -p <pw>] | user <id> [-c clearance] [-p pw] | demo | serve | status | launch ...
-  checkout <proj> -u <user> -p <pw> [--ttl ms] | checkin <token>
+  checkout <proj> -u <user> -p <pw> [--totp c] [--checkout-totp c] [--ttl ms] | checkin <token> [--note text]
+  activate <serial> | reverify          record or re-check a purchase (optional for local use)
+  intent --objective text [--constraints text] | checkpoint --summary text --next text [...]
+  resume [--json] | travel <out.qtb.json> [--key-pass pw] [--context-only] [--encrypt]
+  hook [--capture-draft]               opt-in editor hook (docs/agent-hooks.md)
   export <out.qtb.json> [--content] [--files a,b] [--exclude a,b]
   grant <licensee-id> [--rights a,b] [--ttl ms] [--delivery-pub pem]
   send <outdir> --licensee <id> [--content] [--files a,b] [--exclude a,b] [--delivery-pub pem]

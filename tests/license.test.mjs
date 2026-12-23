@@ -6,8 +6,10 @@ import { join } from 'node:path';
 import { generateKeyPairSync } from 'node:crypto';
 import {
   issueGrant, verifyGrantSignature, grantStatus, assertGrant,
-  loadLicense,
+  loadLicense, subscriptionStatus, activatePurchase, reverifySubscription, recordPurchase, purchasedCapacity, loadPurchase,
 } from '../src/qtr-license.mjs';
+import { appendAudit } from '../src/qtr-audit.mjs';
+import { createServer } from 'node:http';
 import { exportBundle, importBundle, pinSignerKey } from '../src/qtr-bundle.mjs';
 import { generateDeliveryKeypair, isSealed } from '../src/qtr-seal.mjs';
 import { ensureProjectKeys } from '../src/qtr-scope.mjs';
@@ -132,4 +134,85 @@ test('licensed copy without redistribute cannot re-export', () => {
     // owner copy (no license.json) still exports fine
     assert.doesNotThrow(() => exportBundle(dir));
   } finally { rmSync(dir, { recursive: true, force: true }); rmSync(target, { recursive: true, force: true }); }
+});
+
+const SERIAL = 'qtl_0123abcd-4567cdef-89ab0123';
+
+test('plan status: local offline, verified annual, offline re-check keeps it, expiry and cancel', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-plan-'));
+  mkdirSync(join(dir, 'state'));
+  let reply;
+  const issuer = createServer((req, res) => res.end(JSON.stringify(reply)));
+  await new Promise((r) => issuer.listen(0, '127.0.0.1', r));
+  const registry = `http://127.0.0.1:${issuer.address().port}`;
+  const offline = { registry: 'http://127.0.0.1:1' };
+  const later = (days) => new Date(Date.now() + days * 86400000).toISOString();
+  const issued = (extra) => ({
+    status: 'issued', serial: SERIAL, txn_id: 'txn_t', subscription_status: 'active', verify_by: later(370),
+    entitlements: { plan: 'pro', interval: 'year', seats: 1, projects: 0, pro: true, solo: false }, ...extra,
+  });
+  try {
+    assert.deepEqual([subscriptionStatus(dir).plan, subscriptionStatus(dir).active], ['local', false]);
+    await assert.rejects(activatePurchase(dir, 'qtl_nope', offline), /serial must look like/);
+    const unverified = await activatePurchase(dir, SERIAL, offline);
+    assert.equal(unverified.purchase.verified, false);
+    assert.equal(subscriptionStatus(dir).active, false);
+
+    reply = issued({ serial: 'qtl_ffffffff-ffffffff-ffffffff' });
+    await assert.rejects(activatePurchase(dir, SERIAL, { registry }), /did not confirm/);
+    reply = issued({ status: 'unknown' });
+    await assert.rejects(activatePurchase(dir, SERIAL, { registry }), /did not confirm/);
+    assert.equal(subscriptionStatus(dir).subscribed, false);
+
+    reply = issued();
+    await activatePurchase(dir, SERIAL.toUpperCase(), { registry });
+    let s = subscriptionStatus(dir);
+    assert.deepEqual([s.plan, s.interval, s.status, s.active, s.stale], ['pro', 'year', 'active', true, false]);
+    await activatePurchase(dir, SERIAL, offline);
+    assert.equal(subscriptionStatus(dir).active, true);
+
+    reply = issued({ verify_by: later(-1) });
+    await activatePurchase(dir, SERIAL, { registry });
+    assert.deepEqual([subscriptionStatus(dir).stale, subscriptionStatus(dir).active], [true, false]);
+    reply = issued({ verify_by: 'not-a-date' });
+    await reverifySubscription(dir, { registry });
+    assert.equal(subscriptionStatus(dir).active, false);
+    reply = issued({ subscription_status: 'canceled' });
+    s = await reverifySubscription(dir, { registry });
+    assert.deepEqual([s.status, s.active], ['canceled', false]);
+    reply = issued();
+    assert.equal((await reverifySubscription(dir, { registry })).active, true);
+
+    assert.equal(purchasedCapacity(dir).seats, 1);
+    assert.equal(JSON.parse(readFileSync(join(dir, 'state', 'purchases.json'), 'utf8')).activations.length, 1);
+    assert.ok(!readFileSync(join(dir, 'state', 'audit.jsonl'), 'utf8').includes(SERIAL));
+
+    // another serial that cannot be checked does not displace the verified one
+    await activatePurchase(dir, 'qtl_99999999-99999999-99999999', offline);
+    assert.equal(loadPurchase(dir).serial, SERIAL);
+    // Pro without a confirmed status is never active
+    recordPurchase(dir, { serial: SERIAL, verified: true, entitlements: { pro: true, seats: 1 } });
+    assert.equal(subscriptionStatus(dir).active, false);
+
+    // bearer serials never travel, even from older unmasked audit entries
+    saveRegistry(createRegistry({ projectId: 'plan-proj', name: 'P', root: dir }), join(dir, 'state', 'registry.json'));
+    appendAudit(join(dir, 'state', 'audit.jsonl'), { actor: 'licensor', action: 'purchase-activated', target: SERIAL });
+    for (const options of [{}, { working: true }]) assert.ok(!exportBundle(dir, options).text.includes(SERIAL));
+    assert.ok(readFileSync(join(dir, 'state', 'audit.jsonl'), 'utf8').includes(SERIAL));
+  } finally {
+    await new Promise((r) => issuer.close(r));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('legacy purchased capacity is retained', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-legacy-'));
+  mkdirSync(join(dir, 'state'));
+  try {
+    recordPurchase(dir, { serial: SERIAL, verified: true, entitlements: { solo: true, seats: 1, projects: 3 } });
+    recordPurchase(dir, { serial: 'qtl_11111111-22222222-33333333', verified: true, entitlements: { seats: 0, projects: 10 } });
+    assert.deepEqual([purchasedCapacity(dir).seats, purchasedCapacity(dir).projects], [1, 13]);
+    const s = subscriptionStatus(dir);
+    assert.deepEqual([s.plan, s.active, s.interval], ['solo', true, 'month']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

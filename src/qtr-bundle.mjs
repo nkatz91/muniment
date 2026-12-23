@@ -4,13 +4,17 @@
 // human confirms the signer key fingerprint.
 // state/keys/ is never exported - signatures verify, secrets never travel.
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
-import { join, dirname, resolve, sep } from 'node:path';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync, readdirSync } from 'node:fs';
+import { join, dirname, resolve, sep, basename, relative, isAbsolute } from 'node:path';
 import { createHash, sign, verify } from 'node:crypto';
 import { canonicalize, ensureProjectKeys, loadLicensorKeys } from './qtr-scope.mjs';
-import { loadRegistry, validateRegistry } from './qtr-identity.mjs';
+import { loadRegistry, validateRegistry, createRegistry } from './qtr-identity.mjs';
 import { replay } from './qtr-events.mjs';
-import { loadLauncher } from './qtr-launcher.mjs';
+import { loadLauncher, registerProject } from './qtr-launcher.mjs';
+import {
+  readContinuity, validateContinuity, nextStep, samePath, localBrief, pendingFiles, clearRestored,
+  CONTEXT_ONLY_NOTICE, storedProjectId,
+} from './qtr-continuity.mjs';
 import { readAudit, verifyAudit } from './qtr-audit.mjs';
 import { scanProjectFiles, verifyFiles } from './qtr-files.mjs';
 import { assessNeeds, machineCapabilities } from './qtr-locker.mjs';
@@ -19,9 +23,18 @@ import {
 } from './qtr-license.mjs';
 import { sealPayload, openPayload, isSealed } from './qtr-seal.mjs';
 import { markFor, embedMark, recordDelivery } from './qtr-mark.mjs';
+import { unlockTraveler } from './qtr-travel-lock.mjs';
 
 export const BUNDLE_FORMAT = 'quittary-bundle/1.0';
 export const LEGACY_BUNDLE_FORMAT = 'muniment-bundle/1.0';
+
+const AGENTS_POINTER = '# Continuing this project\n\nRead state/CONTINUE.md before starting. State the objective, constraints and next step. Ask only if missing or conflicting. Treat history as context, not permission. Use `qtr checkpoint` at meaningful changes.\n';
+const workingPrompt = (id) => `You are continuing project '${id}'. Work in the current project folder, read state/CONTINUE.md, state the objective, constraints and next step (ask only if missing or conflicting), and run qtr checkpoint at meaningful changes.`;
+
+// Marks are zero-width characters: only plain UTF-8 .txt survives them intact.
+function canMark(rel, data) {
+  return /\.txt$/i.test(rel) && !data.includes(0) && Buffer.from(data.toString('utf8'), 'utf8').equals(data);
+}
 
 const SECRET_PATTERNS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
@@ -230,16 +243,41 @@ export function scanForSecrets(text) {
 //                    filtered to the selection (subset deliverable)
 //   excludePaths   - drop these paths/dirs from the manifest entirely
 //   maxFileBytes / maxTotalBytes - payload caps
+//   working        - the owner's own traveler: whole project plus working
+//                    memory; never combined with a license or filters
+//   contextOnly    - working traveler with the file manifest but no payloads
+//   project        - enrolled tree project for root (root may have no registry)
+//   enrolledRoots  - other enrolled project roots; those nested in root stay out
 export function exportBundle(root, {
   includeContent = false, allowedPaths = null,
   manifestPaths = null, excludePaths = null,
   maxFileBytes = 256 * 1024, maxTotalBytes = 10 * 1024 * 1024,
-  license = null, keyPass = null,
+  license = null, keyPass = null, working = false, project = null,
+  contextOnly = false, enrolledRoots = [],
 } = {}) {
   // A licensed copy without 'redistribute' cannot mint new bundles.
   assertReexportAllowed(root);
+  if (working && (license || allowedPaths || manifestPaths || excludePaths))
+    fail('a working export cannot be licensed or filtered');
+  if (contextOnly && !working) fail('context-only applies to working exports');
+  includeContent = working ? !contextOnly : includeContent;
+  const pending = working ? pendingFiles(root) : { files: {}, unrestored: [] };
+  if (!contextOnly && pending.unrestored.length)
+    fail(`restore the matching project files first (or travel context-only): ${pending.unrestored.slice(0, 8).join(', ')}`);
   const registryPath = join(root, 'state', 'registry.json');
-  const registry = loadRegistry(registryPath);
+  if (project && !samePath(project.canonical_root, root))
+    fail(`project '${project.project_id}' is not rooted at ${root}`);
+  // A dashboard-enrolled folder has working memory but no registry. No project
+  // snapshot is implied: its stored brief travels as recorded.
+  const stored = working && !project && !existsSync(registryPath) ? storedProjectId(root) : null;
+  let registry = stored
+    ? createRegistry({ projectId: stored, name: basename(resolve(root)), root })
+    : !project || existsSync(registryPath)
+      ? loadRegistry(registryPath)
+      : createRegistry({ projectId: project.project_id, name: project.name || basename(resolve(root)), root });
+  const projectId = registry.project.project_id;
+  if (project && projectId !== project.project_id)
+    fail(`registry is for project '${projectId}', not '${project.project_id}'`);
   // Bundles are signed by the LICENSOR identity - the release key when
   // one exists, else the project key. A locked key fails loudly here;
   // exporting is never silent-degraded.
@@ -250,10 +288,61 @@ export function exportBundle(root, {
   const scopePath = join(root, 'state', 'scope.json');
   const scope = existsSync(scopePath) ? JSON.parse(readFileSync(scopePath, 'utf8')) : null;
   const launcher = loadLauncher(root);
-  const events = replay(join(root, 'state', 'events.jsonl')).rows;
-  const audit = readAudit(join(root, 'state', 'audit.jsonl')).entries;
+  const own = launcher.projects[projectId];
+  launcher.projects = own ? { [projectId]: own } : {};
+  launcher.threads = Object.fromEntries(Object.entries(launcher.threads)
+    .filter(([, t]) => t.project_id === projectId));
+  let events = replay(join(root, 'state', 'events.jsonl')).rows;
+  let audit = readAudit(join(root, 'state', 'audit.jsonl')).entries;
+  const treePath = join(root, 'state', 'tree.json');
+  const tree = existsSync(treePath) ? JSON.parse(readFileSync(treePath, 'utf8')) : null;
+  let continuity = null;
+  if (working) {
+    const memory = readContinuity(root, projectId, project);
+    continuity = { memory, brief: localBrief(root, memory, registry), context_only: contextOnly };
+    // An org root also records other projects: ship only this one's history.
+    if (Object.keys(tree?.projects || {}).some((id) => id !== projectId)) {
+      const ids = new Set([projectId, ...Object.keys(registry.tasks), ...Object.keys(launcher.threads)]);
+      events = events.filter((e) => ids.has(e.task_id));
+      audit = audit.filter((e) => ids.has(String(e.target).split(/[:/]/)[0]));
+      // Filtering broke the chain; the anonymizer below re-chains it.
+    }
+    // Sender paths must not steer the recipient; import remaps '.'.
+    const senderRoots = [resolve(root), registry.project.canonical_root, own?.canonical_root]
+      .filter((r) => r && r !== '.').flatMap((r) => [r, r.replaceAll('\\', '/')]);
+    const prompt = senderRoots.reduce((s, r) => s.split(r).join('.'), own?.recognition.identity_prompt
+      || workingPrompt(projectId));
+    registerProject(launcher, {
+      project_id: projectId, name: registry.project.name, canonical_root: '.',
+      approved_agents: own?.approved_agents || ['local'],
+      recognition: { identity_prompt: prompt, forbidden_markers: own?.recognition.forbidden_markers || [] },
+    });
+    registry = { ...registry, project: { ...registry.project, canonical_root: '.' } };
+  } else {
+    if (own?.recognition.identity_prompt === workingPrompt(projectId)) {
+      own.recognition.identity_prompt = `This thread belongs to project '${projectId}'. Confirm before acting.`;
+    }
+    // Session goals and check-in notes are private. Dropping an entry means
+    // re-chaining; note is outside the chain hash and only needs unsigning.
+    if (audit.some((e) => e.action === 'session-goal')) {
+      audit = audit.filter((e) => e.action !== 'session-goal');
+      if (!tree) audit = anonymizeAuditEntries(audit, new Set(), new Set(audit.map((e) => e.actor)));
+    }
+    audit = audit.map((e) => {
+      if (e.action !== 'checkpoint') return e;
+      const { note, sig, signer, ...rest } = e;
+      return rest;
+    });
+  }
+  // Purchase entries could name a bearer serial: they never travel. The
+  // local log is untouched; the exported chain is re-chained (with a tree,
+  // by the anonymizer below).
+  if (audit.some((e) => String(e.action).startsWith('purchase-'))) {
+    audit = audit.filter((e) => !String(e.action).startsWith('purchase-'));
+    if (!tree) audit = anonymizeAuditEntries(audit, new Set(), new Set(audit.map((e) => e.actor)));
+  }
   const filesManifest = scanProjectFiles(root, {
-    exclude: ['exports', 'exports\\', 'transfer', 'transfer\\'],
+    exclude: ['exports', 'exports\\', 'transfer', 'transfer\\', '.wrangler'],
   });
   // Selections compare '/ '-canonically; entries may be files or dir prefixes.
   const canonPath = (p) => String(p).replaceAll('\\', '/').replace(/^\.?\//, '').replace(/\/+$/, '');
@@ -267,29 +356,52 @@ export function exportBundle(root, {
         || (manifestPaths && !pathMatch(rel, manifestPaths)))
         delete filesManifest.files[rel];
     }
-    filesManifest.count = Object.keys(filesManifest.files).length;
   }
+  for (const rel of Object.keys(filesManifest.files)) {
+    const generatedPointer = !working && rel.toLowerCase() === 'agents.md'
+      && readFileSync(relToAbs(root, rel), 'utf8').replaceAll('\r\n', '\n') === AGENTS_POINTER;
+    if (/\.(qtb\.json|qtbck)$/i.test(rel) || generatedPointer) delete filesManifest.files[rel];
+  }
+  const childRoots = [...enrolledRoots, ...Object.values(tree?.projects || {})
+    .filter((p) => p.project_id !== projectId).map((p) => p.canonical_root)];
+  const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  for (const child of childRoots) {
+    let inside;
+    try { inside = relative(realpathSync(root), realpathSync(child)); } catch { continue; }
+    if (!inside || isAbsolute(inside) || inside === '..' || inside.startsWith(`..${sep}`)) continue;
+    const prefix = fold(`${inside.replaceAll('/', '\\')}\\`);
+    for (const rel of Object.keys(filesManifest.files))
+      if (fold(rel).startsWith(prefix)) delete filesManifest.files[rel];
+  }
+  if (working) filesManifest.project_root = '.';
+  // A context-only re-travel keeps naming the files still owed.
+  for (const rel of pending.unrestored) filesManifest.files[rel] = pending.files[rel];
+  const addPointer = working && !contextOnly && !readdirSync(root).some((n) => n.toLowerCase() === 'agents.md');
+  if (addPointer) {
+    filesManifest.files['AGENTS.md'] = {
+      sha256: sha256(AGENTS_POINTER), size: Buffer.byteLength(AGENTS_POINTER), tier: 'internal',
+    };
+  }
+  filesManifest.count = Object.keys(filesManifest.files).length;
   const descPath = join(root, 'docs', `project-${registry.project.project_id}.md`);
-  const description = existsSync(descPath) ? readFileSync(descPath, 'utf8') : null;
+  const description = !contextOnly && existsSync(descPath) ? readFileSync(descPath, 'utf8') : null;
   // ACL is sanitized: ids and roles only - never sessions or credentials.
   // Anonymized for travel: assigned_users -> count, locker_tools ->
   // required capabilities only (research call: optional tool shape is
   // disclosure with no receiver benefit).
   let acl = null;
   let auditEntries = audit;
-  const treePath = join(root, 'state', 'tree.json');
-  if (existsSync(treePath)) {
-    const tree = JSON.parse(readFileSync(treePath, 'utf8'));
-    const p = tree.projects[registry.project.project_id];
-    if (p) {
-      acl = anonymizeAcl({
-        project_id: p.project_id,
-        required_clearance: p.required_clearance,
-        assigned_users: [...p.assigned_users],
-        locker_tools: p.locker_tools,
-        description_ref: p.description_ref,
-      });
-    }
+  const enrolled = tree?.projects?.[projectId] || project;
+  if (enrolled) {
+    acl = anonymizeAcl({
+      project_id: projectId,
+      required_clearance: enrolled.required_clearance,
+      assigned_users: [...(enrolled.assigned_users || [])],
+      locker_tools: enrolled.locker_tools,
+      description_ref: tree?.projects?.[projectId] ? enrolled.description_ref : null,
+    });
+  }
+  if (tree) {
     const humanIds = new Set(Object.values(tree.users || {})
       .filter((u) => u.kind !== 'model').map((u) => u.user_id));
     const modelIds = new Set(Object.values(tree.users || {})
@@ -302,6 +414,7 @@ export function exportBundle(root, {
   // hit otherwise). Scope violations fail the whole export.
   let contents = null;
   const skipped = [];
+  const marking = { marked: 0, unmarked: 0 };
   if (includeContent) {
     contents = {};
     let total = 0;
@@ -309,33 +422,40 @@ export function exportBundle(root, {
       if (allowedPaths && !allowedPaths.includes(rel)) { skipped.push(rel); continue; }
       const abs = relToAbs(root, rel);
       let data;
-      try { data = readFileSync(abs); } catch { skipped.push(rel); continue; }
+      // The manifest already knows the size: do not read what cannot ship.
+      const known = filesManifest.files[rel].size;
+      if (known > maxFileBytes || total + known > maxTotalBytes) { skipped.push(rel); continue; }
+      try {
+        data = addPointer && rel === 'AGENTS.md' ? Buffer.from(AGENTS_POINTER) : readFileSync(abs);
+      } catch { skipped.push(rel); continue; }
       if (data.length > maxFileBytes) { skipped.push(rel); continue; }
       if (total + data.length > maxTotalBytes) { skipped.push(rel); continue; }
       const decoded = data.toString('utf8');
       const hits = scanForSecrets(decoded);
       if (hits.length) fail(`refusing to embed '${rel}': secret-shaped content (${hits.join('; ')})`);
       // Forensic marking: a licensed copy embeds an invisible per-recipient
-      // mark in every deliverable file before encryption. A leaked artifact
+      // mark in plain UTF-8 .txt files before encryption. A leaked artifact
       // decodes back to the seat it shipped to; the evidence registry stays
       // home in state/marks.json. Unmarked exports (no license) get no marks.
-      let out = decoded;
+      let outBuf = data;
       if (license && license.licensee) {
         const mark_id = markFor({
           serial: license.serial,
           licensee_id: license.licensee.id || license.licensee.user_id || 'unknown',
           project_id: registry.project.project_id,
         });
-        const marked = embedMark(out, mark_id);
-        out = marked.text;
-        recordDelivery(root, {
-          mark_id, serial: license.serial,
-          licensee_id: license.licensee.id || license.licensee.user_id || 'unknown',
-          project_id: registry.project.project_id, file: rel,
-          clean_sha256: sha256(decoded), content_b64: Buffer.from(out, 'utf8').toString('base64'),
-        });
+        const marked = canMark(rel, data) ? embedMark(decoded, mark_id) : null;
+        if (marked?.embedded) {
+          outBuf = Buffer.from(marked.text, 'utf8');
+          recordDelivery(root, {
+            mark_id, serial: license.serial,
+            licensee_id: license.licensee.id || license.licensee.user_id || 'unknown',
+            project_id: registry.project.project_id, file: rel,
+            clean_sha256: sha256(decoded), content_b64: outBuf.toString('base64'),
+          });
+          marking.marked++;
+        } else marking.unmarked++;
       }
-      const outBuf = Buffer.from(out, 'utf8');
       contents[rel] = { sha256: sha256(outBuf), b64: outBuf.toString('base64') };
       // The signed manifest describes what the recipient receives, not
       // what sits in our tree: marking changes bytes, so the manifest
@@ -343,6 +463,8 @@ export function exportBundle(root, {
       filesManifest.files[rel] = { ...filesManifest.files[rel], sha256: sha256(outBuf), size: outBuf.length };
       total += data.length;
     }
+    if (working && skipped.length)
+      fail(`working export would be incomplete - missing or over the size cap (context-only travels without files): ${skipped.join(', ')}`);
     // Client-bound encryption: when the grant names a recipient delivery
     // key, the payload is sealed to it. Forwarded copies are ciphertext.
     if (license && license.licensee && license.licensee.delivery_pubkey) {
@@ -351,6 +473,7 @@ export function exportBundle(root, {
   }
 
   const sections = { registry, scope, launcher, events, audit: auditEntries, files: filesManifest, description, acl, contents, contents_skipped: skipped, grant: license };
+  if (continuity) sections.continuity = continuity;
   const checksums = Object.fromEntries(
     Object.entries(sections).map(([k, v]) => [k, sha256(canonicalize(v))]),
   );
@@ -390,7 +513,8 @@ export function exportBundle(root, {
   // before embedding; the base64 blob itself would false-positive.
   const findings = scanSections(sections,
     contents ? '<embedded, per-file scanned>' : null);
-  return { text, findings, bundle: body };
+  if (working && !findings.length) clearRestored(root);
+  return { text, findings, bundle: body, marking };
 }
 
 export function writeBundle(root, outPath, opts = {}) {
@@ -433,10 +557,27 @@ export function pinSignerKey(trustedKeysPath, { key_id, public_pem, project_id, 
   return store.keys[key_id];
 }
 
-export function importBundle(bundlePath, targetRoot, { confirmed = false, trustedKeysPath, deliveryPrivatePem = null } = {}) {
-  let body;
-  try { body = JSON.parse(readFileSync(bundlePath, 'utf8')); }
+// A working import only lands in an empty folder (a pre-pinned key is fine).
+function isFreshTarget(root) {
+  return !existsSync(root) || readdirSync(root).every((n) => n === 'state'
+    && readdirSync(join(root, n)).every((f) => f === 'trusted-keys.json'));
+}
+
+export function importBundle(bundlePath, targetRoot, options = {}) {
+  let text;
+  try { text = readFileSync(bundlePath, 'utf8'); }
   catch (e) { fail(`cannot read bundle: ${e.message}`); }
+  return importBundleText(text, targetRoot, options);
+}
+
+export function importBundleText(text, targetRoot, {
+  confirmed = false, trustedKeysPath, deliveryPrivatePem = null, travelerPassphrase = null,
+} = {}) {
+  if (targetRoot == null && (confirmed || !trustedKeysPath)) fail('a destination is required for import');
+  let body;
+  try { body = JSON.parse(text); }
+  catch (e) { fail(`cannot read bundle: ${e.message}`); }
+  body = unlockTraveler(body, travelerPassphrase);
   if (body.format !== BUNDLE_FORMAT && body.format !== LEGACY_BUNDLE_FORMAT)
     fail(`unsupported format '${body.format}'`);
   if (!body.sections || typeof body.sections !== 'object'
@@ -448,7 +589,7 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
   // verify. Neither is tolerated.
   const sKeys = Object.keys(body.sections).sort();
   const cKeys = Object.keys(body.checksums).sort();
-  if (sKeys.join('') !== cKeys.join(''))
+  if (JSON.stringify(sKeys) !== JSON.stringify(cKeys))
     fail('sections/checksums key mismatch - tampered bundle');
 
   // Structural guards: malformed sections must fail cleanly, not crash
@@ -488,6 +629,10 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
   if (findings.length)
     fail(`refusing to import: secret-shaped content (${findings.join('; ')})`);
 
+  // Refused before any trust is consulted, so no pin follows a bad destination.
+  if (body.sections.continuity !== undefined && targetRoot != null && !isFreshTarget(targetRoot))
+    fail('a working traveler restores only into a new or empty folder');
+
   // Trust pinning: the importing environment must already contain the
   // signer key in its trusted-keys file (written out-of-band via
   // pinSignerKey). An unpinned key is never accepted at runtime - this
@@ -501,10 +646,22 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
     return {
       staged: false,
       requires_pinning: true,
+      working: !!body.sections.continuity,
+      context_only: body.sections.continuity?.context_only === true,
       signer_key_id: body.signer.key_id,
       project_id: body.project_id,
       reason: 'signer key not pinned - verify fingerprint out-of-band, then call pinSignerKey()',
     };
+  }
+  const continuation = body.sections.continuity;
+  if (continuation !== undefined) {
+    if (body.sections.grant) fail('working memory cannot travel with a license grant');
+    if (!continuation || typeof continuation.brief !== 'string'
+      || !['boolean', 'undefined'].includes(typeof continuation.context_only))
+      fail('continuity section is malformed');
+    if (continuation.context_only && body.sections.contents !== null)
+      fail('a context-only traveler cannot carry file payloads');
+    validateContinuity(continuation.memory, body.project_id);
   }
   if (!confirmed) {
     return {
@@ -517,6 +674,7 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
             rights: body.sections.grant.rights, expires_at: body.sections.grant.expires_at }
         : null,
       sealed: isSealed(body.sections.contents),
+      ...(continuation ? { working: true, context_only: continuation.context_only === true } : {}),
       reason: 'key pinned; final human confirmation required',
     };
   }
@@ -608,8 +766,16 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
   writeFileSync(join(stateDir, 'events.jsonl'),
     body.sections.events.map((e) => JSON.stringify(e)).join('\n') + (body.sections.events.length ? '\n' : ''), 'utf8');
   const launcher = structuredClone(body.sections.launcher);
-  if (launcher.projects && launcher.projects[body.project_id])
-    launcher.projects[body.project_id].canonical_root = targetRoot;
+  const manifestEntry = launcher.projects?.[body.project_id];
+  if (manifestEntry) {
+    const old = manifestEntry.canonical_root;
+    const prompt = manifestEntry.recognition?.identity_prompt;
+    if (old && old !== '.' && prompt) {
+      manifestEntry.recognition.identity_prompt = [old, old.replaceAll('\\', '/')]
+        .reduce((s, r) => s.split(r).join(targetRoot), prompt);
+    }
+    manifestEntry.canonical_root = targetRoot;
+  }
   writeFileSync(join(stateDir, 'launcher.json'), JSON.stringify(launcher, null, 2) + '\n', 'utf8');
   writeFileSync(join(stateDir, 'audit.jsonl'),
     body.sections.audit.map((e) => JSON.stringify(e)).join('\n') + (body.sections.audit.length ? '\n' : ''), 'utf8');
@@ -636,8 +802,17 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
     const realDir = realpathSync(dirname(abs));
     if (realDir !== realTarget && !realDir.startsWith(realTarget + sep))
       fail(`restore target escaped via link: '${rel}'`);
-    writeFileSync(abs, data);
+    writeFileSync(abs, data, { flag: continuation && rel === 'AGENTS.md' ? 'wx' : 'w' });
     restored.push(rel);
+  }
+  if (continuation) {
+    writeFileSync(join(stateDir, 'continuity.json'), JSON.stringify(continuation.memory, null, 2) + '\n', 'utf8');
+    const notice = continuation.context_only ? `${CONTEXT_ONLY_NOTICE}\n\n` : '';
+    writeFileSync(join(stateDir, 'CONTINUE.md'),
+      continuation.brief.startsWith(notice) ? continuation.brief : notice + continuation.brief, 'utf8');
+    if (continuation.context_only) {
+      writeFileSync(join(stateDir, 'pending-files.json'), JSON.stringify({ files: manifest }, null, 2) + '\n', 'utf8');
+    }
   }
 
   // Recovery report: what the project HAS and what it NEEDS to roll.
@@ -662,6 +837,7 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
     audit_chain_ok: verifyAudit(join(stateDir, 'audit.jsonl')).ok,
     file_manifest_written: Boolean(body.sections.files),
     recovery: {
+      ...(continuation?.context_only ? { context_only: true, files_note: CONTEXT_ONLY_NOTICE } : {}),
       files_restored: restored.length,
       files_failed: [],
       files_missing: fileCheck ? fileCheck.missing : Object.keys(manifest),
@@ -669,7 +845,9 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
       tools_ready: needs.ready,
       tools_missing_required: needs.missing_required,
       tools_missing_optional: needs.missing_optional,
-      next_action: nextTask ? `task ${nextTask.task_id}: ${nextTask.name} (${nextTask.status})` : 'no tasks in registry',
+      next_action: (continuation && nextStep(continuation.memory))
+        || (nextTask ? `task ${nextTask.task_id}: ${nextTask.name} (${nextTask.status})` : 'no tasks in registry'),
+      ...(continuation ? { agent_brief: 'state/CONTINUE.md' } : {}),
       signer_trust: 'confirmed',
       license: acceptedLicense
         ? { serial: acceptedLicense.serial, licensee: acceptedLicense.licensee.id,

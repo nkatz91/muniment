@@ -1,7 +1,7 @@
 {
   "name": "quittary",
-  "version": "0.1.6",
-  "description": "Signed, sealed deliverables with invisible per-recipient marks - if a copy leaks, prove where it came from. Attribution, not DRM.",
+  "version": "0.2.0",
+  "description": "The project owns its context: move it to a new machine or IDE and a new agent continues. Signed travelers, local control plane, licensed client deliveries.",
   "type": "module",
   "bin": {
     "qtr": "./qtr.mjs"
@@ -16,8 +16,13 @@
     "url": "git+https://github.com/quittary/quittary.git"
   },
   "bugs": "https://github.com/quittary/quittary/issues",
-  "homepage": "https://quittary.dev",
+  "homepage": "https://quittary.com/travelers",
   "keywords": [
+    "ai-handoff",
+    "continuity",
+    "traveler",
+    "ai-agents",
+    "context",
     "watermarking",
     "fingerprinting",
     "deliverables",
@@ -33,8 +38,13 @@
     "quittary.ps1",
     "src/",
     "dist/",
-    "scripts/",
-    "docs/",
+    "scripts/cold-start.mjs",
+    "scripts/demo-loop.mjs",
+    "scripts/init-state.mjs",
+    "docs/continuity.md",
+    "docs/first-days.md",
+    "docs/traveler-format.md",
+    "docs/agent-hooks.md",
     "README.md",
     "LICENSE",
     "SECURITY.md",

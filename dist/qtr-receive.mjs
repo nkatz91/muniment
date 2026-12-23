@@ -12,17 +12,18 @@
 // single file is written (only the --pin keystore write precedes checks,
 // and it IS the pinning ceremony).
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync, readdirSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
 import { hostname } from 'node:os';
 import {
   createHash, verify, sign, createPrivateKey, createPublicKey,
-  diffieHellman, hkdfSync, createDecipheriv,
+  diffieHellman, hkdfSync, createDecipheriv, pbkdf2Sync,
 } from 'node:crypto';
 
 const BUNDLE_FORMAT = 'quittary-bundle/1.0';
 const LEGACY_BUNDLE_FORMAT = 'muniment-bundle/1.0';
 const SEAL_INFOS = ['quittary-seal/1.0', 'muniment-seal/1.0'];
+const CONTEXT_ONLY_NOTICE = 'Project files not included. Restore the matching files separately before working.';
 const fail = (m) => { console.error(`qtr-receive: ${m}`); process.exit(1); };
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
@@ -72,6 +73,24 @@ function openSealed(sealed, privatePem) {
 let body;
 try { body = JSON.parse(readFileSync(bundlePath, 'utf8')); }
 catch (e) { fail(`cannot read bundle: ${e.message}`); }
+// Encrypted working traveler: opened in memory before anything is checked.
+if (body.format === 'qtr-private/1') {
+  const passphrase = process.env.QUITTARY_TRAVEL_PASSPHRASE;
+  if (!passphrase) fail('this traveler is encrypted - set QUITTARY_TRAVEL_PASSPHRASE and run again');
+  const bytes = (value, length) => {
+    const buffer = typeof value === 'string' ? Buffer.from(value, 'base64') : null;
+    if (!buffer?.length || (length && buffer.length !== length)) fail('the encrypted traveler is malformed');
+    return buffer;
+  };
+  const salt = bytes(body.salt, 16), iv = bytes(body.iv, 12), tag = bytes(body.tag, 16), data = bytes(body.data);
+  try {
+    const d = createDecipheriv('aes-256-gcm', pbkdf2Sync(passphrase, salt, 600000, 32, 'sha256'), iv, { authTagLength: 16 });
+    d.setAAD(Buffer.from('qtr-private/1'));
+    d.setAuthTag(tag);
+    body = JSON.parse(Buffer.concat([d.update(data), d.final()]).toString('utf8'));
+  } catch { fail('wrong transfer passphrase, or the traveler was altered'); }
+  if (!body?.sections?.continuity || body.sections.grant) fail('the encrypted file does not hold a working traveler');
+}
 if (body.format !== BUNDLE_FORMAT && body.format !== LEGACY_BUNDLE_FORMAT)
   fail(`unsupported format '${body.format}'`);
 if (!body.sections || typeof body.sections !== 'object'
@@ -82,7 +101,7 @@ if (!body.sections || typeof body.sections !== 'object'
 // section has nothing to verify. Require exact key-set equality.
 const sKeys = Object.keys(body.sections).sort();
 const cKeys = Object.keys(body.checksums).sort();
-if (sKeys.join('') !== cKeys.join('')) fail('sections/checksums key mismatch - tampered bundle');
+if (JSON.stringify(sKeys) !== JSON.stringify(cKeys)) fail('sections/checksums key mismatch - tampered bundle');
 for (const k of ['events', 'audit'])
   if (body.sections[k] != null && !Array.isArray(body.sections[k]))
     fail(`section '${k}' is not an array`);
@@ -102,11 +121,18 @@ if (!verify(null, Buffer.from(payload), body.signer.public_pem, Buffer.from(body
   fail('signature verification failed - forged or corrupted bundle');
 console.log(`signature OK - signer ${body.signer.key_id}, exported ${body.exported_at}`);
 
+// A working traveler only lands in an empty folder (a pre-pinned key is fine).
+// Checked before any trust is read or written.
+if (body.sections.continuity !== undefined && existsSync(targetRoot) && !readdirSync(targetRoot).every((n) => n === 'state'
+    && readdirSync(join(targetRoot, n)).every((f) => f === 'trusted-keys.json')))
+  fail('a working traveler restores only into a new or empty folder');
+
 // --- trust: pinned signer key ------------------------------------------------
 const trustedPath = join(targetRoot, 'state', 'trusted-keys.json');
-let trusted = { keys: {} };
+let trusted = { schema: 'trusted-keys/1.0', keys: {} };
 if (existsSync(trustedPath)) trusted = JSON.parse(readFileSync(trustedPath, 'utf8'));
 let pinned = trusted.keys[body.signer.key_id];
+let newlyPinned = false;
 
 if (!pinned && pinIdx >= 0 && flags[pinIdx + 1] === body.signer.key_id && pubIdx >= 0) {
   const pem = readFileSync(resolve(flags[pubIdx + 1]), 'utf8');
@@ -114,9 +140,8 @@ if (!pinned && pinIdx >= 0 && flags[pinIdx + 1] === body.signer.key_id && pubIdx
     fail(`pinned pubkey does NOT match bundle signer - refusing (possible substitution)`);
   trusted.keys[body.signer.key_id] = { public_pem: pem, pinned_at: new Date().toISOString() };
   pinned = trusted.keys[body.signer.key_id];
-  mkdirSync(join(targetRoot, 'state'), { recursive: true });
-  writeFileSync(trustedPath, JSON.stringify(trusted, null, 2) + '\n', 'utf8');
-  console.log(`signer ${body.signer.key_id} pinned out-of-band`);
+  newlyPinned = true;
+  console.log(`signer ${body.signer.key_id} matches the supplied public key`);
 }
 if (!pinned || pinned.public_pem !== body.signer.public_pem) {
   console.log(`UNTRUSTED: signer ${body.signer.key_id} not pinned.`);
@@ -154,7 +179,55 @@ if (grant) {
   console.log(`license: serial ${grant.serial}, licensee ${grant.licensee.id}, rights [${(grant.rights || []).join(', ')}]${grant.expires_at ? `, expires ${grant.expires_at}` : ''}`);
 }
 
+// --- working memory (owner travelers only) ------------------------------------
+const continuation = body.sections.continuity;
+function validContinuity(m) {
+  const obj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const only = (v, keys) => obj(v) && Object.keys(v).every((k) => keys.includes(k));
+  const str = (v) => typeof v === 'string' && v.length <= 4000;
+  const strs = (v) => Array.isArray(v) && v.length <= 200 && v.every(str);
+  const kinds = ['people', 'tools', 'materials'];
+  const texts = ['summary', 'next', 'decision', 'reason', 'failed', 'blocker', 'evidence', 'files', 'environment'];
+  if (!only(m, ['schema', 'project_id', 'objective', 'constraints', 'intent_history', 'history', 'brief'])
+      || m.schema !== 'qtr-continuity/1' || m.project_id !== body.project_id
+      || !str(m.objective) || !str(m.constraints)
+      || !Array.isArray(m.intent_history) || !Array.isArray(m.history)) return false;
+  if (!m.intent_history.every((i) => only(i, ['at', 'objective', 'constraints'])
+      && str(i.at) && str(i.objective) && str(i.constraints))) return false;
+  const active = new Set();
+  for (const [i, h] of m.history.entries()) {
+    if (!only(h, ['id', 'at', 'supersedes', ...texts]) || h.id !== i + 1 || !str(h.at)
+        || !str(h.summary) || !h.summary.trim() || !str(h.next) || !h.next.trim()
+        || !texts.every((k) => h[k] === undefined || str(h[k]))) return false;
+    if (h.supersedes !== undefined && !active.delete(h.supersedes)) return false;
+    if (h.decision) active.add(h.id);
+  }
+  const b = m.brief;
+  return only(b, ['description', 'status_line', 'next_steps', 'deliverables', 'needs', 'last_checkpoint'])
+    && (b.description === null || str(b.description)) && (b.status_line === null || str(b.status_line))
+    && strs(b.next_steps) && only(b.needs, kinds) && kinds.every((k) => strs(b.needs[k]))
+    && Array.isArray(b.deliverables) && b.deliverables.length <= 200
+    && b.deliverables.every((d) => only(d, ['id', 'name', 'done', 'done_at', 'requires'])
+      && str(d.id) && str(d.name) && typeof d.done === 'boolean' && (d.done_at === null || str(d.done_at))
+      && only(d.requires, kinds) && Object.values(d.requires).every(strs))
+    && (b.last_checkpoint === null || (only(b.last_checkpoint, ['at', 'note'])
+      && str(b.last_checkpoint.at) && str(b.last_checkpoint.note)));
+}
+if (continuation !== undefined) {
+  if (grant) fail('working memory cannot travel with a license grant');
+  if (!continuation || typeof continuation.brief !== 'string' || !validContinuity(continuation.memory)
+      || !['boolean', 'undefined'].includes(typeof continuation.context_only))
+    fail('continuity section is malformed or for another project');
+  if (continuation.context_only && body.sections.contents !== null)
+    fail('a context-only traveler cannot carry file payloads');
+}
+
 if (!wantConfirm) {
+  if (newlyPinned) {
+    mkdirSync(join(targetRoot, 'state'), { recursive: true });
+    writeFileSync(trustedPath, JSON.stringify(trusted, null, 2) + '\n', 'utf8');
+    console.log(`signer ${body.signer.key_id} pinned out-of-band`);
+  }
   console.log('key pinned; re-run with --confirm to unpack');
   process.exit(2);
 }
@@ -204,6 +277,7 @@ if (bad.length) fail(`embedded payload refused: ${bad.slice(0, 8).join('; ')}`);
 const stateDir = join(targetRoot, 'state');
 mkdirSync(stateDir, { recursive: true });
 writeFileSync(trustedPath, JSON.stringify(trusted, null, 2) + '\n', 'utf8');
+if (newlyPinned) console.log(`signer ${body.signer.key_id} pinned out-of-band`);
 
 const reg = structuredClone(body.sections.registry);
 reg.project.canonical_root = targetRoot;
@@ -214,8 +288,16 @@ if (body.sections.scope)
 writeFileSync(join(stateDir, 'events.jsonl'),
   body.sections.events.map((e) => JSON.stringify(e)).join('\n') + (body.sections.events.length ? '\n' : ''), 'utf8');
 const launcher = structuredClone(body.sections.launcher);
-if (launcher.projects && launcher.projects[body.project_id])
-  launcher.projects[body.project_id].canonical_root = targetRoot;
+const manifestEntry = launcher.projects?.[body.project_id];
+if (manifestEntry) {
+  const old = manifestEntry.canonical_root;
+  const prompt = manifestEntry.recognition?.identity_prompt;
+  if (old && old !== '.' && prompt) {
+    manifestEntry.recognition.identity_prompt = [old, old.replaceAll('\\', '/')]
+      .reduce((s, r) => s.split(r).join(targetRoot), prompt);
+  }
+  manifestEntry.canonical_root = targetRoot;
+}
 writeFileSync(join(stateDir, 'launcher.json'), JSON.stringify(launcher, null, 2) + '\n', 'utf8');
 writeFileSync(join(stateDir, 'audit.jsonl'),
   body.sections.audit.map((e) => JSON.stringify(e)).join('\n') + (body.sections.audit.length ? '\n' : ''), 'utf8');
@@ -310,8 +392,17 @@ for (const { rel, abs, data } of prepared) {
   const realDir = realpathSync(dirname(abs));
   if (realDir !== realTarget && !realDir.startsWith(realTarget + sep))
     fail(`restore target escaped via link: '${rel}'`);
-  writeFileSync(abs, data);
+  writeFileSync(abs, data, { flag: continuation && rel === 'AGENTS.md' ? 'wx' : 'w' });
   restored.push(rel);
+}
+if (continuation) {
+  writeFileSync(join(stateDir, 'continuity.json'), JSON.stringify(continuation.memory, null, 2) + '\n', 'utf8');
+  const notice = continuation.context_only ? `${CONTEXT_ONLY_NOTICE}\n\n` : '';
+  writeFileSync(join(stateDir, 'CONTINUE.md'),
+    continuation.brief.startsWith(notice) ? continuation.brief : notice + continuation.brief, 'utf8');
+  if (continuation.context_only) {
+    writeFileSync(join(stateDir, 'pending-files.json'), JSON.stringify({ files: manifest }, null, 2) + '\n', 'utf8');
+  }
 }
 
 writeFileSync(join(stateDir, 'import-report.json'), JSON.stringify({
@@ -342,6 +433,7 @@ const missing = Object.keys(manifest).filter((r) => !embeddedSet.has(r));
 const tasks = Object.values(reg.tasks || {});
 const nextTask = tasks.find((t) => t.status === 'active') || tasks.find((t) => t.status === 'pending');
 const report = {
+  ...(continuation?.context_only ? { context_only: true, files_note: CONTEXT_ONLY_NOTICE } : {}),
   project_id: body.project_id, target: targetRoot,
   files_restored: restored.length, files_missing: missing,
   audit_chain: auditOk ? `verified (${auditCount} entries)` : 'BROKEN - history was tampered or rehashed',
@@ -353,7 +445,9 @@ const report = {
     if (lt && Array.isArray(lt.required_capabilities)) return lt.required_capabilities;
     return [];
   })(),
-  next_action: nextTask ? `task ${nextTask.task_id}: ${nextTask.name} (${nextTask.status})` : 'no tasks',
+  next_action: continuation?.memory.history.at(-1)?.next || continuation?.memory.brief.next_steps[0]
+    || (nextTask ? `task ${nextTask.task_id}: ${nextTask.name} (${nextTask.status})` : 'no tasks'),
+  ...(continuation ? { agent_brief: 'state/CONTINUE.md' } : {}),
   license: grant
     ? { serial: grant.serial, licensee: grant.licensee.id, rights: grant.rights,
         expires_at: grant.expires_at || null, accepted: true }

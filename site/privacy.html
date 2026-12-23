@@ -3,49 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy Policy — Quittary</title>
-<link rel="canonical" href="https://quittary.dev/privacy">
-<meta name="description" content="Privacy Policy for Quittary — local-first software, minimal data.">
-<meta property="og:title" content="Privacy Policy — Quittary">
-<meta property="og:url" content="https://quittary.dev/privacy">
+<title>Privacy - Quittary</title>
+<meta name="description" content="What Quittary and this site send, store and never collect.">
+<link rel="canonical" href="https://quittary.com/privacy">
+<meta property="og:url" content="https://quittary.com/privacy">
+<meta property="og:title" content="Privacy - Quittary">
+<meta property="og:description" content="What Quittary and this site send, store and never collect.">
 <meta property="og:type" content="website">
-<meta name="twitter:card" content="summary">
-<style>
-  :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
-  * { box-sizing:border-box; margin:0; }
-  body { background:var(--bg); color:var(--ink); font:15px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
-  main { max-width:700px; margin:0 auto; padding:64px 24px 96px; }
-  h1 { font-size:1.6rem; margin-bottom:24px; }
-  h2 { font-size:.95rem; text-transform:uppercase; letter-spacing:.12em; color:var(--dim); margin:32px 0 10px; }
-  p { margin-bottom:12px; }
-  a { color:var(--accent); }
-  .fine { color:var(--dim); font-size:.8rem; margin-top:48px; }
-  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-</style>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
 </head>
 <body>
-<main>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+<a class="brand" href="/travelers"><svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h11l6 6v13H6z"/><path d="M17 3v6h6"/><circle cx="13.5" cy="15.5" r="4"/><path d="M16 18l5 6"/></svg><span>Quittary</span></a>
+<nav aria-label="Site"><a href="/howto">How it works</a><a href="/travelers#pricing">Plans</a><a href="/travelers#download">Download</a></nav>
+</header>
+<main id="main" class="narrow">
 <h1>Privacy Policy</h1>
-<p>Effective date: December 22, 2026.</p>
-
-<h2>What we collect</h2>
-<p><strong>This site:</strong> no analytics, no cookies, no tracking. Cloudflare (our host) processes standard request logs.</p>
-<p><strong>At checkout:</strong> Paddle, our merchant of record, collects the information needed to process your payment — email, name, billing address, payment details, and tax/VAT data. We receive your email and purchase record, never your card number. Paddle's privacy policy applies to their processing: <a href="https://www.paddle.com/legal/privacy">paddle.com/legal/privacy</a>.</p>
-<p><strong>The software:</strong> Quittary is local-first and offline-capable. It does not phone home, send telemetry, or transmit your files or keys anywhere. Two optional commands you explicitly invoke make network calls: <code>qtr activate</code> sends your license serial to <code>quittary.dev/api/license</code> to verify it, and anchor publishing sends what the command documents to a registry you configure. Nothing else leaves your machine.</p>
-
-<h2>How we use it</h2>
-<p>Your email is used to deliver your license, send purchase confirmation, and respond to support requests. We don't sell data, run ads, or send marketing email you didn't ask for.</p>
-
-<h2>Sharing</h2>
-<p>Paddle processes payments as merchant of record. Cloudflare hosts the site. No other third parties receive your data, except where required by law.</p>
-
-<h2>Retention and rights</h2>
-<p>We keep purchase records as long as needed for licensing, support, and tax compliance. Email <a href="mailto:support@quittary.dev">support@quittary.dev</a> to access, correct, or delete your data (deletion subject to legal record-keeping requirements).</p>
-
-<h2>Contact</h2>
-<p><a href="mailto:support@quittary.dev">support@quittary.dev</a></p>
-
-<p class="fine">Quittary · operated by Nathan Katz · <a href="/">quittary.dev</a> · <a href="mailto:support@quittary.dev">support@quittary.dev</a><br><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refunds</a> · <a href="/recover">Recover license</a></p>
+<p><b>Effective December 23, 2026 (version 0.2.0).</b></p>
+<h2>The software</h2>
+<p>The local core sends no background telemetry. These actions use a network, and only when you take them:</p>
+<ul>
+<li><b>Installers and npm</b> download Node from nodejs.org and the package from the npm registry, which see your IP address.</li>
+<li><b>Activating or re-checking a purchase</b> sends your license serial to <code>quittary.dev/api/license</code>.</li>
+<li><b>Publishing an anchor or a grant</b> sends what the command documents to the registry you configure.</li>
+<li><b>The optional planner</b>, only if you set <code>QUITTARY_PLAN_BACKEND</code>, sends it the project scan.</li>
+<li><b>Optional editor hooks</b> store a draft locally. The agent that reads your brief, or a chat you paste it into, may send it to its provider.</li>
+</ul>
+<h2>This site</h2>
+<p>No analytics and no tracking scripts. Cloudflare hosts the site and processes request logs; our lookup endpoints count requests per IP address for a short time to limit abuse. Checkout, when open, is provided by Paddle and loads Paddle's script, which has its own storage and policy.</p>
+<h2>Purchases</h2>
+<p>Paddle, our merchant of record, collects your email, name, billing address, payment and tax details under <a href="https://www.paddle.com/legal/privacy">its privacy policy</a>. We receive a purchase record (and may receive your email), never your card number. Order and license records are stored in Cloudflare and Paddle.</p>
+<h2>Hosted pickup links</h2>
+<p>If a sender chooses to host a client delivery, the bundle is stored for up to 90 days. Anyone holding the link can fetch it. An unsealed delivery's files are readable by them. A sealed delivery hides file contents but still shows the project ID, license terms, file names, sizes and checksums. Working Travelers are not accepted.</p>
+<h2>Retention and requests</h2>
+<p>We keep purchase records as long as needed for licensing, support and tax. Email <a href="mailto:support@quittary.dev">support@quittary.dev</a> to ask about access, correction or deletion; some records must be kept by law, and copies others have already downloaded are outside our control.</p>
 </main>
+<footer>
+<nav aria-label="More"><a href="/howto">Guide</a><a href="/about">About</a><a href="/verify">Verify a file</a><a href="/recover">Recover a license</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund">Refunds</a><a href="mailto:support@quittary.dev">support@quittary.dev</a><a href="https://github.com/quittary/quittary">Source</a></nav>
+<p>Quittary is operated by Nathan Katz. Source-available under BUSL-1.1; recipient tools under Apache-2.0.</p>
+</footer>
 </body>
 </html>

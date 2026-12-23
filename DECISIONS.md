@@ -3,6 +3,28 @@
 Settled calls. Do not re-litigate without explicit reason — these exist so
 a fresh session never re-derives (or worse, re-decides) them.
 
+## Purpose (above every principle below)
+
+**The project owns its context. Agents are replaceable workers.**
+
+Primary success criterion: new machine, new IDE, no chat history - continue.
+Governance, custody and client delivery serve that; none of them may cost it.
+
+## Current model (0.2.0 candidate, not yet published)
+
+- **Local is free** for one person's own projects and AI tools, commercial work
+  included: unlimited projects, checkpoints, check-in/out, working travelers.
+  Local checkout needs no purchase.
+- **Pro** ($12/month or $120/year, one person) adds licensed client deliveries
+  and portfolio reporting. **Team** ($15/person/month or $150/year) is a private
+  pilot by agreement. No project slots are sold.
+- Commercial features are contractual, not metered. Legacy Solo and pack
+  purchases keep their contractual rights.
+- Name and branding stay Quittary. Landing page address: quittary.com/travelers;
+  API, email, checkout and installer endpoints stay on quittary.dev.
+- Working travelers are signed; encryption for transfer is optional. Client
+  deliveries never include working memory.
+
 ## Identity & naming
 
 - **Name**: Quittary — from *quittance*, the legal receipt-of-discharge:
@@ -27,10 +49,11 @@ a fresh session never re-derives (or worse, re-decides) them.
   or prevent. License limits are contractual, enforced by terms + audit
   trail — never by metering. `qtr activate` records a serial; it doesn't unlock.
 - **Offline-first.** `activate` records even when the license API is
-  unreachable. Only two commands make network calls, both explicit:
-  `activate` (→ /api/license) and anchor publishing (→ configured registry).
+  unreachable. Network use is explicit: `activate`/`reverify` (→ /api/license),
+  anchor or grant publishing (→ configured registry) and the optional planner
+  backend.
 
-## Product boundaries
+## Product boundaries (historical; superseded where it differs from the current model)
 
 - **The CLI is the wedge; the control plane is the product.** Storefront
   sells forensic marking; the tree/locker/dashboard is the larger system —
@@ -40,6 +63,31 @@ a fresh session never re-derives (or worse, re-decides) them.
   Serial → `qtr activate` → guided `init` (2FA + backup offered) is the path.
 - **Onboarding standard**: new users get setup + 2FA offer + backup nudge —
   established when guided `init` was built (user's explicit ask).
+
+## Commercial model (historical: settled 12/23, superseded for new purchases)
+
+- **Travelers are never metered.** A traveler is the sealed bundle;
+  checkin/checkout is custody *recording*, not a billable unit. Every
+  plan: unlimited custody. What packs sell is traveler **issuance** —
+  new licensed copies handed to outsiders.
+- **Solo $39/mo = 1 seat + 3 project slots, unlimited travelers.**
+  Slots are **permanent** — completing/archiving a project never frees
+  one. More slots = one-time purchase, stack forever.
+- **Add-ons**: Extra Seat $15/mo (stacking); Project Slot $79 one-time;
+  Slots×3 $199 (volume discount mirrors pack pricing shape).
+- **Capacity is cooperative, not enforced.** `state/purchases.json`
+  sums every activated serial's entitlements (declared capacity);
+  a vendor-signed `state/org-grant.json` wins when present. Roster
+  reports `cap_source` so the UI shows which path set the caps.
+- **Custody is the subscription service.** Slots/packs/seats are
+  permanent — they survive cancellation. Checkout does not: with no
+  active Solo subscription, `qtr checkout` and `/api/checkout` refuse
+  (`assertActiveSubscription`). The record goes stale after 35 days
+  without re-verification — `qtr activate` refreshes it (keeps the
+  explicit-network rule: checkout never phones home on its own).
+- Worker maps `price_id` → entitlements on the serial record
+  (`worker.js` ENTITLEMENTS table) so activation is purchase-proof,
+  not local claim.
 
 ## Ops topology
 

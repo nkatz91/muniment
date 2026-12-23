@@ -1,0 +1,106 @@
+// Acceptance check for the distribution customers get, not the source CLI.
+// Local: pass an extracted npm package directory. --public is an explicit,
+// read-only check of the live website and latest npm version after release.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repo = fileURLToPath(new URL('../', import.meta.url));
+const read = (root, path) => readFileSync(join(root, path), 'utf8');
+const release = JSON.parse(read(repo, 'package.json'));
+const assets = join(repo, 'site');
+const origin = 'https://quittary.com';
+const productPath = '/travelers';
+const installerPaths = ['/quittary-setup.bat', '/quittary-setup.sh'];
+const routes = [productPath, '/', '/about', '/howto', '/terms', '/privacy', '/refund',
+  '/recover', '/success', '/pickup', '/verify', '/site.css', '/checkout.js', '/order.js',
+  '/catalog.js', '/demo.js', '/pickup.js', '/verify.js', '/favicon.svg', '/sitemap.xml', ...installerPaths];
+const artifact = process.argv[2];
+const normalize = (s) => s.replaceAll('\r\n', '\n');
+
+function assetName(route) {
+  if (route === '/' || route === productPath) return 'index.html';
+  return route.slice(1) + (route.includes('.') ? '' : '.html');
+}
+
+async function checkRoute(base, route) {
+  const url = base + route;
+  const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
+  assert.equal(res.status, 200, `GET ${url}`);
+  if (installerPaths.includes(route)) {
+    assert.match(res.headers.get('content-disposition') || '', /^attachment\b/i, url);
+    assert.doesNotMatch(res.headers.get('content-type') || '', /html/i, url);
+  }
+  const body = await res.text();
+  assert.ok(normalize(body) === normalize(read(assets, assetName(route))), `${url} differs from the release asset`);
+  console.log(`OK ${url}`);
+}
+
+async function verifyPublic() {
+  const checks = [
+    ...routes.map((route) => () => checkRoute(origin, route)),
+    ...['/verify', '/pickup', ...installerPaths].map((route) => () => checkRoute('https://quittary.dev', route)),
+  ];
+  const failures = [];
+  try {
+    const latest = await fetch('https://registry.npmjs.org/quittary/latest', {
+      signal: AbortSignal.timeout(15000),
+    });
+    assert.equal(latest.status, 200, 'npm metadata unavailable');
+    assert.equal((await latest.json()).version, release.version, 'npm latest differs from the advertised release');
+  } catch (error) { failures.push(error.message); }
+  for (const check of checks) {
+    try { await check(); } catch (error) { failures.push(error.message); }
+  }
+  if (failures.length) throw new Error(failures.join('\n'));
+}
+
+function verifyPackage(dir) {
+  const pkg = JSON.parse(read(dir, 'package.json'));
+  assert.equal(pkg.name, release.name);
+  assert.equal(pkg.version, release.version);
+  assert.equal(pkg.bin.qtr.replace(/^\.\//, ''), 'qtr.mjs');
+  for (const file of readdirSync(dir, { recursive: true })) {
+    assert.ok(!/(^|[\\/])(?:\.env[^\\/]*|\.wrangler|state|exports|provenance|metrics|transfer|.*\.(?:pem|key|qtb\.json|qtbck))$/i.test(file),
+      `Private or runtime data in package: ${file}`);
+  }
+  for (const file of ['qtr.mjs', 'LICENSE', 'dist/LICENSE', 'scripts/init-state.mjs',
+    'scripts/cold-start.mjs', 'docs/continuity.md', 'docs/agent-hooks.md',
+    'docs/traveler-format.md', 'docs/first-days.md', ...['src', 'dist'].flatMap((folder) =>
+      readdirSync(join(repo, folder)).filter((name) => name.endsWith('.mjs')).map((name) => `${folder}/${name}`))]) {
+    assert.ok(normalize(read(dir, file)) === normalize(read(repo, file)), `Stale package file: ${file}`);
+  }
+  const sandbox = mkdtempSync(join(tmpdir(), 'quittary-release-'));
+  try {
+    const run = (file, args, cwd) => execFileSync(process.execPath, [join(dir, file), ...args], {
+      cwd, env: { ...process.env, QTR_ROOT: cwd }, encoding: 'utf8', timeout: 60000,
+    });
+    const result = JSON.parse(run('scripts/cold-start.mjs', ['prepare', sandbox], sandbox));
+    assert.equal(result.local_rehearsal, 'WORKABLE');
+    const restored = join(result.base, 'local-rehearsal');
+    const before = JSON.parse(run('qtr.mjs', ['resume', '--json'], restored));
+    assert.equal(before.memory.history.at(-1).id, 3);
+    run('qtr.mjs', ['checkpoint', '--summary', 'Restored on a clean install', '--next', 'Reproduce retry'], restored);
+    const after = JSON.parse(run('qtr.mjs', ['resume', '--json'], restored));
+    assert.deepEqual(after.memory.history.slice(0, 3), before.memory.history);
+    assert.equal(after.memory.history.at(-1).next, 'Reproduce retry');
+    console.log(`OK ${pkg.name}@${pkg.version}: receive, probe, resume, append, reopen`);
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+}
+
+if (!artifact) throw new Error('Pass an extracted package folder, or --public after publication.');
+const home = read(assets, 'index.html');
+assert.ok(home.includes(`rel="canonical" href="${origin}${productPath}"`), 'Wrong canonical product URL');
+assert.ok(read(assets, 'sitemap.xml').includes(`<loc>${origin}${productPath}</loc>`), 'Missing product sitemap entry');
+for (const route of routes) assert.ok(read(assets, assetName(route)).trim(), `Empty asset: ${route}`);
+for (const route of installerPaths) {
+  assert.ok(home.includes(`href="${route}"`), `Missing installer link: ${route}`);
+  assert.ok(read(assets, route.slice(1)).includes(`quittary@${release.version}`), `${route} does not pin this version`);
+}
+if (artifact === '--public') await verifyPublic();
+else verifyPackage(resolve(artifact));

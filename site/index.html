@@ -3,262 +3,100 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quittary — signed, watermarked deliverables</title>
-<link rel="canonical" href="https://quittary.dev/">
-<meta name="description" content="Ship deliverables that carry their own proof. Every copy signed, sealed, and forensically marked — if it leaks, you can name where it came from.">
-<meta property="og:title" content="Quittary — signed, watermarked deliverables">
-<meta property="og:description" content="Every copy signed, sealed, and forensically marked. If it leaks, you can name where it came from.">
-<meta property="og:url" content="https://quittary.dev/">
+<title>Quittary - give your project a memory of its own</title>
+<meta name="description" content="Switch agents or machines and continue. A Traveler keeps the decisions, failed attempts and next step you record with your project.">
+<link rel="canonical" href="https://quittary.com/travelers">
+<meta property="og:url" content="https://quittary.com/travelers">
+<meta property="og:title" content="Quittary - give your project a memory of its own">
+<meta property="og:description" content="Switch agents or machines and continue. A Traveler keeps the decisions, failed attempts and next step you record with your project.">
 <meta property="og:type" content="website">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Quittary — signed, watermarked deliverables">
-<meta name="twitter:description" content="Every copy signed, sealed, and forensically marked. If it leaks, you can name where it came from.">
-<style>
-  :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
-  * { box-sizing:border-box; margin:0; }
-  body { background:var(--bg); color:var(--ink); font:16px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
-  a { color:var(--accent); text-decoration:none; }
-  a:hover { text-decoration:underline; }
-  code { background:#0a0a09; border:1px solid var(--line); border-radius:4px; padding:1px 6px; font-size:.85em; }
-
-  nav { display:flex; align-items:center; justify-content:space-between; max-width:980px; margin:0 auto; padding:20px 24px; border-bottom:1px solid var(--line); }
-  .logo { font-weight:700; font-size:1.05rem; color:var(--ink); }
-  .logo span { color:var(--accent); }
-  nav .links a { color:var(--dim); font-size:.85rem; margin-left:22px; }
-  nav .links a:hover { color:var(--ink); text-decoration:none; }
-
-  main { max-width:980px; margin:0 auto; padding:0 24px 96px; }
-  .hero { padding:80px 0 40px; text-align:center; }
-  .badge { display:inline-block; border:1px solid var(--line); border-radius:4px; color:var(--dim); font-size:.72rem; padding:3px 10px; margin-bottom:22px; }
-  h1 { font-size:2.7rem; line-height:1.15; letter-spacing:-0.02em; }
-  h1 em { color:var(--accent); font-style:normal; }
-  .lede { color:var(--dim); margin:22px auto 0; max-width:56ch; font-size:1.02rem; }
-  .lede strong { color:var(--ink); }
-  .cta { margin-top:34px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap; }
-  .btn { display:inline-block; background:var(--accent); color:#111; border-radius:6px; padding:11px 22px; font-weight:600; font-size:.9rem; }
-  .btn:hover { text-decoration:none; filter:brightness(1.08); }
-  .btn.ghost { background:transparent; color:var(--accent); border:1px solid var(--accent); }
-
-  .term { max-width:760px; margin:56px auto 0; background:#0a0a09; border:1px solid var(--line); border-radius:10px; text-align:left; overflow:hidden; }
-  .termbar { display:flex; gap:7px; padding:11px 14px; border-bottom:1px solid var(--line); }
-  .termbar i { width:10px; height:10px; border-radius:50%; background:var(--line); }
-  .termbar i:first-child { background:var(--accent); opacity:.7; }
-  .term pre { padding:18px 20px; font-size:.82rem; line-height:1.7; color:var(--dim); overflow-x:auto; }
-  .term .p { color:var(--accent); }
-  .term .o { color:var(--ink); }
-
-  .stats { display:flex; justify-content:center; gap:44px; flex-wrap:wrap; margin:52px 0 0; padding:22px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
-  .stat b { display:block; font-size:1.4rem; color:var(--ink); }
-  .stat span { color:var(--dim); font-size:.78rem; text-transform:uppercase; letter-spacing:.1em; }
-
-  .defs { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; max-width:760px; margin:44px auto 0; }
-  .def { border-left:3px solid var(--accent); padding:18px 22px; margin:0; background:var(--card); border-radius:0 8px 8px 0; }
-  .def b { color:var(--accent); }
-  .def p { color:var(--dim); margin-top:6px; }
-
-  h2 { font-size:.95rem; text-transform:uppercase; letter-spacing:.14em; color:var(--dim); margin:60px 0 18px; font-weight:600; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
-  .feat { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:18px 20px; }
-  .feat h3 { font-size:.98rem; margin-bottom:6px; }
-  .feat p { color:var(--dim); font-size:.85rem; }
-  .feat p b { color:var(--ink); font-weight:600; }
-
-  .flow { display:grid; gap:10px; counter-reset:step; }
-  .fstep { display:flex; gap:16px; align-items:baseline; border-bottom:1px solid var(--line); padding:10px 0; }
-  .fstep::before { counter-increment:step; content:"0" counter(step); color:var(--accent); font-weight:700; min-width:2ch; }
-  .fstep span { color:var(--dim); font-size:.9rem; }
-  .fstep b { color:var(--ink); font-weight:600; }
-
-  .honest { border:1px dashed var(--line); border-radius:8px; padding:18px 22px; margin-top:60px; color:var(--dim); font-size:.9rem; }
-  .honest b { color:var(--accent); }
-
-  .plans { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
-  .plan { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:22px; display:flex; flex-direction:column; gap:10px; }
-  .plan h3 { font-size:1.05rem; }
-  .plan p { color:var(--dim); font-size:.85rem; flex:1; }
-  .price { font-size:1.4rem; }
-  .price small { color:var(--dim); font-size:.75rem; }
-  .strike { color:var(--dim); font-size:.85rem; text-decoration-thickness:2px; }
-  .launchdeal { color:var(--dim); font-size:.75rem; margin-top:6px; }
-  .launchdeal b { color:var(--fg); }
-  button { background:var(--accent); color:#111; border:0; border-radius:6px; padding:10px 18px; font:600 .9rem ui-monospace,monospace; cursor:pointer; }
-  button:disabled { opacity:.45; cursor:wait; }
-  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
-  .fine { color:var(--dim); font-size:.8rem; margin-top:14px; }
-
-  .endcta { text-align:center; margin-top:72px; }
-  .endcta p { color:var(--dim); font-size:.9rem; margin-bottom:18px; }
-
-  footer { margin-top:72px; padding-top:24px; border-top:1px solid var(--line); color:var(--dim); font-size:.8rem; display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; }
-</style>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+<script type="module" src="/demo.js"></script>
+<script type="module" src="/checkout.js"></script>
 </head>
 <body>
-<nav>
-  <span class="logo">quittary<span>.</span></span>
-  <span class="links">
-    <a href="/about">About</a>
-    <a href="/howto">How to</a>
-    <a href="#pricing">Pricing</a>
-    <a href="https://github.com/quittary/quittary">GitHub</a>
-  </span>
-</nav>
-<main>
-  <section class="hero">
-    <span class="badge">source-available · BUSL-1.1 · zero-dependency Node 22+</span>
-    <h1>Every copy of your work<br>knows <em>whose copy it is</em>.</h1>
-    <p class="lede">
-      Quittary packs your deliverable into a <strong>traveler</strong> — a signed,
-      optionally sealed bundle with an invisible per-recipient mark inside every
-      file. If a copy leaks, you name the recipient it came from — and the signed
-      hash chain proves what you sent and when.
-      <strong>It doesn't prevent theft. It makes theft provable.</strong>
-    </p>
-    <div class="cta">
-      <a class="btn" href="/quittary-setup.bat" download>Download &amp; run — Windows</a>
-      <a class="btn ghost" href="/quittary-setup.sh" download>macOS / Linux</a>
-      <a class="btn ghost" href="#pricing">Buy a license</a>
-    </div>
-    <p class="lede" style="font-size:13px;margin-top:10px;color:var(--dim)">
-      One click: the script installs what it needs (Node included — no admin,
-      no PATH edits) and opens your dashboard. Re-run it any time to reopen.
-    </p>
-  </section>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+<a class="brand" href="/travelers"><svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h11l6 6v13H6z"/><path d="M17 3v6h6"/><circle cx="13.5" cy="15.5" r="4"/><path d="M16 18l5 6"/></svg><span>Quittary</span></a>
+<nav aria-label="Site"><a href="/howto">How it works</a><a href="/travelers#pricing">Plans</a><a href="/travelers#download">Download</a></nav>
+</header>
+<main id="main">
+<section class="hero">
+<div>
+<h1>Give your project a memory of its own.</h1>
+<p class="lead">Switch agents, close the chat, or come back next week. A Traveler keeps the decisions, failed attempts and next step you record with your project.</p>
+<div class="row"><a class="btn gold" href="#download">Start free</a><a class="btn" href="#demo">Try a handoff</a></div>
+<p class="fine">Runs on your computer. No cloud account. It keeps what you record; it does not capture your chats.</p>
+</div>
+<section id="demo" class="ticket" aria-labelledby="demo-title" style="margin:0">
+<p class="eyebrow">Example, not customer work</p>
+<h2 id="demo-title">Print queue / checkpoint 02</h2>
+<div class="row" role="group" aria-label="What the next agent receives">
+<button type="button" class="btn" data-view="files" aria-pressed="true">Files alone</button>
+<button type="button" class="btn" data-view="traveler" aria-pressed="false">With Traveler</button>
+</div>
+<div class="pane" aria-live="polite">
+<div data-pane="files">
+<p>Blue ticket 7: 2 copies. Retry: 4 copies. Should the total be 2, 4 or 6?</p>
+<button type="button" class="btn" id="reveal" aria-expanded="false" aria-controls="decision">Show the real decision</button>
+<p class="answer" id="decision" hidden>The answer is 2: the first receipt counts. That was decided by a person; the code alone does not say so.</p>
+</div>
+<div data-pane="traveler" hidden>
+<p class="answer">Count the first receipt: 2. Two printers may reuse a number, so match printer and ticket ID. Next: add a failing retry test.</p>
+</div>
+</div>
+</section>
+</section>
 
-  <div class="defs">
-    <div class="def">
-      <b>quittary</b> <span style="color:var(--dim)">/kwit-uh-ree/ — n.</span>
-      <p>From <i>quittance</i> — the legal receipt-of-discharge: proof a debt is settled. The receipt your deliverable carries with it: what was licensed, to whom, and when.</p>
-    </div>
-    <div class="def">
-      <b>traveler</b> <span style="color:var(--dim)">/trav-ler/ — n.</span>
-      <p>A signed, self-verifying bundle: your files, a hash-chained manifest, the license grant, and invisible forensic marks keyed to one recipient. It verifies itself on arrival — and names itself on escape.</p>
-    </div>
-  </div>
+<section aria-labelledby="steps">
+<h2 id="steps">Record. Return. Move.</h2>
+<div class="cards">
+<div class="card"><p class="step-no">01</p><h3>Record</h3><p>At a meaningful change, save what happened, what did not work, the decision and the exact next step.</p></div>
+<div class="card"><p class="step-no">02</p><h3>Return</h3><p>Open the project and copy the brief into a new chat, or point your agent at <code>state/CONTINUE.md</code>.</p></div>
+<div class="card"><p class="step-no">03</p><h3>Move</h3><p>Pack a signed working Traveler for another computer. Encrypt it for the trip if it must not be read.</p></div>
+</div>
+</section>
 
-  <div class="term">
-    <div class="termbar" aria-hidden="true"><i></i><i></i><i></i></div>
-    <pre><span class="p">$</span> <span class="o">qtr send out --licensee acme-games --content</span>
-  bundle  out/demo.qtb.json  ·  serial b7c11ab9⬦  ·  rights [use, work]
+<section aria-labelledby="two">
+<h2 id="two">Your working record stays yours</h2>
+<div class="cards">
+<div class="card"><h3>Working Traveler</h3><p>Your objective, constraints, history and files, for you. It is signed; anyone holding it can read it unless you encrypt it.</p></div>
+<div class="card"><h3>Client delivery</h3><p>A separate, licensed export that never includes your working memory. Recipient marks are attribution evidence, never DRM, and only UTF-8 <code>.txt</code> files can carry them.</p></div>
+</div>
+</section>
 
-<span class="p">$</span> <span class="o">qtr-receive demo.qtb.json deliverable --pin 8b8bf9⬦ --pubkey signer.pem</span>
-  signature OK · license verified · key pinned → confirm
-<span class="p">$</span> <span class="o">qtr-receive demo.qtb.json deliverable --confirm</span>
-  3/3 files restored · audit chain verified · license carried
+<section id="download" aria-labelledby="get">
+<h2 id="get">Download</h2>
+<p>The installer puts Quittary 0.2.0 in your user folder, downloads Node from nodejs.org if you need it, and opens the dashboard. No administrator rights.</p>
+<div class="row"><a class="btn gold" href="/quittary-setup.bat" download>Download for Windows</a><a class="btn" href="/quittary-setup.sh" download>Download for macOS or Linux</a></div>
+<ul>
+<li><b>Windows:</b> read the file, then double-click it. Keep its window open while you use the dashboard.</li>
+<li><b>macOS or Linux:</b> read the file, then run <code>sh quittary-setup.sh</code> in a terminal.</li>
+<li>On first run you choose the username and password for your local dashboard.</li>
+</ul>
+</section>
 
-<span class="p">$</span> <span class="o">qtr verify-suspect leaked-file.txt</span>
-  similarity-match → licensee <em style="color:var(--accent)">acme-games</em> · serial b7c11ab9⬦ · score 1.0</pre>
-  </div>
+<section id="pricing" aria-labelledby="plans">
+<h2 id="plans">Plans</h2>
+<div class="cards">
+<div class="card"><h3>Local</h3><p class="price">$0</p><p>For one person's own projects and AI tools, including commercial work: unlimited projects, checkpoints, check-in and check-out, and working Travelers.</p><a class="btn gold" href="#download">Download free</a></div>
+<div class="card"><h3>Pro</h3><p class="price">$12<small> / month</small> or $120<small> / year</small></p><p>One person. Adds licensed client deliveries and portfolio reporting across your projects.</p>
+<div class="row"><button type="button" class="btn" data-interval="month" disabled>Monthly</button><button type="button" class="btn" data-interval="year" disabled>Annual</button></div>
+<p class="fine" id="checkout-status" role="status">Pro checkout is not open yet.</p></div>
+<div class="card"><h3>Team - private pilot</h3><p class="price">$15<small> / person / month</small> or $150<small> / person / year</small></p><p>Shared, multi-person use by written agreement only. There is no online checkout.</p><a class="btn" href="mailto:support@quittary.dev?subject=Team%20pilot">Email about the pilot</a></div>
+</div>
+<p class="fine">Prices are in US dollars. Paddle is the merchant of record and shows the final price and any tax at checkout. Paid plans renew until cancelled from your Paddle receipt and stay active through the paid term. People who receive a delivery never need to pay. Plan limits are contractual, not software meters. See the <a href="/terms">terms</a> and <a href="/refund">refund policy</a>.</p>
+</section>
 
-  <div class="stats">
-    <div class="stat"><b>0</b><span>dependencies</span></div>
-    <div class="stat"><b>2</b><span>forensic channels</span></div>
-    <div class="stat"><b>Apache-2.0</b><span>recipient side, free</span></div>
-    <div class="stat"><b>2yr</b><span>BUSL → Apache conversion</span></div>
-  </div>
-
-  <h2>Why it exists</h2>
-  <div class="grid">
-    <div class="feat"><h3>Your work leaked — and you can't prove it</h3><p>Per-recipient forensic marks decode to a license serial. <b>You name the copy, not just the suspicion.</b></p></div>
-    <div class="feat"><h3>"It wasn't me" holds no water</h3><p>The signed manifest + hash-chained audit log prove what you sent, when, and to whom — independently of the files themselves.</p></div>
-    <div class="feat"><h3>Your client shouldn't pay to receive</h3><p>qtr-receive / qtr-verify / qtr-probe are Apache-2.0 and free. <b>Verification costs them nothing</b> — that friction was the product-killer.</p></div>
-    <div class="feat"><h3>Formats get mangled, marks survive</h3><p>Marks sit at redundant keyed positions; if a leaker strips them, shingle-similarity against the delivery registry still names the likeliest copy.</p></div>
-    <div class="feat"><h3>Agents do the work, not the governing</h3><p>Clearance tiers, capability lockers, scope-change approvals, four-eyes on sensitive ops — agent workers are first-class citizens with caps, not root.</p></div>
-    <div class="feat"><h3>No vendor in the loop</h3><p>Local-first, offline-capable, keys encrypted at rest on your machine. <b>We never see your files — that's the point.</b></p></div>
-  </div>
-
-  <h2>How it works</h2>
-  <div class="flow">
-    <div class="fstep"><div><b><code>qtr send</code></b> <span>packs files into a traveler — signs the manifest, embeds the license, marks every file for that one licensee</span></div></div>
-    <div class="fstep"><div><b><code>qtr-receive</code></b> <span>verifies the signature and shows the license on the client's machine, then waits for a human to confirm before unpacking</span></div></div>
-    <div class="fstep"><div><b><code>qtr-verify</code></b> <span>re-checks the received tree any time — manifest, audit chain, trusted signer, foreign files</span></div></div>
-    <div class="fstep"><div><b><code>qtr verify-suspect</code></b> <span>on a leaked file: marks decode to the serial, or similarity names the shipped copy. Either way — attributable</span></div></div>
-  </div>
-
-  <div class="honest">
-    <b>The honest boundary:</b> we can't stop a phone camera or a retype, and anyone who says they can is lying to you. What we make is a leak you can <em>act</em> on — most freelance disputes are unprosecutable only because nobody can prove what left.
-  </div>
-
-  <h2 id="pricing">Pricing</h2>
-  <div class="plans">
-    <div class="plan">
-      <h3>Local — Free</h3>
-      <p>Work in as many projects as you like. Save checkpoints, move the project, check the files and resume. No card.</p>
-      <div><span class="price">$0</span> <a class="btn" href="/quittary-setup.bat" download>Download free</a></div>
-    </div>
-    <div class="plan">
-      <h3>Pro</h3>
-      <p>See all your projects in one dashboard. Prepare separate licensed client deliveries without sending your working brief.</p>
-      <div><span class="price">$12<small>/mo</small> · $120<small>/yr</small></span>
-        <button data-price="pro_month" aria-label="Buy Quittary Pro monthly, $12 USD per month" disabled>Monthly</button>
-        <button data-price="pro_year" aria-label="Buy Quittary Pro annual, $120 USD per year" class="alt" disabled>Annual</button></div>
-    </div>
-    <div class="plan">
-      <h3>Team — private pilot</h3>
-      <p>Assign human operators, control access and review handoffs together. Per human, two minimum — invite only.</p>
-      <div><span class="price">$15<small>/human/mo</small> · $150<small>/human/yr</small></span> <a class="btn ghost" href="mailto:support@quittary.dev?subject=Team%20pilot">Request pilot access</a></div>
-    </div>
-  </div>
-  <p class="fine">Annual bills once a year at ten months' price. Payments by Paddle (merchant of record — they handle tax/VAT). Source is public: audit before you buy.</p>
-
-  <div class="endcta">
-    <p>Read the source first — it's public. Then ship something you'd want provable.</p>
-    <a class="btn" href="https://github.com/quittary/quittary">github.com/quittary/quittary</a>
-  </div>
-
-  <footer>
-    <span><a href="https://github.com/quittary/quittary">github.com/quittary/quittary</a> · <a href="https://github.com/quittary/quittary/blob/main/LICENSE">BUSL-1.1</a>, converts to Apache-2.0</span>
-    <span><a href="/verify">Verify a file</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refunds</a> · <a href="/recover">Recover license</a> · <a href="mailto:support@quittary.dev">support@quittary.dev</a></span>
-  </footer>
+<section class="closing">
+<h2>The work remembers. The worker can change.</h2>
+<div class="row" style="justify-content:center"><a class="btn" href="/howto">Read the guide</a><a class="btn" href="/about">About</a><a class="btn" href="/verify">Verify a file</a></div>
+</section>
 </main>
-
-<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
-<script>
-// --- Quittary checkout config ---------------------------------------------
-// Fill in after catalog setup (see repo docs). Sandbox values are fine for
-// staging; swap env to "production" + live IDs at go-live.
-const PADDLE_ENV = "production";
-const PADDLE_CLIENT_TOKEN = "live_128b64d3bb860886633b64dfe63";   // test_... (sandbox) or live_...
-const PRICES = {
-  pro_month: "pri_01magyg0t7m4pmx2wpnejh479s",  // pri_... — Quittary Pro, $12/mo
-  pro_year:  "pri_01magyg0w0ezt2yn0y3w0hvvkf",  // pri_... — Quittary Pro, $120/yr
-};
-// ---------------------------------------------------------------------------
-
-let paddleReady = false;
-if (PADDLE_CLIENT_TOKEN) {
-  if (PADDLE_ENV === "sandbox") Paddle.Environment.set("sandbox");
-  Paddle.Initialize({
-    token: PADDLE_CLIENT_TOKEN,
-    eventCallback: (e) => {
-      if (e.name === "checkout.completed") {
-        const txn = e.data?.transaction_id || e.data?.id || "";
-        location.href = "https://quittary.dev/success" + (txn ? "?txn=" + txn : "");
-      }
-    },
-  });
-  paddleReady = true;
-  enable();
-}
-function enable() {
-  document.querySelectorAll("button[data-price]").forEach(b => {
-    if (PRICES[b.dataset.price]) b.disabled = false;
-  });
-}
-document.querySelectorAll("button[data-price]").forEach(b => {
-  b.addEventListener("click", () => {
-    const priceId = PRICES[b.dataset.price];
-    if (paddleReady && priceId) {
-      Paddle.Checkout.open({
-        items: [{ priceId, quantity: 1 }],
-        settings: {
-          variant: "one-page",
-          theme: "dark",
-          successUrl: "https://quittary.dev/success",
-        },
-      });
-    }
-  });
-});
-</script>
+<footer>
+<nav aria-label="More"><a href="/howto">Guide</a><a href="/about">About</a><a href="/verify">Verify a file</a><a href="/recover">Recover a license</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund">Refunds</a><a href="mailto:support@quittary.dev">support@quittary.dev</a><a href="https://github.com/quittary/quittary">Source</a></nav>
+<p>Quittary is operated by Nathan Katz. Source-available under BUSL-1.1; recipient tools under Apache-2.0.</p>
+</footer>
 </body>
 </html>

@@ -2,7 +2,7 @@
 // belong to each project, by content hash. Verification reports changed,
 // missing, and unexpected files.
 
-import { readdirSync, statSync, readFileSync, realpathSync } from 'node:fs';
+import { readdirSync, realpathSync, openSync, readSync, fstatSync, closeSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 
@@ -45,6 +45,22 @@ export function tierForPath(relPath, policy = []) {
   return TIERS.includes(tier) ? tier : 'internal';
 }
 
+// Fixed-buffer hashing: a large project file is never held in memory whole.
+export function hashFile(path) {
+  const fd = openSync(path, 'r');
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`qtr-files: not a file: ${path}`);
+    const hash = createHash('sha256');
+    const buffer = Buffer.alloc(256 * 1024);
+    let size = 0;
+    for (let n = readSync(fd, buffer); n > 0; n = readSync(fd, buffer)) {
+      hash.update(buffer.subarray(0, n));
+      size += n;
+    }
+    return { sha256: hash.digest('hex'), size };
+  } finally { closeSync(fd); }
+}
+
 export function scanProjectFiles(root, { exclude = [], policy = [] } = {}) {
   const files = {};
   const skip = new Set([...ALWAYS_EXCLUDE, ...exclude]);
@@ -65,12 +81,7 @@ export function scanProjectFiles(root, { exclude = [], policy = [] } = {}) {
         walk(full); continue;
       }
       if (!ent.isFile()) continue;
-      const data = readFileSync(full);
-      files[rel] = {
-        sha256: createHash('sha256').update(data).digest('hex'),
-        size: data.length,
-        tier: tierForPath(rel, policy),
-      };
+      files[rel] = { ...hashFile(full), tier: tierForPath(rel, policy) };
     }
   }
   walk(root);

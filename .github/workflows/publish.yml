@@ -19,4 +19,12 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - run: npm test
-      - run: npm publish --provenance --access public
+      - name: Pack and check the exact tarball
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/packed.json"
+          TARBALL="$RUNNER_TEMP/$(node -p "require(process.env.RUNNER_TEMP + '/packed.json')[0].filename")"
+          mkdir "$RUNNER_TEMP/check"
+          tar -xzf "$TARBALL" -C "$RUNNER_TEMP/check"
+          node scripts/check-release.mjs "$RUNNER_TEMP/check/package"
+          echo "TARBALL=$TARBALL" >> "$GITHUB_ENV"
+      - run: npm publish "$TARBALL" --provenance --access public

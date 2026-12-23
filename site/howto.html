@@ -3,117 +3,60 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How to — Quittary</title>
-<link rel="canonical" href="https://quittary.dev/howto">
-<meta name="description" content="How to issue, deliver, and verify forensically-marked deliverables with Quittary.">
-<meta property="og:title" content="How to — Quittary">
-<meta property="og:url" content="https://quittary.dev/howto">
+<title>Guide - Quittary</title>
+<meta name="description" content="Set up Quittary, record a checkpoint, resume, and move a project to another computer.">
+<link rel="canonical" href="https://quittary.com/howto">
+<meta property="og:url" content="https://quittary.com/howto">
+<meta property="og:title" content="Guide - Quittary">
+<meta property="og:description" content="Set up Quittary, record a checkpoint, resume, and move a project to another computer.">
 <meta property="og:type" content="website">
-<meta name="twitter:card" content="summary">
-<meta name="description" content="From install to forensic attribution: the complete Quittary walkthrough — init, license, send a traveler, receive, verify, and trace a leak.">
-<style>
-  :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
-  * { box-sizing:border-box; margin:0; }
-  body { background:var(--bg); color:var(--ink); font:15px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
-  a { color:var(--accent); text-decoration:none; }
-  a:hover { text-decoration:underline; }
-  nav { display:flex; align-items:center; justify-content:space-between; max-width:980px; margin:0 auto; padding:20px 24px; border-bottom:1px solid var(--line); }
-  .logo { font-weight:700; font-size:1.05rem; color:var(--ink); }
-  .logo span { color:var(--accent); }
-  nav .links a { color:var(--dim); font-size:.85rem; margin-left:22px; }
-  nav .links a:hover { color:var(--ink); text-decoration:none; }
-  main { max-width:720px; margin:0 auto; padding:64px 24px 96px; }
-  h1 { font-size:1.9rem; line-height:1.2; margin-bottom:14px; }
-  .lede { color:var(--dim); font-size:1rem; margin-bottom:8px; }
-  h2 { font-size:1.05rem; margin:40px 0 4px; color:var(--ink); counter-increment:none; }
-  h2 .n { color:var(--accent); margin-right:10px; }
-  h2+p { color:var(--dim); font-size:.9rem; margin-bottom:10px; }
-  .cmd { display:block; background:#0a0a09; border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:12px 0; font-size:.85rem; line-height:1.8; overflow-x:auto; white-space:pre; color:var(--ink); user-select:all; }
-  .cmd .c { color:var(--dim); }
-  .cmd .o { color:var(--accent); }
-  p { color:#c9c6c0; margin-bottom:10px; }
-  .note { border-left:3px solid var(--accent); background:var(--card); border-radius:0 8px 8px 0; padding:12px 16px; margin:14px 0; color:var(--dim); font-size:.88rem; }
-  .fine { color:var(--dim); font-size:.8rem; margin-top:56px; border-top:1px solid var(--line); padding-top:20px; }
-  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-</style>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
 </head>
 <body>
-<nav>
-  <span class="logo">quittary<span>.</span></span>
-  <span class="links">
-    <a href="/">Home</a>
-    <a href="/about">About</a>
-    <a href="/#pricing">Pricing</a>
-    <a href="https://github.com/quittary/quittary">GitHub</a>
-  </span>
-</nav>
-<main>
-  <h1>Install to attribution in nine commands.</h1>
-  <p class="lede">Two sides: <b>seller</b> (you) and <b>buyer</b> (your client — free, no license). Requires Node 22+ on both ends. Everything below is real output from a live run.</p>
-
-  <h2><span class="n">01</span>Install</h2>
-  <p>One package, no dependencies. Or clone the source.</p>
-  <span class="cmd"><span class="c"># npm</span>
-npm install -g quittary
-
-<span class="c"># or from source</span>
-git clone https://github.com/quittary/quittary && cd quittary
-node qtr.mjs</span>
-
-  <h2><span class="n">02</span>Init your project</h2>
-  <p>Inside the project you'll deliver from. Creates the state directory and your admin seat.</p>
-  <span class="cmd">cd your-project
-qtr init --admin you -p &lt;your-password&gt;
-<span class="o">→ tree created — admin 'you'</span></span>
-
-  <h2><span class="n">03</span>Seat the client + grant the license</h2>
-  <p>The licensee gets a seat; the grant is what the traveler will carry.</p>
-  <span class="cmd">qtr user acme-games -p &lt;seat-password&gt;
-qtr grant acme-games
-<span class="o">→ grant qtg_… · rights [use, work]</span></span>
-
-  <h2><span class="n">04</span>Send the traveler</h2>
-  <p>Packs, signs, and marks every file for that licensee. <code>--content</code> embeds the file payloads; <code>--files</code> scopes to a subset.</p>
-  <span class="cmd">qtr send out --licensee acme-games --content
-<span class="o">→ out/your-project.qtb.json + signer.pub.pem</span>
-<span class="o">→ prints the exact receiver command to forward</span></span>
-  <div class="note">Sealed delivery: get the client's delivery pubkey first (<code>their qtr keys --delivery</code>), then add <code>--delivery-pub &lt;pem&gt;</code> — the traveler only opens for their key.</div>
-
-  <h2><span class="n">05</span>The client receives — free</h2>
-  <p>Their side needs nothing but Node and the two Apache-2.0 files from <code>dist/</code> (or the npm package). Two-step: verify first, confirm to unpack.</p>
-  <span class="cmd"><span class="c"># buyer's machine</span>
-node qtr-receive.mjs your-project.qtb.json deliverable \
-  --pin &lt;signer-id&gt; --pubkey signer.pub.pem
-<span class="o">→ signature OK · license shown · key pinned; re-run --confirm</span>
-
-node qtr-receive.mjs your-project.qtb.json deliverable \
-  --pin &lt;signer-id&gt; --pubkey signer.pub.pem --confirm
-<span class="o">→ files restored · audit chain verified · license carried</span></span>
-  <div class="note">The pin check is the trust decision — send the signer fingerprint out-of-band (email, contract, call), never inside the bundle itself.</div>
-
-  <h2><span class="n">06</span>Verify any time</h2>
-  <p>The buyer (or anyone holding the tree) can re-audit it — manifest, chain, trusted signer, foreign files.</p>
-  <span class="cmd">node qtr-verify.mjs deliverable
-<span class="o">→ manifest ok · audit chain verified · signer pinned</span></span>
-
-  <h2><span class="n">07</span>A file leaks — trace it</h2>
-  <p>Run on your side, against any suspect file:</p>
-  <span class="cmd">qtr verify-suspect leaked-file.txt
-<span class="o">→ { licensee_id: "acme-games", serial: "b7c11ab9…", score: 1.0 }</span></span>
-  <div class="note">Two channels: embedded marks decode to the serial directly; stripped or edited files still get named by shingle-similarity against your delivery registry.</div>
-
-  <h2><span class="n">08</span>Optional: seal, publish, attest</h2>
-  <span class="cmd"><span class="c"># publish the grant to your holder registry (public seat attestation)</span>
-qtr sink --port 4488 --state sink-state        <span class="c"># your registry</span>
-qtr send out --licensee acme-games --content --registry http://registry.example
-
-<span class="c"># anchor the audit head — third-party attestation of when you sent</span>
-qtr anchor --publish http://registry.example</span>
-
-  <h2><span class="n">09</span>The deeper layer</h2>
-  <p>Project registration, scope-change approvals, checkouts, lockers, launched threads — the governed agent layer is all in the CLI. <code>qtr</code> with no args prints the surface; the <a href="https://github.com/quittary/quittary">README</a> and <a href="/about.html">About</a> page map it.</p>
-
-  <p class="fine">Quittary · operated by Nathan Katz · <a href="/">quittary.dev</a> · <a href="mailto:support@quittary.dev">support@quittary.dev</a><br><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refunds</a> · <a href="/recover">Recover license</a></p>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+<a class="brand" href="/travelers"><svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h11l6 6v13H6z"/><path d="M17 3v6h6"/><circle cx="13.5" cy="15.5" r="4"/><path d="M16 18l5 6"/></svg><span>Quittary</span></a>
+<nav aria-label="Site"><a href="/howto">How it works</a><a href="/travelers#pricing">Plans</a><a href="/travelers#download">Download</a></nav>
+</header>
+<main id="main" class="narrow">
+<h1>How it works</h1>
+<p class="lead">Set up once, record at meaningful changes, and continue anywhere.</p>
+<section><h2>Your first day</h2>
+<ol>
+<li>Set up with an <a href="/travelers#download">installer</a>, then choose <b>Try an example</b> to see a finished handoff.</li>
+<li>Choose <b>Add project</b> and write the objective: what done looks like.</li>
+<li>At a meaningful change, choose <b>Save checkpoint</b>: what happened, what did not work and the exact next step.</li>
+</ol>
+<p><b>Next time:</b> close the old chat. From Home open the next step, copy the brief and paste it into a fresh chat. A chat service may process what you paste.</p></section>
+<section><h2>Installer or command line</h2>
+<p>The installer starts the dashboard but does not put <code>qtr</code> on your PATH. To use commands, either run <code>npm install -g quittary@0.2.0</code> with Node 22 or newer, or run the installed <code>qtr.mjs</code> with <code>node</code> by its full path under <code>.quittary/app/node_modules/quittary</code>.</p>
+<pre>qtr init
+qtr intent --objective "Ship the parser" --constraints "no paid APIs"
+qtr checkpoint --summary "Regex cannot nest" --next "Write a tokenizer" --failed "regex approach"
+qtr resume
+qtr serve</pre>
+<p><code>qtr init</code> asks for the administrator name and password, so no password lands in your shell history. Never record passwords, keys or client secrets in a checkpoint.</p></section>
+<section><h2>Move your working record</h2>
+<p>In the dashboard, open the project, choose <b>Create traveler</b> and tick <b>Encrypt for transfer</b>. Type the passphrase there, so it does not land in your shell history. Save both files, the Traveler and the signer key (<code>.pem</code>), and take both to the other machine. Note the <b>signer fingerprint</b> and compare it through a separate channel.</p>
+<p>On the other machine, open <b>Travelers</b>, then <b>Open a traveler</b>, choose both files and enter the passphrase.</p>
+<p>From a terminal instead: set <code>QUITTARY_TRAVEL_PASSPHRASE</code> (12 characters or more) in a way your shell does not save, run <code>qtr travel parser.qtb.json --encrypt</code>, and copy <code>parser.qtb.json</code> and <code>parser.qtb.json.pem</code>. Set the same variable on the receiving machine first:</p>
+<pre>qtr receive parser.qtb.json ./parser
+qtr receive parser.qtb.json ./parser --pin &lt;fingerprint&gt; --pubkey parser.qtb.json.pem --confirm
+cd parser
+qtr probe .
+qtr resume</pre>
+<p>The destination must be new or empty. Without encryption the file is signed but readable by anyone who has it. A lost passphrase cannot be recovered.</p></section>
+<section><h2>Large projects: context only</h2>
+<p>A full Traveler is limited to 256 KiB per file and 10 MiB in total. With <b>Context only</b> (<code>--context-only</code>) it carries your memory and a list of file checksums but no files. Move the files yourself, then run <code>qtr probe .</code>; until they match, the copy is not ready to work from. Files such as <code>.env</code>, keys and <code>state/</code> never travel.</p></section>
+<section><h2>Client deliveries</h2>
+<p>Licensed deliveries are a Pro feature (evaluation is allowed): <code>qtr send out --licensee &lt;id&gt; --content</code>. They never include your working memory, and the recipient needs no paid license.</p></section>
+<section><h2>More</h2>
+<p><a href="https://github.com/quittary/quittary/blob/main/docs/continuity.md">Full walkthrough and limits</a> · <a href="https://github.com/quittary/quittary/blob/main/docs/agent-hooks.md">Optional editor hooks</a> · <a href="https://github.com/quittary/quittary/blob/main/docs/traveler-format.md">Traveler format</a></p></section>
 </main>
+<footer>
+<nav aria-label="More"><a href="/howto">Guide</a><a href="/about">About</a><a href="/verify">Verify a file</a><a href="/recover">Recover a license</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund">Refunds</a><a href="mailto:support@quittary.dev">support@quittary.dev</a><a href="https://github.com/quittary/quittary">Source</a></nav>
+<p>Quittary is operated by Nathan Katz. Source-available under BUSL-1.1; recipient tools under Apache-2.0.</p>
+</footer>
 </body>
 </html>

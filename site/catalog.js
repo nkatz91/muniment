@@ -1,0 +1,1 @@
+export const PRO_PRICES = Object.freeze({production:{month:'pri_01magyg0t7m4pmx2wpnejh479s',year:'pri_01magyg0w0ezt2yn0y3w0hvvkf'},sandbox:{month:'pri_01magyfr4xtp5kcycw2nvghmjc',year:'pri_01magyfr750hmn0d38pafj9btp'}});

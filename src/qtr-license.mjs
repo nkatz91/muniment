@@ -127,24 +127,148 @@ export function loadLicense(root) {
 // license.json, which is the RECEIVED grant on a buyer's copy.
 
 const PURCHASE_PATH = 'state/purchase.json';
+const PURCHASES_PATH = 'state/purchases.json';
 
-export function recordPurchase(root, { serial, verified = false, txn_id = null }) {
+const SERIAL_RE = /^qtl_[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}$/;
+// Serials are bearer secrets: logs and screens show the last four at most.
+export const maskSerial = (serial) => (serial ? `qtl_…${String(serial).slice(-4)}` : null);
+
+function readLedger(root) {
+  const pp = join(root, PURCHASES_PATH);
+  return existsSync(pp) ? JSON.parse(readFileSync(pp, 'utf8')) : { schema: 'qtr-purchases/1.0', activations: [] };
+}
+
+export function recordPurchase(root, { serial, verified = false, txn_id = null, entitlements = null, verify_by = null }) {
+  const ledger = readLedger(root);
+  const known = ledger.activations.find((a) => a.serial === serial);
+  const now = new Date().toISOString();
+  // A failed re-check never replaces what is already on record.
+  if (known && !verified) return { schema: 'qtr-purchase/1.0', verified: known.verified !== false, ...known };
   const p = {
     schema: 'qtr-purchase/1.0',
     serial, verified, txn_id,
-    activated_at: new Date().toISOString(),
+    entitlements: entitlements || null,
+    // verify_by is encoded at purchase time (billing-period end + grace
+    // from the issuer, or activation + 35d fallback). null = permanent.
+    verify_by: verify_by || (entitlements?.solo || entitlements?.pro
+      ? new Date(Date.now() + SUBSCRIPTION_MAX_AGE_MS).toISOString() : null),
+    activated_at: known?.activated_at || now,
+    ...(verified ? { verified_at: now } : {}),
   };
-  writeFileSync(join(root, PURCHASE_PATH), JSON.stringify(p, null, 2) + '\n', 'utf8');
+  // An offline entry for another serial must not displace a verified purchase.
+  if (verified || !loadPurchase(root)?.verified)
+    writeFileSync(join(root, PURCHASE_PATH), JSON.stringify(p, null, 2) + '\n', 'utf8');
+  // Cumulative ledger, one entry per serial: a verified re-activation
+  // replaces its entry, so capacity is never counted twice.
+  const { schema, ...entry } = p;
+  ledger.activations = [...ledger.activations.filter((a) => a.serial !== serial), entry];
+  writeFileSync(join(root, PURCHASES_PATH), JSON.stringify(ledger, null, 2) + '\n', 'utf8');
   appendAudit(auditPath(root), {
-    actor: 'licensor', action: 'purchase-activated', target: serial,
+    actor: 'licensor', action: 'purchase-activated', target: maskSerial(serial),
     signingKey: loadProjectSigningKey(root),
   });
   return p;
 }
 
+async function fetchLicense(registry, serial) {
+  return fetch(`${registry.replace(/\/$/, '')}/api/license?serial=${encodeURIComponent(serial)}`,
+    { signal: AbortSignal.timeout(5000), redirect: 'error' });
+}
+
+function issuedRecord(d, serial) {
+  if (d?.status !== 'issued' || String(d.serial).toLowerCase() !== serial)
+    fail('verify endpoint did not confirm this serial');
+  const entitlements = d.subscription_status
+    ? { ...(d.entitlements || {}), subscription_status: d.subscription_status }
+    : d.entitlements ?? null;
+  return { serial, verified: true, txn_id: d.txn_id ?? null, entitlements, verify_by: d.verify_by ?? null };
+}
+
+// Explicit, user-initiated: verify a purchased serial and record it. An
+// unreachable issuer records it unverified - never as an active plan.
+export async function activatePurchase(root, serial, { registry = 'https://quittary.dev' } = {}) {
+  const id = String(serial || '').trim().toLowerCase();
+  if (!SERIAL_RE.test(id)) fail('serial must look like qtl_xxxxxxxx-xxxxxxxx-xxxxxxxx');
+  let data = null, note = null;
+  try {
+    const res = await fetchLicense(registry, id);
+    if (res.ok) data = await res.json();
+    else if (res.status === 404) note = 404;
+    else note = `verify endpoint returned HTTP ${res.status}`;
+  } catch { note = 'verify endpoint unreachable - recorded unverified'; }
+  if (note === 404) fail('serial not recognized - check the code from your purchase email/page');
+  const purchase = recordPurchase(root, data ? issuedRecord(data, id) : { serial: id });
+  return { purchase, note };
+}
+
 export function loadPurchase(root) {
   const p = join(root, PURCHASE_PATH);
   return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null;
+}
+
+// Plan status from recorded purchases. Local use needs no purchase; a record
+// is re-checked only on request (`qtr reverify` or the dashboard).
+export const SUBSCRIPTION_MAX_AGE_MS = 35 * 24 * 3600 * 1000;
+
+export function subscriptionStatus(root) {
+  const res = {
+    subscribed: false, status: 'none', serial: null, verified_at: null, verify_by: null, stale: false,
+    plan: 'local', interval: null, active: false,
+  };
+  if (!existsSync(join(root, PURCHASES_PATH))) return res;
+  const view = (a) => {
+    const e = a.entitlements;
+    const verified_at = a.verified_at || a.activated_at;
+    const verify_by = a.verify_by || null;
+    // Legacy records fall back to activation + 35d; an unreadable date is stale.
+    const expiry = verify_by ? Date.parse(verify_by) : Date.parse(verified_at) + SUBSCRIPTION_MAX_AGE_MS;
+    const status = e.subscription_status || 'active';
+    const stale = !(Date.now() <= expiry);
+    return {
+      subscribed: true, status, serial: a.serial, verified_at, verify_by, stale,
+      plan: e.pro ? 'pro' : 'solo', interval: e.interval || (e.pro ? null : 'month'),
+      // Pro needs positive proof; legacy records predate the verified flag.
+      active: status === 'active' && !stale && a.verified !== false
+        && (!e.pro || (a.verified === true && !!e.subscription_status)),
+    };
+  };
+  // Latest subscription-bearing activation wins, unless another is still active.
+  const found = readLedger(root).activations
+    .filter((a) => a.entitlements?.solo || a.entitlements?.pro).reverse().map(view);
+  return found.find((s) => s.active) || found[0] || res;
+}
+
+// One-click re-verification: hits /api/license with the stored serial and
+// rewrites the ledger entry. Explicit user-initiated network call - same
+// class as `qtr activate`.
+export async function reverifySubscription(root, { registry = 'https://quittary.dev' } = {}) {
+  const serial = subscriptionStatus(root).serial || loadPurchase(root)?.serial;
+  if (!serial) fail('no subscription on record - activate a serial first');
+  const res = await fetchLicense(registry, serial);
+  if (!res.ok) fail(`verify endpoint returned HTTP ${res.status}`);
+  recordPurchase(root, issuedRecord(await res.json(), serial.toLowerCase()));
+  appendAudit(auditPath(root), {
+    actor: 'licensor', action: 'purchase-reverified', target: maskSerial(serial),
+    signingKey: loadProjectSigningKey(root),
+  });
+  return subscriptionStatus(root);
+}
+
+// Declared capacity = sum of every activated serial's entitlements.
+// The vendor-signed org grant (state/org-grant.json) still wins when
+// present - this is the cooperative path for self-declared capacity.
+export function purchasedCapacity(root) {
+  const pp = join(root, PURCHASES_PATH);
+  const cap = { seats: 0, projects: 0, packs: 0, solo: false };
+  if (!existsSync(pp)) return cap;
+  for (const a of JSON.parse(readFileSync(pp, 'utf8')).activations || []) {
+    const e = a.entitlements || {};
+    cap.seats += e.seats || 0;
+    cap.projects += e.projects || 0;
+    cap.packs += e.packs || 0;
+    if (e.solo) cap.solo = true;
+  }
+  return cap;
 }
 
 // Register this copy as a holder of an accepted grant. The holder signs

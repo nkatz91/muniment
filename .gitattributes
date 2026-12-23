@@ -1,2 +1,5 @@
 # gitleaks fingerprints are line-ending sensitive
 .gitleaksignore text eol=lf
+# installers are served as-is to each platform
+*.sh text eol=lf
+*.bat text eol=crlf

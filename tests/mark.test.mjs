@@ -87,13 +87,22 @@ test('licensed export embeds marks and records the delivery at home', () => {
   try {
     const reg = createRegistry({ projectId: 'mark-proj', name: 'Mark Proj', root: dir });
     saveRegistry(reg, join(dir, 'state', 'registry.json'));
-    writeFileSync(join(dir, 'deliverable.mjs'), BODY);
+    writeFileSync(join(dir, 'deliverable.txt'), BODY);
+    writeFileSync(join(dir, 'code.mjs'), BODY);
+    const binary = Buffer.from([0, 255, 254, 10, 10, 10, 10, 10, 10, 10, 10, 10, 195]);
+    writeFileSync(join(dir, 'blob.bin'), binary);
+    writeFileSync(join(dir, 'nul.txt'), binary);
     const { key_id, privatePem } = ensureProjectKeys(dir, 'mark-proj');
     const grant = issueGrant({ privatePem, key_id }, {
       project_id: 'mark-proj', licensee: { id: 'acme' },
     });
-    const { bundle } = exportBundle(dir, { includeContent: true, license: grant });
-    const payload = Buffer.from(bundle.sections.contents['deliverable.mjs'].b64, 'base64').toString('utf8');
+    const { bundle, marking } = exportBundle(dir, { includeContent: true, license: grant });
+    const bytes = (rel) => Buffer.from(bundle.sections.contents[rel].b64, 'base64');
+    assert.deepEqual(marking, { marked: 1, unmarked: 3 });
+    assert.deepEqual(bytes('code.mjs'), Buffer.from(BODY));
+    assert.deepEqual(bytes('blob.bin'), binary);
+    assert.deepEqual(bytes('nul.txt'), binary);
+    const payload = bytes('deliverable.txt').toString('utf8');
     // shipped content carries the licensee's mark; marks.json stays home
     const found = extractMark(payload);
     assert.ok(found.found);

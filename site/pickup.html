@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pick up a delivery - Quittary</title>
+<meta name="description" content="Check the sender, then download a Quittary client delivery.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+<script type="module" src="/pickup.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+<a class="brand" href="/travelers"><svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h11l6 6v13H6z"/><path d="M17 3v6h6"/><circle cx="13.5" cy="15.5" r="4"/><path d="M16 18l5 6"/></svg><span>Quittary</span></a>
+<nav aria-label="Site"><a href="/howto">How it works</a><a href="/travelers#pricing">Plans</a><a href="/travelers#download">Download</a></nav>
+</header>
+<main id="main" class="narrow">
+<h1>A delivery was sent to you.</h1>
+<p class="lead">No account or payment needed. Confirm who sent it before you download anything.</p>
+<p class="status" id="pickup-status" role="status" aria-live="polite">Loading...</p>
+<div id="preview" hidden>
+<div class="card">
+<h2>Preview (unverified)</h2>
+<p class="fine">These details come from the upload and have not been checked.</p>
+<ul class="filelist" id="terms"></ul>
+<h3>Files</h3><ul class="filelist" id="filelist"></ul>
+</div>
+<div class="card">
+<h2>Confirm the sender</h2>
+<p>Signer fingerprint in this delivery: <code class="serial" id="fingerprint"></code></p>
+<p>Ask your sender for their fingerprint through a separate channel you already trust, such as a call. Do not rely on the same message that carried this link.</p>
+<label class="check"><input type="checkbox" id="confirmed"> <span>I compared it with my sender through a separate channel and it matches.</span></label>
+<p id="sealed" hidden>This delivery is <b>sealed to a recipient key</b>: download the raw bundle and open it with the receiver and your delivery key.</p>
+<p id="manifest-only" hidden>This delivery lists files but carries no file contents.</p>
+<div class="row"><button type="button" class="btn gold" id="get-files" disabled>Check and download files</button><button type="button" class="btn" id="get-bundle" disabled>Download raw bundle</button></div>
+<p class="fine">To check the bundle yourself: install Quittary, or use the standalone <a href="https://github.com/quittary/quittary/blob/main/dist/qtr-receive.mjs">qtr-receive.mjs</a> with Node: <code>node qtr-receive.mjs file.qtb.json newfolder</code>. It never needs the sender's private key.</p>
+</div>
+</div>
+<noscript><p>The browser check needs JavaScript.</p></noscript>
+</main>
+<footer>
+<nav aria-label="More"><a href="/howto">Guide</a><a href="/about">About</a><a href="/verify">Verify a file</a><a href="/recover">Recover a license</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund">Refunds</a><a href="mailto:support@quittary.dev">support@quittary.dev</a><a href="https://github.com/quittary/quittary">Source</a></nav>
+<p>Quittary is operated by Nathan Katz. Source-available under BUSL-1.1; recipient tools under Apache-2.0.</p>
+</footer>
+</body>
+</html>

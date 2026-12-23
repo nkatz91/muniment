@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verify a file - Quittary</title>
+<meta name="description" content="Look for a surviving Quittary recipient mark in text. Runs in your browser; nothing is uploaded.">
+<link rel="canonical" href="https://quittary.com/verify">
+<meta property="og:url" content="https://quittary.com/verify">
+<meta property="og:title" content="Verify a file - Quittary">
+<meta property="og:description" content="Look for a surviving Quittary recipient mark in text. Runs in your browser; nothing is uploaded.">
+<meta property="og:type" content="website">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+<script type="module" src="/verify.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+<a class="brand" href="/travelers"><svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h11l6 6v13H6z"/><path d="M17 3v6h6"/><circle cx="13.5" cy="15.5" r="4"/><path d="M16 18l5 6"/></svg><span>Quittary</span></a>
+<nav aria-label="Site"><a href="/howto">How it works</a><a href="/travelers#pricing">Plans</a><a href="/travelers#download">Download</a></nav>
+</header>
+<main id="main" class="narrow">
+<h1>Is there a mark in this text?</h1>
+<p class="lead">Some licensed <code>.txt</code> deliveries carry an invisible recipient mark. The check runs in your browser; the file is never uploaded.</p>
+<button type="button" class="drop" id="drop">Drop a text file here, or press to choose one (up to 5 MB)</button>
+<label for="picker">Text file</label><input type="file" id="picker">
+<label for="paste">Or paste the text</label><textarea id="paste" rows="8"></textarea>
+<div class="row"><button type="button" class="btn gold" id="check">Check for a mark</button></div>
+<p class="status" id="verify-status" role="status" aria-live="polite"></p>
+<ul id="marks"></ul>
+<p class="fine">A mark ID points to an entry in a seller's private delivery records. It is not proof of a person, of authorship or of ownership. If no mark is found, the result is inconclusive.</p>
+</main>
+<footer>
+<nav aria-label="More"><a href="/howto">Guide</a><a href="/about">About</a><a href="/verify">Verify a file</a><a href="/recover">Recover a license</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund">Refunds</a><a href="mailto:support@quittary.dev">support@quittary.dev</a><a href="https://github.com/quittary/quittary">Source</a></nav>
+<p>Quittary is operated by Nathan Katz. Source-available under BUSL-1.1; recipient tools under Apache-2.0.</p>
+</footer>
+</body>
+</html>

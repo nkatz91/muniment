@@ -398,3 +398,29 @@ test('removeUser tombstones; owner and equal-rank are protected', async () => {
     assert.throws(() => T.removeUser(tree, dir, tok, { user_id: 'nate' }), /owner/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('roster project caps: none for Local or Pro, kept for legacy Solo and signed grants', async () => {
+  const { mkdtempSync, rmSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { createTree, registerTreeProject, roster } = await import('../src/qtr-tree.mjs');
+  const { recordPurchase } = await import('../src/qtr-license.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-roster-'));
+  mkdirSync(join(dir, 'state'));
+  try {
+    const tree = createTree({ adminId: 'owner-r', adminPassword: 'pw-roster-1' });
+    for (const id of ['one', 'two']) registerTreeProject(tree, dir, { project_id: `proj-${id}`, canonical_root: dir });
+    const caps = () => { const r = roster(tree, dir); return [r.projects_cap, r.over_project_cap, r.purchased.projects]; };
+    const buy = (serial, entitlements) => recordPurchase(dir, { serial, verified: true, entitlements });
+    assert.deepEqual(caps(), [null, false, 0]);
+    buy('qtl_aaaaaaaa-aaaaaaaa-aaaaaaaa', { seats: 0, projects: 1 });
+    assert.deepEqual(caps(), [null, false, 1]);
+    buy('qtl_bbbbbbbb-bbbbbbbb-bbbbbbbb', { solo: true, seats: 1, projects: 0 });
+    assert.deepEqual(caps(), [1, true, 1]);
+    rmSync(join(dir, 'state', 'purchases.json'));
+    buy('qtl_cccccccc-cccccccc-cccccccc', { pro: true, plan: 'pro', interval: 'month', seats: 1, projects: 0 });
+    assert.deepEqual(caps(), [null, false, 0]);
+    writeFileSync(join(dir, 'state', 'org-grant.json'), JSON.stringify({ max_projects: 1 }));
+    assert.deepEqual(caps(), [1, true, 0]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

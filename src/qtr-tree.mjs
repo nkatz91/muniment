@@ -17,9 +17,27 @@ import { loadProjectSigningKey } from './qtr-scope.mjs';
 import { validateToolList } from './qtr-locker.mjs';
 import { TIERS, verifyFiles } from './qtr-files.mjs';
 import { enforceDisclosureCap } from './qtr-disclosure.mjs';
+import { purchasedCapacity, subscriptionStatus } from './qtr-license.mjs';
 import { recordVerdict } from './qtr-trust.mjs';
+import { readContinuity, syncBrief } from './qtr-continuity.mjs';
 
 export const TREE_SCHEMA = 'tree/2.0';
+
+// The tree change is already durable: a brief that cannot refresh is a
+// warning on the result, never a failure of the action.
+function projectContinuity(p) {
+  try {
+    if (!existsSync(p.canonical_root)) throw new Error('project root is unavailable');
+    syncBrief(p.canonical_root, p);
+    return {};
+  } catch (e) { return { continuity_warning: `continuity brief not refreshed: ${e.message}` }; }
+}
+
+// Enrolling a restored copy keeps the brief that travelled with it.
+function restoredBrief(root, projectId) {
+  if (!existsSync(join(root, 'state', 'continuity.json'))) return null;
+  try { return readContinuity(root, projectId).brief; } catch { return null; }
+}
 // Five-level ladder: admin is PROJECT-SCOPED (user.admin_scope lists the
 // project_ids they administer); master is global admin; owner is tree
 // root - the admin_id minted at createTree, sole granter of master.
@@ -496,20 +514,35 @@ export function roster(tree, root) {
   const models = users.filter((u) => u.kind === 'model' && u.status === 'active').length;
   const removed = users.filter((u) => u.status === 'removed').length;
   const locked = users.filter((u) => u.status === 'locked-out').length;
-  let users_cap = null, plan = null;
+  let users_cap = null, projects_cap = null, plan = null, cap_source = null;
   const grantPath = join(root, 'state', 'org-grant.json');
   if (existsSync(grantPath)) {
     try {
       const g = JSON.parse(readFileSync(grantPath, 'utf8'));
       users_cap = typeof g.max_users === 'number' ? g.max_users : null;
+      projects_cap = typeof g.max_projects === 'number' ? g.max_projects : null;
       plan = g.plan || g.licensee?.plan || null;
+      if (users_cap !== null) cap_source = 'signed-grant';
     } catch { /* corrupt grant -> unlicensed display, never blocks */ }
   }
+  // Declared capacity: activated serials stack entitlements (Solo = 1
+  // seat + 3 slots, add-ons sum). Signed grant still wins when present.
+  const purchased = purchasedCapacity(root);
+  if (users_cap === null && purchased.seats > 0) { users_cap = purchased.seats; cap_source = 'purchased'; }
+  // Local and Pro have unlimited projects; only the legacy Solo contract
+  // (or a signed org grant above) carries a project cap.
+  if (projects_cap === null && purchased.projects > 0 && subscriptionStatus(root).plan === 'solo')
+    projects_cap = purchased.projects;
+  const projects_active = Object.values(tree.projects || {})
+    .filter((p) => !p.example && p.lifecycle !== 'archived' && p.lifecycle !== 'canceled').length;
   return {
-    users_active: humans, users_cap, plan,
+    users_active: humans, users_cap, plan, cap_source,
+    projects_active, projects_cap,
+    purchased: { seats: purchased.seats, projects: purchased.projects, packs: purchased.packs },
     by_kind: { human: humans, model: models },
     locked_out: locked, tombstoned: removed,
     over_cap: users_cap !== null && humans > users_cap,
+    over_project_cap: projects_cap != null && projects_active > projects_cap,
   };
 }
 
@@ -689,8 +722,24 @@ export function registerTreeProject(tree, root, { project_id, canonical_root, re
     lifecycle,
     status_line: null,
     next_steps: [],
+    description: null,
+    // What done looks like and what it takes: the manager-facing brief.
+    // deliverables: [{id, name, done, done_at, done_by, requires}]
+    // needs: {people:[], tools:[], materials:[]}
+    deliverables: [],
+    needs: { people: [], tools: [], materials: [] },
     registered_at: new Date().toISOString(),
   };
+  const restored = restoredBrief(canonical_root, project_id);
+  if (restored) {
+    const { description, status_line, next_steps, deliverables, needs, last_checkpoint } = restored;
+    Object.assign(tree.projects[project_id], {
+      description, status_line, next_steps,
+      deliverables: deliverables.map((d) => ({ ...d, done_by: null })),
+      needs: { people: [], tools: [], materials: [], ...needs },
+      ...(last_checkpoint ? { last_checkpoint: { by: 'imported', ...last_checkpoint } } : {}),
+    });
+  }
   saveTree(tree, root);
   return tree.projects[project_id];
 }
@@ -714,7 +763,81 @@ export function setProjectStatus(tree, root, adminToken, { project_id, status_li
   }
   saveTree(tree, root);
   signedAudit(root, { actor: admin.user_id, action: 'project-status', target: project_id });
-  return p;
+  return { ...p, ...projectContinuity(p) };
+}
+
+// The project brief: description, deliverable steps toward done, and the
+// needs ledger (who / what tools / what materials). Admin-of-project only;
+// every change is signed into the audit chain so the brief's history is
+// attributable. Deliverables here are the MANAGER view - the signed scope
+// manifest's `deliverables[].requires` governs run policy separately.
+export function setProjectBrief(tree, root, adminToken, { project_id, description, deliverables, needs }) {
+  const { user: admin } = verifySession(tree, adminToken);
+  if (!isAdminFor(admin, project_id)) fail('admin clearance for this project required');
+  const p = tree.projects[project_id];
+  if (!p) fail(`unknown project '${project_id}'`);
+  if (description !== undefined) {
+    if (description !== null && (typeof description !== 'string' || description.length > 4000))
+      fail('description must be a string <= 4000 chars or null');
+    p.description = description;
+  }
+  if (deliverables !== undefined) {
+    if (!Array.isArray(deliverables)) fail('deliverables must be an array');
+    if (deliverables.length > 200) fail('deliverables cap is 200');
+    const ids = new Set();
+    for (const d of deliverables) {
+      if (!d || typeof d.id !== 'string' || !SLUG_PATTERN.test(d.id)) fail(`bad deliverable id '${d && d.id}'`);
+      if (ids.has(d.id)) fail(`duplicate deliverable '${d.id}'`);
+      ids.add(d.id);
+      if (typeof d.name !== 'string' || !d.name.trim()) fail(`deliverable '${d.id}' needs a name`);
+      if (d.requires !== undefined && (typeof d.requires !== 'object' || d.requires === null || Array.isArray(d.requires)))
+        fail(`deliverable '${d.id}' has a malformed requires block`);
+    }
+    p.deliverables = deliverables.map((d) => {
+      const prev = (p.deliverables || []).find((x) => x.id === d.id);
+      const done = d.done === true || (prev && prev.done === true && d.done !== false);
+      return {
+        id: d.id, name: d.name.trim(), done,
+        done_at: done ? (prev && prev.done_at) || new Date().toISOString() : null,
+        done_by: done ? (prev && prev.done_by) || admin.user_id : null,
+        requires: d.requires || {},
+      };
+    });
+  }
+  if (needs !== undefined) {
+    if (typeof needs !== 'object' || needs === null || Array.isArray(needs)) fail('needs must be an object');
+    const clean = {};
+    for (const k of ['people', 'tools', 'materials']) {
+      if (needs[k] !== undefined) {
+        if (!Array.isArray(needs[k]) || needs[k].some((s) => typeof s !== 'string' || s.length > 200))
+          fail(`needs.${k} must be an array of short strings`);
+        clean[k] = needs[k].slice(0, 50);
+      }
+    }
+    p.needs = { people: [], tools: [], materials: [], ...clean };
+  }
+  saveTree(tree, root);
+  signedAudit(root, { actor: admin.user_id, action: 'project-brief', target: project_id });
+  return { ...p, ...projectContinuity(p) };
+}
+
+// Flip one deliverable's done flag without rewriting the whole list -
+// used by the workspace checklist. Anyone entitled to the project can
+// mark progress; attribution lands on their id.
+export function markDeliverable(tree, root, token, { project_id, deliverable_id, done }) {
+  const { user } = verifySession(tree, token);
+  const p = tree.projects[project_id];
+  if (!p) fail(`unknown project '${project_id}'`);
+  if (!isAdminFor(user, project_id) && !(user.assigned || []).includes(project_id))
+    fail('not assigned to this project');
+  const d = (p.deliverables || []).find((x) => x.id === deliverable_id);
+  if (!d) fail(`unknown deliverable '${deliverable_id}'`);
+  d.done = done === true;
+  d.done_at = d.done ? new Date().toISOString() : null;
+  d.done_by = d.done ? user.user_id : null;
+  saveTree(tree, root);
+  signedAudit(root, { actor: user.user_id, action: d.done ? 'deliverable-done' : 'deliverable-reopened', target: `${project_id}:${deliverable_id}` });
+  return { ...d, ...projectContinuity(p) };
 }
 
 export function assignProject(tree, root, adminToken, { user_id, project_id }) {
@@ -885,11 +1008,22 @@ export function sweepExpiredCheckouts(tree, root, at = Date.now()) {
   return released;
 }
 
-export function checkin(tree, root, coToken, { sessionToken = null } = {}) {
+export function checkin(tree, root, coToken, { sessionToken = null, note = null, projectId = null } = {}) {
   acquireTreeLock(root);
   try {
     const fresh = loadTree(root);
-    const co = fresh.checkouts[tokenHash(String(coToken || ''))];
+    let co, coKey = tokenHash(String(coToken || ''));
+    if (coToken) {
+      co = fresh.checkouts[coKey];
+    } else if (sessionToken && projectId) {
+      // Session-bound resolution: find the caller's live checkout on the
+      // project. The raw qtc_ token never needs to transit the dashboard.
+      const { user } = verifySession(fresh, sessionToken);
+      for (const [h, c] of Object.entries(fresh.checkouts)) {
+        if (c.project_id === projectId && c.user_id === user.user_id) { co = c; coKey = h; break; }
+      }
+      if (!co) fail(`no live checkout for '${projectId}'`);
+    }
     if (!co) fail('no such checkout');
     if (co.expires_at && Date.now() > Date.parse(co.expires_at))
       fail('checkout expired - it has been (or will be) swept');
@@ -901,7 +1035,18 @@ export function checkin(tree, root, coToken, { sessionToken = null } = {}) {
         fail('checkout belongs to a different user');
     }
     const p = fresh.projects[co.project_id];
-    delete fresh.checkouts[tokenHash(coToken)];
+    if (note !== null && note !== undefined) {
+      // A check-in without a status note leaves context asserted, not
+      // recorded: the note lands in the signed chain AND on the project.
+      if (typeof note !== 'string' || note.length > 500) fail('bad note');
+      if (p) p.last_checkpoint = { by: co.user_id, at: new Date().toISOString(), note };
+      appendAudit(auditPath(root), {
+        actor: co.user_id, action: 'checkpoint', target: co.project_id,
+        signingKey: loadProjectSigningKey(root),
+        extra: { ...classifyAction('checkpoint'), note },
+      });
+    }
+    delete fresh.checkouts[coKey];
     if (p && p.state === 'checked-out' && p.checked_out_by === co.user_id) {
       p.state = 'available';
       delete p.checked_out_by;
@@ -926,6 +1071,6 @@ export function checkin(tree, root, coToken, { sessionToken = null } = {}) {
     }
     saveTree(fresh, root);
     signedAudit(root, { actor: co.user_id, action: 'checkin', target: co.project_id });
-    return { checked_in: co.project_id, drift };
+    return { checked_in: co.project_id, drift, ...(p ? projectContinuity(p) : {}) };
   } finally { releaseTreeLock(root); }
 }
