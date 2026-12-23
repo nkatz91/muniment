@@ -33,7 +33,7 @@ export const GRANT_RIGHTS = ['use', 'work', 'export', 'redistribute'];
 //   ttl_ms | expires_at: lifetime; null = perpetual
 export function issueGrant({ privatePem, key_id }, {
   project_id, licensee, rights = ['use', 'work'], max_holders = 1,
-  ttl_ms = null, expires_at = null, registry_url = null,
+  ttl_ms = null, expires_at = null, registry_url = null, pack_serial = null,
 }) {
   if (!project_id) fail('project_id required');
   if (!licensee || !licensee.id) fail('licensee.id required');
@@ -56,6 +56,9 @@ export function issueGrant({ privatePem, key_id }, {
     rights: [...new Set(rights)],
     max_holders,
     registry_url,
+    // Purchase serial from quittary.dev activation - chains a paid pack to
+    // every traveler minted under it. null for unlicensed/dev trees.
+    pack_serial,
     issued_at,
     expires_at: expires_at || (ttl_ms ? new Date(Date.now() + ttl_ms).toISOString() : null),
   };
@@ -114,6 +117,33 @@ export function recordAcceptance(root, grant, { accepted_by = null } = {}) {
 
 export function loadLicense(root) {
   const p = join(root, LICENSE_PATH);
+  return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null;
+}
+
+// ---- seller-side purchase activation ---------------------------------------
+// qtr activate records a quittary.dev pack serial on the licensor's tree.
+// This is bookkeeping, not gating: the serial rides inside signed grants
+// (pack_serial) so every traveler chains back to a purchase. Distinct from
+// license.json, which is the RECEIVED grant on a buyer's copy.
+
+const PURCHASE_PATH = 'state/purchase.json';
+
+export function recordPurchase(root, { serial, verified = false, txn_id = null }) {
+  const p = {
+    schema: 'qtr-purchase/1.0',
+    serial, verified, txn_id,
+    activated_at: new Date().toISOString(),
+  };
+  writeFileSync(join(root, PURCHASE_PATH), JSON.stringify(p, null, 2) + '\n', 'utf8');
+  appendAudit(auditPath(root), {
+    actor: 'licensor', action: 'purchase-activated', target: serial,
+    signingKey: loadProjectSigningKey(root),
+  });
+  return p;
+}
+
+export function loadPurchase(root) {
+  const p = join(root, PURCHASE_PATH);
   return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null;
 }
 

@@ -27,7 +27,7 @@
 <body>
 <main>
   <h1>You're in. <em>Here's your copy.</em></h1>
-  <p class="lede">Payment confirmed — Paddle emailed your receipt and license details. Quittary itself is source-available; nothing ships to you because nothing needs to. It's already on your machine in two commands.</p>
+  <p class="lede">Payment confirmed — Paddle emailed your receipt. Quittary itself is source-available; nothing ships to you because nothing needs to. It's already on your machine in two commands.</p>
 
   <h2>Get running</h2>
   <div class="step">
@@ -50,7 +50,9 @@
     <span id="license-msg">Looking up your license…</span>
     <span class="cmd" id="license-serial" style="display:none"></span>
   </div>
-  <p>Deliverable packs credit against the travelers you mint. Solo is unlimited for one seat while active. Manage billing or cancel anytime via the Paddle customer-portal link in your receipt email.</p>
+  <p>Deliverable packs credit against the travelers you mint. Solo is unlimited for one seat while active. Once installed, bind the serial to your project:</p>
+  <span class="cmd">cd your-project && qtr activate &lt;your-serial&gt;</span>
+  <p>Every traveler you mint then carries the pack serial — a leaked copy traces back to the recipient <em>and</em> the purchase that funded it. Manage billing or cancel anytime via the Paddle customer-portal link in your receipt email.</p>
 
   <h2>Read next</h2>
   <p><a href="/howto.html">How to — the full walkthrough</a> · <a href="/about.html">About — what a traveler actually is</a> · <a href="https://github.com/quittary/quittary#readme">README</a></p>
@@ -62,7 +64,7 @@ const txn = new URLSearchParams(location.search).get("txn");
 const msg = document.getElementById("license-msg");
 const box = document.getElementById("license-serial");
 if (!txn) {
-  msg.textContent = "Your license serial is in your Paddle receipt email.";
+  msg.textContent = "License recorded — your serial is attached to this order. If you navigated here directly, contact support@quittary.dev with your Paddle transaction ID to retrieve it.";
 } else {
   let tries = 0;
   const poll = async () => {
@@ -79,7 +81,7 @@ if (!txn) {
       }
     } catch (_) {}
     if (++tries < 15) setTimeout(poll, 2000);
-    else msg.textContent = "Still processing — your serial will also arrive by email. Reference: " + txn;
+    else msg.textContent = "Still processing — if it doesn't appear, email support@quittary.dev with reference: " + txn;
   };
   poll();
 }

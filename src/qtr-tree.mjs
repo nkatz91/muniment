@@ -89,12 +89,30 @@ function signedAudit(root, entry) {
 // 'available' and both mint checkouts. Checkout/checkin run their whole
 // read-check-write span under this lock instead.
 const heldLocks = new Set();
+// Creates the lockfile. If one exists, steals it when the holder PID is
+// dead (ESRCH) - a crashed writer must not brick the tree forever.
+function acquireLockFile(lock) {
+  try {
+    const fd = openSync(lock, 'wx');
+    try { writeSync(fd, `${process.pid}\n`); } finally { closeSync(fd); }
+    return;
+  } catch {}
+  let alive = false;
+  try {
+    const pid = Number(readFileSync(lock, 'utf8').trim());
+    if (pid) { process.kill(pid, 0); alive = true; }
+  } catch (e) {
+    if (e.code === 'EPERM') alive = true;
+    else if (e.code !== 'ESRCH' && e.code !== 'ENOENT' && !(e instanceof SyntaxError)) throw e;
+  }
+  if (alive) fail(`locked: ${lock}`);
+  rmSync(lock, { force: true });
+  const fd = openSync(lock, 'wx');
+  try { writeSync(fd, `${process.pid}\n`); } finally { closeSync(fd); }
+}
 function acquireTreeLock(root) {
   const lock = `${treePath(root)}.writelock`;
-  let fd;
-  try { fd = openSync(lock, 'wx'); }
-  catch { fail(`locked: ${lock}`); }
-  try { writeSync(fd, `${process.pid}\n`); } finally { closeSync(fd); }
+  acquireLockFile(lock);
   heldLocks.add(lock);
 }
 function releaseTreeLock(root) {
@@ -204,12 +222,7 @@ export function saveTree(tree, root) {
   // Re-entrant: if this process already holds the span lock (checkout /
   // checkin), just write - release stays with the span owner.
   const own = !heldLocks.has(lock);
-  if (own) {
-    let fd;
-    try { fd = openSync(lock, 'wx'); }
-    catch { fail(`locked: ${lock}`); }
-    try { writeSync(fd, `${process.pid}\n`); } finally { closeSync(fd); }
-  }
+  if (own) acquireLockFile(lock);
   try {
     const tmp = `${p}.tmp-${process.pid}`;
     writeFileSync(tmp, JSON.stringify(tree, null, 2) + '\n', 'utf8');
@@ -286,8 +299,8 @@ export function verifyTotp(secretB32, code, atMs = Date.now(), lastCounter = nul
 }
 
 // Enroll a user in TOTP 2FA. Returns the secret + otpauth URI for their
-// authenticator app. The secret is stored hashed-at-rest alongside the
-// password material - it never enters bundles or events.
+// authenticator app + one-time recovery codes. Secret and code hashes are
+// stored hashed-at-rest alongside password material - never in bundles.
 export function enroll2fa(tree, userId) {
   const u = tree.users[userId];
   if (!u) fail(`unknown user '${userId}'`);
@@ -298,7 +311,41 @@ export function enroll2fa(tree, userId) {
   }
   if (bits) enc += B32[(val << (5 - bits)) & 31];
   u.two_factor = { kind: 'totp', secret_b32: enc, enrolled_at: new Date().toISOString() };
-  return { secret: enc, uri: `otpauth://totp/quittary:${userId}?secret=${enc}&issuer=quittary` };
+  const recovery = [];
+  u.recovery_codes = [];
+  for (let i = 0; i < 8; i++) {
+    const code = `qtr-${randomBytes(2).toString('hex')}-${randomBytes(2).toString('hex')}`;
+    u.recovery_codes.push({ hash: createHash('sha256').update(code).digest('hex'), used: false });
+    recovery.push(code);
+  }
+  return { secret: enc, uri: `otpauth://totp/quittary:${userId}?secret=${enc}&issuer=quittary`, recovery };
+}
+
+// Consume a second factor: TOTP (replay-guarded) or a one-time recovery
+// code (qtr-xxxx-xxxx). Returns the accepted counter or 'recovery', null
+// on failure. Marks recovery codes used - each authenticates exactly once.
+function consumeSecondFactor(u, second_factor) {
+  if (!u.two_factor || u.two_factor.kind !== 'totp') return null;
+  const ctr = verifyTotp(u.two_factor.secret_b32, second_factor,
+    Date.now(), u.two_factor.last_counter ?? null);
+  if (ctr !== null) { u.two_factor.last_counter = ctr; return ctr; }
+  const c = String(second_factor || '').trim().toLowerCase();
+  if (c.startsWith('qtr-') && Array.isArray(u.recovery_codes)) {
+    const h = createHash('sha256').update(c).digest('hex');
+    const rc = u.recovery_codes.find(r => !r.used && r.hash === h);
+    if (rc) { rc.used = true; return 'recovery'; }
+  }
+  return null;
+}
+
+// Break-glass: strip 2FA + recovery codes from a user. Local file access
+// is already the authority, so this needs no session - it's for lockouts.
+export function clear2fa(tree, userId) {
+  const u = tree.users[userId];
+  if (!u) fail(`unknown user '${userId}'`);
+  delete u.two_factor;
+  delete u.recovery_codes;
+  return { user_id: userId, two_factor: 'cleared' };
 }
 
 // ---- users -----------------------------------------------------------------
@@ -589,10 +636,8 @@ export function authenticate(tree, root, { user_id, password, second_factor }) {
   if (u.status !== 'active') fail(`user '${user_id}' is ${u.status}`);
   if (u.two_factor) {
     if (u.two_factor.kind === 'totp') {
-      const ctr = verifyTotp(u.two_factor.secret_b32, second_factor,
-        Date.now(), u.two_factor.last_counter ?? null);
-      if (ctr === null) fail('second factor required or invalid');
-      u.two_factor.last_counter = ctr;
+      if (consumeSecondFactor(u, second_factor) === null)
+        fail('second factor required or invalid');
     } else {
       fail(`second factor provider '${u.two_factor.kind}' not yet wired`);
     }
@@ -751,10 +796,8 @@ export function checkout(tree, root, token, projectId, { ttlMs = 4 * 60 * 60 * 1
     if (proj && proj.require_2fa) {
       if (!user.two_factor)
         fail(`project '${projectId}' requires two-factor enrollment first`);
-      const ctr = verifyTotp(user.two_factor.secret_b32, second_factor,
-        Date.now(), user.two_factor.last_counter ?? null);
-      if (ctr === null) fail('project checkout requires fresh second factor');
-      user.two_factor.last_counter = ctr;
+      if (consumeSecondFactor(user, second_factor) === null)
+        fail('project checkout requires fresh second factor');
     }
     if (!canAccessProject(fresh, user, projectId)) {
       signedAudit(root, { actor: user.user_id, action: 'checkout-denied', target: projectId });

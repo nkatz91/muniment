@@ -16,6 +16,10 @@
 //   node qtr.mjs probe <dir>               workability probe (imported copy)
 //   node qtr.mjs anchor [--publish <url>]  sign + record (+ publish) chain-head attestation
 //   node qtr.mjs keys [--delivery | --encrypt --key-pass <pw> | --release --key-pass <pw>]
+//   node qtr.mjs activate <serial>           bind a quittary.dev pack serial to this tree
+//   node qtr.mjs backup <file> -p <pw>       encrypted state archive (keys + tree + registry)
+//   node qtr.mjs restore <file> -p <pw>      restore a backup archive
+//   node qtr.mjs tree 2fa [user] -u u -p pw  enroll TOTP + print recovery codes
 //   node qtr.mjs sink [--port n] [--state dir] [--seed json]  licensing service (anchors+grants+holders)
 //   node qtr.mjs test                      run the full suite
 
@@ -61,7 +65,9 @@ async function authenticateUser(tree, root) {
   const user = flag('-u') || flag('--user');
   const pw = flag('-p') || flag('--password');
   if (!user || !pw) fail('checkout needs -u <user> -p <password>');
-  return authenticate(tree, root, { user_id: user, password: pw });
+  return authenticate(tree, root, {
+    user_id: user, password: pw, second_factor: flag('--totp'),
+  });
 }
 
 switch (cmd) {
@@ -110,7 +116,7 @@ switch (cmd) {
     const sub = args[0];
     const uid = args[1];
     const projs = flag('--projects') ? flag('--projects').split(',') : [];
-    if (!sub) fail('usage: qtr tree <roster|users|projects|register|set-state|invite|redeem|rescind|grant|revoke|master|remove|assign|unassign|set-admin|passwd> ... [-u u -p pw]');
+    if (!sub) fail('usage: qtr tree <roster|users|projects|register|set-state|invite|redeem|rescind|grant|revoke|master|remove|assign|unassign|set-admin|2fa|passwd> ... [-u u -p pw]');
     if (sub === 'roster') { out(t.roster(tree, ROOT)); break; }
     if (sub === 'users') {
       out({ users: Object.values(tree.users).map((u) => ({
@@ -133,14 +139,31 @@ switch (cmd) {
     }
     if (sub === 'passwd') {
       // Lockout recovery: local file authority, no session required.
-      // qtr tree passwd <user-id> <new-password>
-      const npw = args[2] || flag('-p') || flag('--password');
-      if (!uid || !npw) fail('usage: qtr tree passwd <user-id> <new-password>');
-      out(t.setUserPassword(tree, { user_id: uid, password: npw }));
+      // qtr tree passwd <user-id> [new-password] [--clear-2fa]
+      const pwArg = args[2] && !args[2].startsWith('-') ? args[2] : null;
+      const npw = pwArg || flag('-p') || flag('--password');
+      const clr = has('--clear-2fa');
+      if (!uid || (!npw && !clr)) fail('usage: qtr tree passwd <user-id> [new-password] [--clear-2fa]');
+      const res = {};
+      if (npw) Object.assign(res, t.setUserPassword(tree, { user_id: uid, password: npw }));
+      if (clr) Object.assign(res, t.clear2fa(tree, uid));
+      out(res);
       t.saveTree(tree, ROOT);
       break;
     }
     const token = await authenticateUser(tree, ROOT);
+    if (sub === '2fa') {
+      // Self-enrollment: qtr tree 2fa [user-id] -u <user> -p <pw>
+      // Enrolling another user requires top clearance.
+      const { verifySession, isTop } = await treeModules();
+      const { user: actor } = verifySession(tree, token);
+      const target = uid || actor.user_id;
+      if (target !== actor.user_id && !isTop(actor))
+        fail('only owner/master can enroll another user in 2fa');
+      out(t.enroll2fa(tree, target));
+      t.saveTree(tree, ROOT);
+      break;
+    }
     if (sub === 'projects') {
       // grouped collections: proposed/active/finished/canceled/archived
       out(t.listProjectsByLifecycle(tree, ROOT, token));
@@ -663,8 +686,63 @@ switch (cmd) {
     break;
   }
 
+  case 'activate': {
+    // qtr activate qtl_xxxxxxxx-xxxx-xxxx
+    // Records the pack serial on this tree; every grant minted afterwards
+    // carries it. Best-effort verification against quittary.dev - offline
+    // records unverified (attribution, not DRM).
+    const { recordPurchase } = await import('./src/qtr-license.mjs');
+    const serial = args[0];
+    if (!serial || !/^qtl_[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}$/i.test(serial))
+      fail('usage: qtr activate qtl_xxxxxxxx-xxxx-xxxx');
+    const base = (flag('--registry') || 'https://quittary.dev').replace(/\/$/, '');
+    let verified = false, txn_id = null, note = null;
+    try {
+      const res = await fetch(`${base}/api/license?serial=${encodeURIComponent(serial)}`,
+        { signal: AbortSignal.timeout(5000) });
+      if (res.ok) {
+        const d = await res.json();
+        verified = true; txn_id = d.txn_id ?? null;
+      } else if (res.status === 404) {
+        fail('serial not recognized - check the code from your purchase email/page');
+      } else {
+        note = `verify endpoint returned HTTP ${res.status}`;
+      }
+    } catch (e) {
+      if (/^qtr:/.test(e.message)) throw e;
+      note = `verify endpoint unreachable - recorded unverified`;
+    }
+    out({ purchase: recordPurchase(ROOT, { serial, verified, txn_id }), note });
+    break;
+  }
+
+  case 'backup': {
+    // qtr backup <outfile> -p <passphrase>
+    const { createBackup } = await import('./src/qtr-backup.mjs');
+    const outfile = args[0];
+    const pw = flag('-p') || flag('--password') || process.env.QUITTARY_KEY_PASSPHRASE;
+    if (!outfile || !pw) fail('usage: qtr backup <outfile> -p <passphrase>');
+    const b = createBackup(ROOT, pw);
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(resolve(outfile), JSON.stringify(b, null, 2) + '\n', 'utf8');
+    out({ wrote: resolve(outfile), files: b.file_count });
+    break;
+  }
+
+  case 'restore': {
+    // qtr restore <backup-file> -p <passphrase> [--to <dir>]
+    const { restoreBackup } = await import('./src/qtr-backup.mjs');
+    const infile = args[0];
+    const pw = flag('-p') || flag('--password') || process.env.QUITTARY_KEY_PASSPHRASE;
+    if (!infile || !pw) fail('usage: qtr restore <backup-file> -p <passphrase> [--to <dir>]');
+    const { readFileSync } = await import('node:fs');
+    const dest = flag('--to') ? resolve(flag('--to')) : ROOT;
+    out(restoreBackup(JSON.parse(readFileSync(resolve(infile), 'utf8')), dest, pw));
+    break;
+  }
+
   case 'grant': {
-    const { issueGrant } = await import('./src/qtr-license.mjs');
+    const { issueGrant, loadPurchase } = await import('./src/qtr-license.mjs');
     const { loadLicensorKeys } = await import('./src/qtr-scope.mjs');
     const { loadRegistry } = await import('./src/qtr-identity.mjs');
     const licenseeId = args[0];
@@ -685,6 +763,7 @@ switch (cmd) {
       rights: flag('--rights') ? flag('--rights').split(',') : undefined,
       ttl_ms: flag('--ttl') ? Number(flag('--ttl')) : undefined,
       registry_url: registryUrl,
+      pack_serial: loadPurchase(ROOT)?.serial ?? null,
     });
     if (registryUrl) {
       try {
@@ -709,7 +788,7 @@ switch (cmd) {
     // it in a signed bundle, and emit everything the receiver needs -
     // bundle + signer pubkey + exact pin instructions.
     const { exportBundle } = await import('./src/qtr-bundle.mjs');
-    const { issueGrant } = await import('./src/qtr-license.mjs');
+    const { issueGrant, loadPurchase } = await import('./src/qtr-license.mjs');
     const { loadLicensorKeys } = await import('./src/qtr-scope.mjs');
     const { loadRegistry } = await import('./src/qtr-identity.mjs');
     const { readFileSync } = await import('node:fs');
@@ -732,6 +811,7 @@ switch (cmd) {
       rights: flag('--rights') ? flag('--rights').split(',') : undefined,
       ttl_ms: flag('--ttl') ? Number(flag('--ttl')) : undefined,
       registry_url: registryUrl,
+      pack_serial: loadPurchase(ROOT)?.serial ?? null,
     });
     const { bundle, findings } = exportBundle(ROOT, {
       includeContent: has('--content'), license: grant, keyPass: flag('--key-pass'),

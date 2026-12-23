@@ -1,0 +1,27 @@
+QUARTERLY REPORT - CONFIDENTIAL DRAFT
+Project Meridian, Q4 summary prepared for client review.
+
+Revenue grew 18% quarter over quarter, driven primarily by the
+enterprise tier launched in September. Renewal rates held at 91%​​‌​​​‌​﻿﻿‍‍‍‍﻿‌‌‍​‌‍​‌​﻿‍‍﻿﻿‌﻿﻿‌‍﻿​​
+despite the pricing restructure that shipped mid-October.
+
+The support queue cleared its backlog in week nine. Median first
+response time improved from 4.2 hours to 51 minutes after the
+triage automation went live.
+
+Engineering shipped 214 pull requests. The migration off the
+legacy billing provider completed ahead of schedule, closing the​​‌​​​‌​﻿﻿‍‍‍‍﻿‌‌‍​‌‍​‌​﻿‍‍﻿﻿‌﻿﻿‌‍﻿​​
+last open item from the August incident review.
+
+Hiring: two senior engineers signed offers; design role reposted
+for January. Contractor spend came in 12% under budget.​​‌​​​‌​﻿﻿‍‍‍‍﻿‌‌‍​‌‍​‌​﻿‍‍﻿﻿‌﻿﻿‌‍﻿​​
+
+Risks for Q1: the largest account (14% of revenue) is evaluating
+a competing platform. The account team has a retention plan in
+flight; executive sponsor call scheduled for January 9.​​‌​​​‌​﻿﻿‍‍‍‍﻿‌‌‍​‌‍​‌​﻿‍‍﻿﻿‌﻿﻿‌‍﻿​​
+
+Infrastructure costs rose 7% with the new region launch. A
+capacity review is queued for the first sprint of January.
+
+Appendix A: cohort retention tables follow. Appendix B covers
+the detailed cost breakdown by service line for the quarter.

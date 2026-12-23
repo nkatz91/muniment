@@ -8,6 +8,19 @@ what should happen next.
 
 No cloud. No telemetry. No dependencies beyond Node 22+.
 
+## Try it — name a leaker in 90 seconds
+
+```bash
+npm install -g quittary
+cd demo
+qtr verify-suspect leaked-report.txt
+```
+
+The kit in [`demo/`](demo/DEMO.md) contains a real marked copy pulled from
+a signed traveler — `verify-suspect` decodes its invisible watermark and
+scores it against the delivery registry, naming the recipient it was
+licensed to. Edit the file first; attribution survives.
+
 ## Why it exists
 
 "New chat" is not a valid entry point for serious agent work. A fresh
