@@ -250,3 +250,35 @@ for quittary/scindent; confirm via TESS/official search at filing time
 receipt-semantics on-brand, no surface conflicts, natural CLI (`qtr`)
 and extension (`.qtb`). scindent as runner-up if the split-indent
 story beats pronounceability for you.
+
+## Final clearance: QUITTARY — DECIDED (2026-12-22)
+
+User accepted quittary pending this exhaustive pass. Result: **clean
+on every surface checked.**
+
+- **Package registries:** npm `quittary` FREE, `@quittary/*` scope
+  FREE, PyPI FREE, crates.io FREE.
+- **GitHub:** `github.com/quittary` FREE; zero repos named quittary.
+- **Domains (authoritative RDAP or DNS-NS):** `.dev` FREE, `.io` FREE,
+  `.com` FREE, `.app` FREE, `.co` FREE, `.net` FREE, `.org` FREE,
+  `.tools` FREE; `.ai` + `.sh` no NS (likely free, confirm at checkout).
+  Every surface ownable including .com — rare for a coined mark.
+- **USPTO/WIPO (class 9+42 relevant):** no QUITTARY marks exist.
+  Nearest neighbors screened for confusion: QUIDARY (class 7, lawn
+  equipment — registered, unrelated), QUTTERY (hair salon, abandoned
+  2019), WUTTARY (kitchenware), QUILITY (insurance). No software marks
+  in the quit-*/-tary space. WITNESSMARK-style adjacency: none.
+- **Web presence:** zero products/companies anywhere; the only natural
+  hit is a French rugby player's surname (irrelevant class).
+- **Semantics confirmed:** root `quittance` = "a document certifying
+  discharge from a debt or obligation; a receipt" (Collins, Webster's,
+  Shakespeare usage). Receipt semantics = on-brand; the -ary suffix
+  keeps the evidence-register the original muniment pick had.
+- **Shape:** `quittary` product, `qtr` binary, `.qtb` bundle.
+  Residual risks: mild "quitter-y" misread on first sight; Q-heavy
+  word occasionally misheard as "quidary"/"quitter" in speech —
+  cosmetic, not blocking.
+
+Remaining diligence (not blockers): file class 9 + 42 USPTO
+application at/after first use; do a formal TESS/attorney screen
+before spending real filing money.
