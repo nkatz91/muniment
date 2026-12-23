@@ -1,8 +1,7 @@
 {
   "name": "quittary",
   "version": "0.1.0",
-  "private": true,
-  "description": "Portable, verifiable project context: signed bundles, gated imports, admin tree, recovery reports",
+  "description": "Signed, sealed deliverables with invisible per-recipient marks - if a copy leaks, prove where it came from. Attribution, not DRM.",
   "type": "module",
   "bin": {
     "qtr": "./qtr.mjs"
@@ -10,6 +9,38 @@
   "engines": {
     "node": ">=22"
   },
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Nathan Katz",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nkatz91/quittary.git"
+  },
+  "bugs": "https://github.com/nkatz91/quittary/issues",
+  "homepage": "https://quittary.dev",
+  "keywords": [
+    "watermarking",
+    "fingerprinting",
+    "deliverables",
+    "audit-log",
+    "ed25519",
+    "attribution",
+    "licensing",
+    "freelance",
+    "source-available"
+  ],
+  "files": [
+    "qtr.mjs",
+    "quittary.ps1",
+    "src/",
+    "dist/",
+    "scripts/",
+    "docs/",
+    "README.md",
+    "LICENSE",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
+    "CHARTER.md"
+  ],
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "qtr": "node qtr.mjs"
