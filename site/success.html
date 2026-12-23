@@ -46,12 +46,43 @@
   </div>
 
   <h2>Your license</h2>
-  <p>Deliverable packs credit against the travelers you mint — your receipt email has the serial. Solo is unlimited for one seat while active. Manage billing or cancel anytime via the Paddle customer-portal link in that same email.</p>
+  <div class="step" id="license">
+    <span id="license-msg">Looking up your license…</span>
+    <span class="cmd" id="license-serial" style="display:none"></span>
+  </div>
+  <p>Deliverable packs credit against the travelers you mint. Solo is unlimited for one seat while active. Manage billing or cancel anytime via the Paddle customer-portal link in your receipt email.</p>
 
   <h2>Read next</h2>
   <p><a href="/howto.html">How to — the full walkthrough</a> · <a href="/about.html">About — what a traveler actually is</a> · <a href="https://github.com/quittary/quittary#readme">README</a></p>
 
   <p class="fine">Problems? <a href="mailto:support@quittary.dev">support@quittary.dev</a> — include your Paddle transaction ID. · <a href="/">quittary.dev</a></p>
 </main>
+<script>
+const txn = new URLSearchParams(location.search).get("txn");
+const msg = document.getElementById("license-msg");
+const box = document.getElementById("license-serial");
+if (!txn) {
+  msg.textContent = "Your license serial is in your Paddle receipt email.";
+} else {
+  let tries = 0;
+  const poll = async () => {
+    try {
+      const r = await fetch("/api/order?txn=" + encodeURIComponent(txn));
+      if (r.ok) {
+        const d = await r.json();
+        if (d.status === "issued") {
+          msg.textContent = "License issued — keep this somewhere safe:";
+          box.textContent = d.serial;
+          box.style.display = "block";
+          return;
+        }
+      }
+    } catch (_) {}
+    if (++tries < 15) setTimeout(poll, 2000);
+    else msg.textContent = "Still processing — your serial will also arrive by email. Reference: " + txn;
+  };
+  poll();
+}
+</script>
 </body>
 </html>

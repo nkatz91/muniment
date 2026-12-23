@@ -203,7 +203,15 @@ const PRICES = {
 let paddleReady = false;
 if (PADDLE_CLIENT_TOKEN) {
   if (PADDLE_ENV === "sandbox") Paddle.Environment.set("sandbox");
-  Paddle.Initialize({ token: PADDLE_CLIENT_TOKEN });
+  Paddle.Initialize({
+    token: PADDLE_CLIENT_TOKEN,
+    eventCallback: (e) => {
+      if (e.name === "checkout.completed") {
+        const txn = e.data?.transaction_id || e.data?.id || "";
+        location.href = "https://quittary.dev/success.html" + (txn ? "?txn=" + txn : "");
+      }
+    },
+  });
   paddleReady = true;
   enable();
 }
