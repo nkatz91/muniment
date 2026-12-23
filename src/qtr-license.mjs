@@ -1,4 +1,4 @@
-// mun-license.mjs - serialized license grants. A grant is a signed,
+// qtr-license.mjs - serialized license grants. A grant is a signed,
 // recipient-bound license record: who issued it, to whom, what rights,
 // how many holders, and when it dies. Grants travel inside bundles and
 // are accepted at import time (the accept ceremony writes state/license.json
@@ -12,14 +12,14 @@ import { createHash, sign, verify, randomBytes, createPublicKey, createPrivateKe
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { hostname } from 'node:os';
-import { canonicalize, loadProjectSigningKey } from './mun-scope.mjs';
-import { appendAudit } from './mun-audit.mjs';
+import { canonicalize, loadProjectSigningKey } from './qtr-scope.mjs';
+import { appendAudit } from './qtr-audit.mjs';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const auditPath = (root) => join(root, 'state', 'audit.jsonl');
 
 function fail(message) {
-  throw new Error(`mun-license: ${message}`);
+  throw new Error(`qtr-license: ${message}`);
 }
 
 // ---- grant issuance --------------------------------------------------------
@@ -43,7 +43,7 @@ export function issueGrant({ privatePem, key_id }, {
     fail(`unparseable expires_at '${expires_at}'`);
   const issued_at = new Date().toISOString();
   const grant = {
-    grant_id: `mng_${randomBytes(8).toString('hex')}`,
+    grant_id: `qtg_${randomBytes(8).toString('hex')}`,
     project_id,
     licensor: key_id,
     licensee: {
@@ -131,7 +131,7 @@ export async function registerHolder(root, grant, holderPrivatePem, { holder_id 
   if (grant.licensee.holder_pubkey && grant.licensee.holder_pubkey !== holderPub)
     fail('holder key does not match grant.licensee.holder_pubkey');
   const reg = {
-    schema: 'mun-register/1.0',
+    schema: 'qtr-register/1.0',
     project_id: grant.project_id, serial: grant.serial,
     // holder_id names THIS copy: machines sharing the licensee identity
     // claim separate seats.
@@ -175,7 +175,7 @@ export function assertReexportAllowed(root) {
     const reg = JSON.parse(readFileSync(join(root, 'state', 'registry.json'), 'utf8'));
     if (lic.grant.project_id !== reg.project.project_id)
       fail(`license grant is for project '${lic.grant.project_id}', not '${reg.project.project_id}'`);
-  } catch (e) { if (/^mun-license:/.test(e.message)) throw e; fail(`cannot bind license to project: ${e.message}`); }
+  } catch (e) { if (/^qtr-license:/.test(e.message)) throw e; fail(`cannot bind license to project: ${e.message}`); }
   assertGrant(lic.grant, pinned.public_pem, { right: 'redistribute' });
   return true;
 }

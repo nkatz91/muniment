@@ -1,4 +1,4 @@
-# Muniment Experiment Design
+# Quittary Experiment Design
 
 Purpose: measure how far Devin plus Gemini checkpoint review can progress on a
 local-first coordination system without ChatGPT/Codex as an operational
@@ -26,11 +26,11 @@ Kinds and required `data` fields:
 - `network_use` — `{destination, purpose}` any external network/API call.
 - `cost_action` — `{description}` any cost-bearing or potentially cost-bearing action.
 - `component_origin` — `{component, origin}` origin is `steel-derived` or
-  `iron-mun-original`; pairs with `provenance/imports.json`.
+  `iron-qtr-original`; pairs with `provenance/imports.json`.
 
 ## Rules
 
 - Entries are appended, never rewritten. Corrections are new entries.
 - Every claim in reports must cite an event kind + evidence.
-- Metrics are recorded via `src/mun-metrics.mjs`; hand-edits are allowed only
+- Metrics are recorded via `src/qtr-metrics.mjs`; hand-edits are allowed only
   for `intervention`/`blocked_idle` events the agent cannot log itself.

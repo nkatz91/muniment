@@ -1,4 +1,4 @@
-// mun-tree.mjs - the admin tree: users (humans AND models), two-gate
+// qtr-tree.mjs - the admin tree: users (humans AND models), two-gate
 // authentication, project ACLs, and checkouts. All state is file-backed;
 // credentials are salted hashes at rest; session tokens are stored hashed.
 // Spec: docs/admin-tree.md
@@ -11,13 +11,13 @@ import { join, dirname } from 'node:path';
 import {
   pbkdf2Sync, randomBytes, createHash, timingSafeEqual, createHmac,
 } from 'node:crypto';
-import { SLUG_PATTERN } from './mun-identity.mjs';
-import { appendAudit } from './mun-audit.mjs';
-import { loadProjectSigningKey } from './mun-scope.mjs';
-import { validateToolList } from './mun-locker.mjs';
-import { TIERS, verifyFiles } from './mun-files.mjs';
-import { enforceDisclosureCap } from './mun-disclosure.mjs';
-import { recordVerdict } from './mun-trust.mjs';
+import { SLUG_PATTERN } from './qtr-identity.mjs';
+import { appendAudit } from './qtr-audit.mjs';
+import { loadProjectSigningKey } from './qtr-scope.mjs';
+import { validateToolList } from './qtr-locker.mjs';
+import { TIERS, verifyFiles } from './qtr-files.mjs';
+import { enforceDisclosureCap } from './qtr-disclosure.mjs';
+import { recordVerdict } from './qtr-trust.mjs';
 
 export const TREE_SCHEMA = 'tree/2.0';
 // Five-level ladder: admin is PROJECT-SCOPED (user.admin_scope lists the
@@ -45,7 +45,7 @@ export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const PBKDF2 = { iterations: 120000, keylen: 32, digest: 'sha256' };
 
 function fail(message) {
-  throw new Error(`mun-tree: ${message}`);
+  throw new Error(`qtr-tree: ${message}`);
 }
 
 function treePath(root) { return join(root, 'state', 'tree.json'); }
@@ -298,7 +298,7 @@ export function enroll2fa(tree, userId) {
   }
   if (bits) enc += B32[(val << (5 - bits)) & 31];
   u.two_factor = { kind: 'totp', secret_b32: enc, enrolled_at: new Date().toISOString() };
-  return { secret: enc, uri: `otpauth://totp/muniment:${userId}?secret=${enc}&issuer=muniment` };
+  return { secret: enc, uri: `otpauth://totp/quittary:${userId}?secret=${enc}&issuer=quittary` };
 }
 
 // ---- users -----------------------------------------------------------------
@@ -497,7 +497,7 @@ export function issueInvite(tree, root, adminToken, { user_id, kind = 'human', c
   for (const p of projects) {
     if (!tree.projects[p]) fail(`unknown project '${p}'`);
   }
-  const token = `mni_${randomBytes(24).toString('hex')}`;
+  const token = `qti_${randomBytes(24).toString('hex')}`;
   tree.invites[tokenHash(token)] = {
     user_id, kind, clearance, projects,
     issued_at: new Date().toISOString(),
@@ -587,7 +587,7 @@ export function authenticate(tree, root, { user_id, password, second_factor }) {
       fail(`second factor provider '${u.two_factor.kind}' not yet wired`);
     }
   }
-  const token = `mnt_${randomBytes(24).toString('hex')}`;
+  const token = `qts_${randomBytes(24).toString('hex')}`;
   tree.sessions[tokenHash(token)] = {
     user_id, issued_at: new Date().toISOString(),
     expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
@@ -759,7 +759,7 @@ export function checkout(tree, root, token, projectId, { ttlMs = 4 * 60 * 60 * 1
     }
     if (p.state === 'checked-out' && p.checked_out_by !== user.user_id)
       fail(`project '${projectId}' is checked out by '${p.checked_out_by}'`);
-    const coToken = `mnc_${randomBytes(24).toString('hex')}`;
+    const coToken = `qtc_${randomBytes(24).toString('hex')}`;
     const now = new Date();
     p.state = 'checked-out';
     p.checked_out_by = user.user_id;
@@ -839,7 +839,7 @@ export function checkin(tree, root, coToken, { sessionToken = null } = {}) {
     if (co.expires_at && Date.now() > Date.parse(co.expires_at))
       fail('checkout expired - it has been (or will be) swept');
     // When a session is supplied (HTTP endpoint), the caller must BE the
-    // checkout owner - a leaked mnc_ token alone is not enough there.
+    // checkout owner - a leaked qtc_ token alone is not enough there.
     if (sessionToken) {
       const { user } = verifySession(fresh, sessionToken);
       if (user.user_id !== co.user_id)

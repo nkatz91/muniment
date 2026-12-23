@@ -1,6 +1,6 @@
-# Muniment Charter
+# Quittary Charter
 
-Muniment is a production-oriented, local-first agent coordination and
+Quittary is a production-oriented, local-first agent coordination and
 project-context system built by Devin on SUPERCOMPUETOR (owner: Nate).
 
 ## Purpose
@@ -24,12 +24,12 @@ starting dependency).
 
 ## Boundaries
 
-- Project root: `C:\Games\vodka-run\muniment`. All writes stay inside it.
+- Project root: `C:\Games\vodka-run\Quittary`. All writes stay inside it.
 - Steel Trap lives at `C:\Games\vodka-run\agent-bridge` and is never read,
   executed, imported, or depended on at runtime. Generic project-neutral code
   may be duplicated only as documented in `provenance/imports.json` and is
   tracked separately in experiment metrics (`steel-derived` vs
-  `iron-mun-original`). The Steel Trap visibility slice is unreviewed and
+  `iron-qtr-original`). The Steel Trap visibility slice is unreviewed and
   must not be copied.
 - No ChatGPT, Codex, Codex ACP, OpenAI review threads, or shared ChatGPT
   conversations in the execution or review loop.

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// mun-verify.mjs - standalone Muniment imported-copy verifier. Zero
+// qtr-verify.mjs - standalone quittary imported-copy verifier. Zero
 // dependencies, Node 18+ stdlib only. Audits a restored project root and
 // reports whether context survived the transfer intact.
 //
-//   node mun-verify.mjs <project-root>
+//   node qtr-verify.mjs <project-root>
 //
 // Checks: file manifest hashes, audit hash chain, event stream parseability,
 // registry coherence + resolvable next action, ACL sanity (users present,
@@ -31,7 +31,7 @@ const auditHash = (e) => sha256(canonicalize({
 const SECRET_RE = /(private_key|password_hash|totp_secret|two_factor.*secret|BEGIN .*PRIVATE)/i;
 
 const root = resolve(process.argv[2] || '.');
-if (!existsSync(root)) { console.error(`mun-verify: no such dir: ${root}`); process.exit(1); }
+if (!existsSync(root)) { console.error(`qtr-verify: no such dir: ${root}`); process.exit(1); }
 
 const results = [];
 const check = (name, ok, detail) => { results.push({ name, ok, detail }); console.log(`${ok ? '  ok ' : '  BAD'} ${name}: ${detail}`); };

@@ -1,4 +1,4 @@
-// mun-files.mjs - per-project file inventory: the tree knows which files
+// qtr-files.mjs - per-project file inventory: the tree knows which files
 // belong to each project, by content hash. Verification reports changed,
 // missing, and unexpected files.
 
@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 // locations that must never enter a manifest at any tier.
 const ALWAYS_EXCLUDE = new Set([
   'node_modules', '.git', 'state',
-  '.ssh', '.aws', '.gnupg', '.azure', '.config\\gcloud', 'secrets', '.giant', '.mun',
+  '.ssh', '.aws', '.gnupg', '.azure', '.config\\gcloud', 'secrets', '.giant', '.qtr',
 ]);
 // Secret-shaped names: env files, key/cert material, ssh private keys.
 const SECRET_NAME_RE = /^\.env|\.(pem|key|p12|pfx|jks|keystore|asc)$|^id_(rsa|ed25519|ecdsa|dsa)/i;

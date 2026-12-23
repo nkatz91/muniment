@@ -1,12 +1,12 @@
-// init-state.mjs - one-shot Muniment state initializer.
+// init-state.mjs - one-shot quittary state initializer.
 // Creates state/registry.json (fails if it already exists) and logs the
 // milestone-1 metrics entries. Run from the project root:
 //   node scripts/init-state.mjs
 
 import { existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { createRegistry, saveRegistry } from '../src/mun-identity.mjs';
-import { recordMetric } from '../src/mun-metrics.mjs';
+import { createRegistry, saveRegistry } from '../src/qtr-identity.mjs';
+import { recordMetric } from '../src/qtr-metrics.mjs';
 
 const root = resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 const registryPath = join(root, 'state', 'registry.json');

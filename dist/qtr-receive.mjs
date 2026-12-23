@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// mun-receive.mjs - standalone Muniment bundle receiver. Zero
+// qtr-receive.mjs - standalone quittary bundle receiver. Zero
 // dependencies, Node 18+ stdlib only. Verifies and unpacks a signed
-// .mnb.json bundle on a machine that has never seen the project.
+// .qtb.json bundle on a machine that has never seen the project.
 //
-//   node mun-receive.mjs <bundle.mnb.json> <target-dir> [--pin <key_id> --pubkey <pem-file>] [--confirm]
+//   node qtr-receive.mjs <bundle.qtb.json> <target-dir> [--pin <key_id> --pubkey <pem-file>] [--confirm]
 //
 // Flow: verify checksums -> verify Ed25519 signature -> require pinned
 // signer key (out-of-band trust) -> require --confirm -> unseal -> validate
@@ -20,8 +20,10 @@ import {
   diffieHellman, hkdfSync, createDecipheriv,
 } from 'node:crypto';
 
-const BUNDLE_FORMAT = 'muniment-bundle/1.0';
-const fail = (m) => { console.error(`mun-receive: ${m}`); process.exit(1); };
+const BUNDLE_FORMAT = 'quittary-bundle/1.0';
+const LEGACY_BUNDLE_FORMAT = 'muniment-bundle/1.0';
+const SEAL_INFOS = ['quittary-seal/1.0', 'muniment-seal/1.0'];
+const fail = (m) => { console.error(`qtr-receive: ${m}`); process.exit(1); };
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
 function canonicalize(v) {
@@ -32,7 +34,7 @@ function canonicalize(v) {
 }
 
 const [bundlePath, targetArg, ...flags] = process.argv.slice(2);
-if (!bundlePath || !targetArg) fail('usage: node mun-receive.mjs <bundle> <target-dir> [--pin k --pubkey f] [--delivery-key pem] [--holder-key pem] [--confirm]');
+if (!bundlePath || !targetArg) fail('usage: node qtr-receive.mjs <bundle> <target-dir> [--pin k --pubkey f] [--delivery-key pem] [--holder-key pem] [--confirm]');
 const targetRoot = resolve(targetArg);
 const wantConfirm = flags.includes('--confirm');
 const pinIdx = flags.indexOf('--pin');
@@ -51,22 +53,27 @@ function openSealed(sealed, privatePem) {
   try {
     secret = diffieHellman({ privateKey: createPrivateKey(privatePem), publicKey: ephPub });
   } catch (e) { fail(`ECDH failed - wrong delivery key? (${e.message})`); }
-  const key = Buffer.from(hkdfSync('sha256', secret,
-    Buffer.from(sealed.salt, 'base64'), 'muniment-seal/1.0', 32));
   const tag = Buffer.from(sealed.tag, 'base64');
   if (tag.length !== 16) fail('seal auth tag is not 128-bit - refusing');
-  try {
-    const d = createDecipheriv('aes-256-gcm', key, Buffer.from(sealed.nonce, 'base64'), { authTagLength: 16 });
-    d.setAuthTag(tag);
-    return JSON.parse(Buffer.concat([d.update(Buffer.from(sealed.data, 'base64')), d.final()]).toString('utf8'));
-  } catch { fail('decryption failed - ciphertext tampered or wrong delivery key'); }
+  // Older seals used the muniment-era HKDF info string - try both.
+  for (const info of SEAL_INFOS) {
+    const key = Buffer.from(hkdfSync('sha256', secret,
+      Buffer.from(sealed.salt, 'base64'), info, 32));
+    try {
+      const d = createDecipheriv('aes-256-gcm', key, Buffer.from(sealed.nonce, 'base64'), { authTagLength: 16 });
+      d.setAuthTag(tag);
+      return JSON.parse(Buffer.concat([d.update(Buffer.from(sealed.data, 'base64')), d.final()]).toString('utf8'));
+    } catch { /* try the next era's info */ }
+  }
+  fail('decryption failed - ciphertext tampered or wrong delivery key');
 }
 
 // --- read + structural checks ------------------------------------------------
 let body;
 try { body = JSON.parse(readFileSync(bundlePath, 'utf8')); }
 catch (e) { fail(`cannot read bundle: ${e.message}`); }
-if (body.format !== BUNDLE_FORMAT) fail(`unsupported format '${body.format}'`);
+if (body.format !== BUNDLE_FORMAT && body.format !== LEGACY_BUNDLE_FORMAT)
+  fail(`unsupported format '${body.format}'`);
 if (!body.sections || typeof body.sections !== 'object'
     || !body.checksums || typeof body.checksums !== 'object')
   fail('bundle is missing sections or checksums');
@@ -88,7 +95,7 @@ for (const [k, want] of Object.entries(body.checksums || {})) {
     fail(`checksum mismatch in section '${k}' - tampered`);
 }
 const payload = canonicalize({
-  format: BUNDLE_FORMAT, checksums: body.checksums, exported_at: body.exported_at,
+  format: body.format, checksums: body.checksums, exported_at: body.exported_at,
   project_id: body.project_id, signer: body.signer,
 });
 if (!verify(null, Buffer.from(payload), body.signer.public_pem, Buffer.from(body.signature, 'hex')))
@@ -258,7 +265,7 @@ if (grant && grant.registry_url) {
       console.log(`registry ${regUrl.hostname} is not https - registration skipped, copy runs unattested`);
     else {
     const reg = {
-      schema: 'mun-register/1.0',
+      schema: 'qtr-register/1.0',
       project_id: grant.project_id, serial: grant.serial,
       // holder_id names THIS copy: machines sharing the licensee delivery
       // key claim separate seats. hostname is the human-readable handle.

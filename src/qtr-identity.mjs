@@ -1,4 +1,4 @@
-// mun-identity.mjs - Muniment project identity, task records, and
+// qtr-identity.mjs - quittary project identity, task records, and
 // bounded status transitions. Node builtins only; local files only.
 
 import { readFileSync, writeFileSync, renameSync, mkdirSync, openSync, writeSync, closeSync, rmSync } from 'node:fs';
@@ -29,7 +29,7 @@ export const TRANSITIONS = new Map([
 ]);
 
 function fail(message) {
-  throw new Error(`mun-identity: ${message}`);
+  throw new Error(`qtr-identity: ${message}`);
 }
 
 export function validateSlug(value, field = 'id') {

@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, rmSync as rm } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { scanProjectFiles, verifyFiles } from '../src/mun-files.mjs';
+import { scanProjectFiles, verifyFiles } from '../src/qtr-files.mjs';
 
 function proj() {
-  const dir = mkdtempSync(join(tmpdir(), 'mun-files-'));
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-files-'));
   mkdirSync(join(dir, 'src'), { recursive: true });
   writeFileSync(join(dir, 'src', 'a.mjs'), 'const a = 1;\n');
   writeFileSync(join(dir, 'README.md'), '# hi\n');

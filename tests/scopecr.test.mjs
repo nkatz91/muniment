@@ -6,23 +6,23 @@ import { join } from 'node:path';
 import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, assignProject,
-} from '../src/mun-tree.mjs';
+} from '../src/qtr-tree.mjs';
 import {
   createScopeManifest, signManifest, ensureProjectKeys, loadProjectSigningKey,
-} from '../src/mun-scope.mjs';
-import { createRegistry, saveRegistry, loadRegistry } from '../src/mun-identity.mjs';
+} from '../src/qtr-scope.mjs';
+import { createRegistry, saveRegistry, loadRegistry } from '../src/qtr-identity.mjs';
 import {
   submitScopeChange, decideScopeChange, listScopeRequests, clearReeval,
-} from '../src/mun-scopecr.mjs';
-import { setDeliverables, setRunPolicy, runPass } from '../src/mun-run.mjs';
-import { reportOutcome } from '../src/mun-coordinator.mjs';
+} from '../src/qtr-scopecr.mjs';
+import { setDeliverables, setRunPolicy, runPass } from '../src/qtr-run.mjs';
+import { reportOutcome } from '../src/qtr-coordinator.mjs';
 import { writeFileSync, readFileSync } from 'node:fs';
-import { verifyAudit } from '../src/mun-audit.mjs';
+import { verifyAudit } from '../src/qtr-audit.mjs';
 
 const APW = 'admin-' + 'pw-123';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'mun-scr-'));
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-scr-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const tree = createTree({ adminId: 'nate', adminPassword: APW });
   addUser(tree, { user_id: 'boss', kind: 'human', password: 'b-pw', clearance: 'admin' });

@@ -6,16 +6,16 @@ import { join } from 'node:path';
 import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, assignProject,
-} from '../src/mun-tree.mjs';
+} from '../src/qtr-tree.mjs';
 import {
   addComment, moderateComment, listComments, moderationQueue,
-} from '../src/mun-comments.mjs';
-import { verifyAudit } from '../src/mun-audit.mjs';
+} from '../src/qtr-comments.mjs';
+import { verifyAudit } from '../src/qtr-audit.mjs';
 
 const APW = 'admin-' + 'pw-123';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'mun-comments-'));
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-comments-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const tree = createTree({ adminId: 'nate', adminPassword: APW });
   addUser(tree, { user_id: 'worker', kind: 'human', password: 'w-pw', clearance: 'operator' });

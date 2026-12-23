@@ -1,4 +1,4 @@
-// mun-performance.mjs - employee/agent performance records, interface v1.
+// qtr-performance.mjs - employee/agent performance records, interface v1.
 // MANAGER-ONLY by construction: every entry point requires the
 // 'performance-view' capability (or admin/top), and a subject can never
 // read their own record - evaluations are written about people, not for
@@ -17,15 +17,15 @@
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readAudit } from './mun-audit.mjs';
-import { replay } from './mun-events.mjs';
-import { trustScore } from './mun-trust.mjs';
+import { readAudit } from './qtr-audit.mjs';
+import { replay } from './qtr-events.mjs';
+import { trustScore } from './qtr-trust.mjs';
 import {
   verifySession, isTop, isAdminFor, canDo, treeAudit, saveTree,
-} from './mun-tree.mjs';
+} from './qtr-tree.mjs';
 
 function fail(message) {
-  throw new Error(`mun-performance: ${message}`);
+  throw new Error(`qtr-performance: ${message}`);
 }
 
 const TERMINAL_KINDS = new Set(['completed', 'blocked', 'decision', 'review', 'failed', 'verdict']);

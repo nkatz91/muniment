@@ -11,7 +11,7 @@ jobs:
     container: semgrep/semgrep:latest
     steps:
       - uses: actions/checkout@v4
-      - run: semgrep scan --config p/javascript --config p/nodejs --error src/ dist/ scripts/ mun.mjs
+      - run: semgrep scan --config p/javascript --config p/nodejs --error src/ dist/ scripts/ qtr.mjs
 
   gitleaks:
     runs-on: ubuntu-latest

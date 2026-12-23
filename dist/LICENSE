@@ -3,8 +3,8 @@ Apache License
                         http://www.apache.org/licenses/
 
    The contents of this directory — the standalone, zero-dependency
-   receiver/verifier tools (mun-receive.mjs, mun-verify.mjs,
-   mun-probe.mjs, mun-sink.mjs) — are licensed under the Apache License,
+   receiver/verifier tools (qtr-receive.mjs, qtr-verify.mjs,
+   qtr-probe.mjs, qtr-sink.mjs) — are licensed under the Apache License,
    Version 2.0. Recipients of protected deliverables may use, copy,
    and distribute these tools freely, forever.
 

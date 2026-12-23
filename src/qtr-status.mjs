@@ -1,8 +1,8 @@
-// mun-status.mjs - safe fixed-label English summaries of handoff events.
+// qtr-status.mjs - safe fixed-label English summaries of handoff events.
 // Deterministic; echoes only fixed labels, source names, task slugs and
 // timestamps - never refs or freeform text.
 
-import { EVENT_KINDS, EVENT_SOURCES, REF_PATTERN } from './mun-events.mjs';
+import { EVENT_KINDS, EVENT_SOURCES, REF_PATTERN } from './qtr-events.mjs';
 
 const SOURCE_LABELS = new Map([
   ['devin', 'Devin'],
@@ -71,6 +71,6 @@ export function summarize(rows, limit = 5) {
 
 export function nextAction(rows) {
   const lines = summarize(rows, 1);
-  if (!lines.length) return 'No Muniment handoff events recorded.';
+  if (!lines.length) return 'No quittary handoff events recorded.';
   return lines[0];
 }

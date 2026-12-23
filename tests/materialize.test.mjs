@@ -6,20 +6,20 @@ import { join } from 'node:path';
 import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, assignProject, grantCap, enroll2fa, totpNow,
-} from '../src/mun-tree.mjs';
-import { declareLockerTool, decideLockerTool } from '../src/mun-locker-gov.mjs';
+} from '../src/qtr-tree.mjs';
+import { declareLockerTool, decideLockerTool } from '../src/qtr-locker-gov.mjs';
 import {
   sealMaterial, registerDeliveryKey, materialize, openGrantMaterial,
   revokeMaterial, materialGrants, ensureLockbox,
-} from '../src/mun-materialize.mjs';
-import { generateDeliveryKeypair } from '../src/mun-seal.mjs';
-import { verifyAudit } from '../src/mun-audit.mjs';
+} from '../src/qtr-materialize.mjs';
+import { generateDeliveryKeypair } from '../src/qtr-seal.mjs';
+import { verifyAudit } from '../src/qtr-audit.mjs';
 
 const APW = 'admin-' + 'pw-123';
 const SECRET = 'AKIA-fake-materialized-credential-12345';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'mun-mat-'));
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-mat-'));
   mkdirSync(join(dir, 'state', 'keys'), { recursive: true });
   const tree = createTree({ adminId: 'nate', adminPassword: APW });
   addUser(tree, { user_id: 'worker', kind: 'human', password: 'w-pw', clearance: 'operator' });

@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
   makeEvent, emitEvent, replay, validateEventRow, contentRef, REF_PATTERN,
-} from '../src/mun-events.mjs';
+} from '../src/qtr-events.mjs';
 
 function tmp() {
-  return mkdtempSync(join(tmpdir(), 'mun-ev-'));
+  return mkdtempSync(join(tmpdir(), 'qtr-ev-'));
 }
 
 test('makeEvent builds a structured event with content ref', () => {

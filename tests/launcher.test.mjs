@@ -3,27 +3,27 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createRegistry, saveRegistry } from '../src/mun-identity.mjs';
+import { createRegistry, saveRegistry } from '../src/qtr-identity.mjs';
 import {
   createLauncher, saveLauncher, loadLauncher, registerProject,
   launchThread, buildLaunchPack, buildResumePack, scanForForeign,
   flagSuspect, assertWritable, adjudicate, masterView,
-} from '../src/mun-launcher.mjs';
+} from '../src/qtr-launcher.mjs';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'mun-launch-'));
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-launch-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const reg = createRegistry({
-    projectId: 'muniment', name: 'Muniment', root: dir,
+    projectId: 'quittary', name: 'quittary', root: dir,
   });
   saveRegistry(reg, join(dir, 'state', 'registry.json'));
   const launcher = createLauncher();
   registerProject(launcher, {
-    project_id: 'muniment',
+    project_id: 'quittary',
     canonical_root: dir,
     approved_agents: ['devin-local', 'codex-acp'],
     recognition: {
-      identity_prompt: 'You are working on Muniment',
+      identity_prompt: 'You are working on quittary',
       forbidden_markers: ['agent-bridge', 'steel-trap'],
     },
   });
@@ -52,11 +52,11 @@ test('registerProject validates manifest', () => {
 test('launchThread verifies identity and emits launched event', () => {
   const { dir, launcher } = setup();
   try {
-    const t = launchThread(launcher, dir, 'muniment', 'devin-local');
+    const t = launchThread(launcher, dir, 'quittary', 'devin-local');
     assert.equal(t.state, 'active');
-    assert.match(t.thread_id, /^th-muniment-/);
+    assert.match(t.thread_id, /^th-quittary-/);
     assert.throws(
-      () => launchThread(launcher, dir, 'muniment', 'evil-harness'),
+      () => launchThread(launcher, dir, 'quittary', 'evil-harness'),
       /not approved/,
     );
     const reloaded = loadLauncher(dir);
@@ -67,9 +67,9 @@ test('launchThread verifies identity and emits launched event', () => {
 test('launch pack carries identity prompt and current state', () => {
   const { dir, launcher } = setup();
   try {
-    const pack = buildLaunchPack(launcher, 'muniment');
-    assert.equal(pack.project_id, 'muniment');
-    assert.equal(pack.identity_prompt, 'You are working on Muniment');
+    const pack = buildLaunchPack(launcher, 'quittary');
+    assert.equal(pack.project_id, 'quittary');
+    assert.equal(pack.identity_prompt, 'You are working on quittary');
     assert.ok(pack.current);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
@@ -77,7 +77,7 @@ test('launch pack carries identity prompt and current state', () => {
 test('resume pack returns only delta since last event', () => {
   const { dir, launcher } = setup();
   try {
-    const t = launchThread(launcher, dir, 'muniment', 'devin-local');
+    const t = launchThread(launcher, dir, 'quittary', 'devin-local');
     const pack = buildResumePack(launcher, t.thread_id);
     assert.equal(pack.thread_id, t.thread_id);
     assert.ok(Array.isArray(pack.delta));
@@ -87,8 +87,8 @@ test('resume pack returns only delta since last event', () => {
 test('foreign context is flagged suspect and quarantined', () => {
   const { dir, launcher } = setup();
   try {
-    const t = launchThread(launcher, dir, 'muniment', 'devin-local');
-    const clean = scanForForeign(launcher, t.thread_id, 'working on muniment tasks');
+    const t = launchThread(launcher, dir, 'quittary', 'devin-local');
+    const clean = scanForForeign(launcher, t.thread_id, 'working on quittary tasks');
     assert.equal(clean.suspect, false);
     const dirty = scanForForeign(launcher, t.thread_id,
       'resuming D:\\elsewhere\\other-proj and steel-trap notes');
@@ -113,11 +113,11 @@ test('foreign context is flagged suspect and quarantined', () => {
 test('masterView lists all projects with thread counts', () => {
   const { dir, launcher } = setup();
   try {
-    launchThread(launcher, dir, 'muniment', 'devin-local');
+    launchThread(launcher, dir, 'quittary', 'devin-local');
     const view = masterView(launcher);
     assert.equal(view.projects.length, 2);
-    const mun = view.projects.find((p) => p.project_id === 'muniment');
-    assert.equal(mun.threads.active, 1);
+    const qtr = view.projects.find((p) => p.project_id === 'quittary');
+    assert.equal(qtr.threads.active, 1);
     assert.equal(view.thread_count, 1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

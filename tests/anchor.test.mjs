@@ -7,13 +7,13 @@ import { createServer } from 'node:http';
 import {
   attestAnchor, verifyAnchor, publishAnchor, recordAnchor,
   loadAnchors, chainHead,
-} from '../src/mun-anchor.mjs';
-import { appendAudit } from '../src/mun-audit.mjs';
-import { ensureProjectKeys } from '../src/mun-scope.mjs';
-import { createRegistry, saveRegistry } from '../src/mun-identity.mjs';
+} from '../src/qtr-anchor.mjs';
+import { appendAudit } from '../src/qtr-audit.mjs';
+import { ensureProjectKeys } from '../src/qtr-scope.mjs';
+import { createRegistry, saveRegistry } from '../src/qtr-identity.mjs';
 
 function projDir() {
-  const dir = mkdtempSync(join(tmpdir(), 'mun-anc-'));
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-anc-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const reg = createRegistry({ projectId: 'anc-proj', name: 'Anc Proj', root: dir });
   saveRegistry(reg, join(dir, 'state', 'registry.json'));

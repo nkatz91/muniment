@@ -1,4 +1,4 @@
-// mun-metrics.mjs - append-only experiment record for Muniment.
+// qtr-metrics.mjs - append-only experiment record for quittary.
 // Records metrics events per EXPERIMENT.md; never rewrites prior entries.
 
 import { appendFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -11,7 +11,7 @@ export const METRIC_KINDS = [
 ];
 
 function fail(message) {
-  throw new Error(`mun-metrics: ${message}`);
+  throw new Error(`qtr-metrics: ${message}`);
 }
 
 export function recordMetric(metricsPath, kind, data = {}) {

@@ -5,16 +5,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   createRegistry, saveRegistry, addTask,
-} from '../src/mun-identity.mjs';
+} from '../src/qtr-identity.mjs';
 import {
   loadProject, createTask, assignTask, assignNext, reportOutcome,
   reviewVerdict, statusView, nextPendingTask,
-} from '../src/mun-coordinator.mjs';
+} from '../src/qtr-coordinator.mjs';
 
 function makeProject(tasks = []) {
-  const dir = mkdtempSync(join(tmpdir(), 'mun-coord-'));
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-coord-'));
   const reg = createRegistry({
-    projectId: 'muniment', name: 'Muniment', root: dir,
+    projectId: 'quittary', name: 'quittary', root: dir,
   });
   for (const [taskId, name] of tasks) addTask(reg, { taskId, name });
   mkdirSync(join(dir, 'state'), { recursive: true });
@@ -26,7 +26,7 @@ test('loadProject rejects a wrong directory', () => {
   const dir = makeProject();
   try {
     assert.throws(() => loadProject(tmpdir()), /wrong project directory|cannot load/);
-    assert.equal(loadProject(dir).registry.project.project_id, 'muniment');
+    assert.equal(loadProject(dir).registry.project.project_id, 'quittary');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

@@ -1,10 +1,10 @@
-// mun-launch.mjs - master launcher CLI.
-//   node src/mun-launch.mjs list
-//   node src/mun-launch.mjs launch <project_id> <harness>
-//   node src/mun-launch.mjs pack <project_id>        (print launch pack)
-//   node src/mun-launch.mjs resume <thread_id>       (print resume pack)
-//   node src/mun-launch.mjs suspect <thread_id> <reason...>
-//   node src/mun-launch.mjs adjudicate <thread_id> restore|confirm-foreign
+// qtr-launch.mjs - master launcher CLI.
+//   node src/qtr-launch.mjs list
+//   node src/qtr-launch.mjs launch <project_id> <harness>
+//   node src/qtr-launch.mjs pack <project_id>        (print launch pack)
+//   node src/qtr-launch.mjs resume <thread_id>       (print resume pack)
+//   node src/qtr-launch.mjs suspect <thread_id> <reason...>
+//   node src/qtr-launch.mjs adjudicate <thread_id> restore|confirm-foreign
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -12,10 +12,10 @@ import { dirname } from 'node:path';
 import {
   loadLauncher, saveLauncher, launchThread, buildLaunchPack, buildResumePack,
   flagSuspect, adjudicate, masterView, registerProject,
-} from './mun-launcher.mjs';
+} from './qtr-launcher.mjs';
 
 function fail(message) {
-  console.error(`mun-launch: ${message}`);
+  console.error(`qtr-launch: ${message}`);
   process.exit(1);
 }
 
@@ -30,12 +30,12 @@ switch (cmd) {
     out(masterView(launcher));
     break;
   case 'register': {
-    // mun launch register <project-id> [--agents a,b] [--prompt "..."] [-u u -p pw]
+    // qtr launch register <project-id> [--agents a,b] [--prompt "..."] [-u u -p pw]
     // Mints a launch manifest for a registered tree project - without it,
     // launch/pack/probe dead-end with 'no launch manifest'.
     const [projectId] = args;
-    if (!projectId) fail('usage: mun launch register <project-id> [--agents a,b] [--prompt "..."] [-u u -p pw]');
-    const { loadTree, verifySession, authenticate, isTop, isAdminFor } = await import('./mun-tree.mjs');
+    if (!projectId) fail('usage: qtr launch register <project-id> [--agents a,b] [--prompt "..."] [-u u -p pw]');
+    const { loadTree, verifySession, authenticate, isTop, isAdminFor } = await import('./qtr-tree.mjs');
     const tree = loadTree(ROOT);
     const p = tree.projects[projectId];
     if (!p) fail(`unknown project '${projectId}'`);
@@ -81,7 +81,7 @@ switch (cmd) {
     break;
   case 'scan': {
     const [threadId, file] = args;
-    const { scanForForeign } = await import('./mun-launcher.mjs');
+    const { scanForForeign } = await import('./qtr-launcher.mjs');
     out(scanForForeign(launcher, threadId, readFileSync(file, 'utf8')));
     break;
   }

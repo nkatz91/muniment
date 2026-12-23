@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { checkIsolation } from '../src/mun-isolation.mjs';
+import { checkIsolation } from '../src/qtr-isolation.mjs';
 
 function tmp() {
-  return mkdtempSync(join(tmpdir(), 'mun-iso-'));
+  return mkdtempSync(join(tmpdir(), 'qtr-iso-'));
 }
 
-test('real Muniment runtime tree passes isolation', () => {
+test('real quittary runtime tree passes isolation', () => {
   const res = checkIsolation(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
   assert.equal(res.violations.length, 0, JSON.stringify(res.violations, null, 2));
   assert.ok(res.scanned >= 4, `scanned=${res.scanned}`);

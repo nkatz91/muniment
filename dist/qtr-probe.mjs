@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// mun-probe.mjs - standalone Muniment workability probe. Zero dependencies
+// qtr-probe.mjs - standalone quittary workability probe. Zero dependencies
 // beyond the project's own src modules. Run on an imported copy to prove the
 // restored context can actually seed work — not just that files arrived.
 //
-//   node dist/mun-probe.mjs [project-root]   (default: the project containing dist/)
+//   node dist/qtr-probe.mjs [project-root]   (default: the project containing dist/)
 //
 // Exercises the REAL code path: loadLauncher -> buildLaunchPack -> resume pack.
 // Verifies launch manifests resolve, canonical roots point at this machine,
@@ -14,7 +14,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadLauncher, buildLaunchPack, buildResumePack, masterView } from '../src/mun-launcher.mjs';
+import { loadLauncher, buildLaunchPack, buildResumePack, masterView } from '../src/qtr-launcher.mjs';
 
 const selfDir = dirname(fileURLToPath(import.meta.url));
 const root = process.argv[2]

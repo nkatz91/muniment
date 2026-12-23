@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createRegistry, saveRegistry, addTask } from '../src/mun-identity.mjs';
-import { emitEvent } from '../src/mun-events.mjs';
-import { startServer, buildStatus } from '../src/mun-serve.mjs';
+import { createRegistry, saveRegistry, addTask } from '../src/qtr-identity.mjs';
+import { emitEvent } from '../src/qtr-events.mjs';
+import { startServer, buildStatus } from '../src/qtr-serve.mjs';
 
 function project() {
-  const dir = mkdtempSync(join(tmpdir(), 'mun-serve-'));
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-serve-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
-  const reg = createRegistry({ projectId: 'muniment', name: 'mun', root: dir });
+  const reg = createRegistry({ projectId: 'quittary', name: 'qtr', root: dir });
   addTask(reg, { taskId: 'task-one', name: 'Task one' });
   saveRegistry(reg, join(dir, 'state', 'registry.json'));
   emitEvent(join(dir, 'state', 'events.jsonl'),
@@ -36,7 +36,7 @@ test('server serves dashboard + api on localhost only', async () => {
     server = await startServer(dir, { port: 0 });
     const port = server.address().port;
     const html = await (await fetch(`http://127.0.0.1:${port}/`)).text();
-    assert.match(html, /Muniment/);
+    assert.match(html, /quittary/);
     // no tree -> setup mode, not a crash and not data
     const s = await (await fetch(`http://127.0.0.1:${port}/api/status`)).json();
     assert.equal(s.needs_setup, true);
@@ -52,17 +52,17 @@ test('admin endpoints: auth, add-user, assign, checkout round trip', async () =>
   const dir = project();
   let server;
   try {
-    const { createTree, saveTree, registerTreeProject } = await import('../src/mun-tree.mjs');
+    const { createTree, saveTree, registerTreeProject } = await import('../src/qtr-tree.mjs');
     const t = createTree({ adminId: 'nate', adminPassword: 'pw-1' });
     saveTree(t, dir);
     registerTreeProject(t, dir, {
-      project_id: 'muniment', canonical_root: dir,
+      project_id: 'quittary', canonical_root: dir,
       required_clearance: 'viewer', locker_tools: [],
     });
     server = await startServer(dir, { port: 0 });
     const base = `http://127.0.0.1:${server.address().port}`;
     const post = (p, b, tok) => fetch(`${base}${p}`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-mun-session': tok || '' },
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-qtr-session': tok || '' },
       body: JSON.stringify(b),
     }).then((r) => r.json());
     const bad = await post('/api/auth', { user_id: 'nate', password: 'nope' });
@@ -72,15 +72,15 @@ test('admin endpoints: auth, add-user, assign, checkout round trip', async () =>
     const added = await post('/api/admin/add-user',
       { user_id: 'w1', kind: 'model', password: 'wpw', clearance: 'operator' }, token);
     assert.equal(added.added, 'w1');
-    const co = await post('/api/checkout', { project_id: 'muniment' }, token);
+    const co = await post('/api/checkout', { project_id: 'quittary' }, token);
     assert.ok(co.checkout_token);
-    const noTok = await post('/api/checkout', { project_id: 'muniment' });
+    const noTok = await post('/api/checkout', { project_id: 'quittary' });
     assert.ok(noTok.error);
     // read surface is session-gated: no token -> 401
     const unauth = await fetch(`${base}/api/status`);
     assert.equal(unauth.status, 401);
     const s = await (await fetch(`${base}/api/status`,
-      { headers: { 'x-mun-session': token } })).json();
+      { headers: { 'x-qtr-session': token } })).json();
     assert.equal(s.tree.projects[0].state, 'checked-out');
     assert.equal(s.tree.users.length, 2);
     assert.equal(s.viewer_clearance, 'owner');
@@ -95,7 +95,7 @@ test('admin endpoints: auth, add-user, assign, checkout round trip', async () =>
     // roster is admin information: a plain operator's queues hide it
     const { token: wtok } = await post('/api/auth', { user_id: 'w1', password: 'wpw' });
     const sv = await (await fetch(`${base}/api/status`,
-      { headers: { 'x-mun-session': wtok } })).json();
+      { headers: { 'x-qtr-session': wtok } })).json();
     assert.equal(sv.viewer_clearance, 'operator');
     assert.equal(sv.queues.roster, null);
   } finally {

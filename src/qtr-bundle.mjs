@@ -1,4 +1,4 @@
-// mun-bundle.mjs - portable context bundles: export a project's durable
+// qtr-bundle.mjs - portable context bundles: export a project's durable
 // state as one signed, checksummed file; import verifies integrity and
 // signature, scans for secret-shaped content, and clamps trust until a
 // human confirms the signer key fingerprint.
@@ -7,20 +7,21 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve, sep } from 'node:path';
 import { createHash, sign, verify } from 'node:crypto';
-import { canonicalize, ensureProjectKeys, loadLicensorKeys } from './mun-scope.mjs';
-import { loadRegistry, validateRegistry } from './mun-identity.mjs';
-import { replay } from './mun-events.mjs';
-import { loadLauncher } from './mun-launcher.mjs';
-import { readAudit, verifyAudit } from './mun-audit.mjs';
-import { scanProjectFiles, verifyFiles } from './mun-files.mjs';
-import { assessNeeds, machineCapabilities } from './mun-locker.mjs';
+import { canonicalize, ensureProjectKeys, loadLicensorKeys } from './qtr-scope.mjs';
+import { loadRegistry, validateRegistry } from './qtr-identity.mjs';
+import { replay } from './qtr-events.mjs';
+import { loadLauncher } from './qtr-launcher.mjs';
+import { readAudit, verifyAudit } from './qtr-audit.mjs';
+import { scanProjectFiles, verifyFiles } from './qtr-files.mjs';
+import { assessNeeds, machineCapabilities } from './qtr-locker.mjs';
 import {
   assertReexportAllowed, verifyGrantSignature, grantStatus, recordAcceptance,
-} from './mun-license.mjs';
-import { sealPayload, openPayload, isSealed } from './mun-seal.mjs';
-import { markFor, embedMark, recordDelivery } from './mun-mark.mjs';
+} from './qtr-license.mjs';
+import { sealPayload, openPayload, isSealed } from './qtr-seal.mjs';
+import { markFor, embedMark, recordDelivery } from './qtr-mark.mjs';
 
-export const BUNDLE_FORMAT = 'muniment-bundle/1.0';
+export const BUNDLE_FORMAT = 'quittary-bundle/1.0';
+export const LEGACY_BUNDLE_FORMAT = 'muniment-bundle/1.0';
 
 const SECRET_PATTERNS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
@@ -172,7 +173,7 @@ export function anonymizeAcl(acl) {
 }
 
 function fail(message) {
-  throw new Error(`mun-bundle: ${message}`);
+  throw new Error(`qtr-bundle: ${message}`);
 }
 
 function sha256(s) { return createHash('sha256').update(s).digest('hex'); }
@@ -182,21 +183,21 @@ function sha256(s) { return createHash('sha256').update(s).digest('hex'); }
 // whole rel as a single filename with literal backslashes.
 const relToAbs = (root, rel) => join(root, ...String(rel).split(/[\\/]/));
 
-// Well-formed MUN/IG ENCRYPTED PRIVATE KEY envelopes are ciphertext, not
-// material - they may travel in bundles. Strip them BEFORE the pattern
-// scan (their base64 body trips the b64 pattern anyway). A malformed
-// armor block IS a finding: it is exactly what a smuggled key wrapped in
-// fake armor looks like.
+// Well-formed QTR/MUN/IG ENCRYPTED PRIVATE KEY envelopes are ciphertext,
+// not material - they may travel in bundles. Strip them BEFORE the
+// pattern scan (their base64 body trips the b64 pattern anyway). A
+// malformed armor block IS a finding: it is exactly what a smuggled key
+// wrapped in fake armor looks like.
 const ARMOR_RE =
-  /-----BEGIN (?:MUN|IG) ENCRYPTED PRIVATE KEY-----([\s\S]*?)-----END (?:MUN|IG) ENCRYPTED PRIVATE KEY-----/g;
-const ARMOR_MARK_RE = /-----BEGIN (?:MUN|IG) ENCRYPTED/;
+  /-----BEGIN (?:QTR|MUN|IG) ENCRYPTED PRIVATE KEY-----([\s\S]*?)-----END (?:QTR|MUN|IG) ENCRYPTED PRIVATE KEY-----/g;
+const ARMOR_MARK_RE = /-----BEGIN (?:QTR|MUN|IG) ENCRYPTED/;
 
 function stripArmor(text, findings) {
   let rest = text;
   for (const m of text.matchAll(ARMOR_RE)) {
     let env = null;
     try { env = JSON.parse(Buffer.from(m[1].trim(), 'base64').toString('utf8')); } catch { /* not a real envelope */ }
-    if (!(env && ['mun-encrypted-key/1.0', 'ig-encrypted-key/1.0'].includes(env.v) && env.kdf === 'scrypt'
+    if (!(env && ['qtr-encrypted-key/1.0', 'mun-encrypted-key/1.0', 'ig-encrypted-key/1.0'].includes(env.v) && env.kdf === 'scrypt'
         && typeof env.data === 'string' && typeof env.salt === 'string'
         && typeof env.nonce === 'string' && typeof env.tag === 'string')) {
       findings.push('malformed armor envelope - possible smuggled key');
@@ -436,7 +437,8 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
   let body;
   try { body = JSON.parse(readFileSync(bundlePath, 'utf8')); }
   catch (e) { fail(`cannot read bundle: ${e.message}`); }
-  if (body.format !== BUNDLE_FORMAT) fail(`unsupported format '${body.format}'`);
+  if (body.format !== BUNDLE_FORMAT && body.format !== LEGACY_BUNDLE_FORMAT)
+    fail(`unsupported format '${body.format}'`);
   if (!body.sections || typeof body.sections !== 'object'
       || !body.checksums || typeof body.checksums !== 'object')
     fail('bundle is missing sections or checksums');
@@ -463,9 +465,11 @@ export function importBundle(bundlePath, targetRoot, { confirmed = false, truste
     const got = sha256(canonicalize(body.sections[k]));
     if (got !== want) fail(`checksum mismatch in section '${k}' - tampered`);
   }
-  // signature over checksum block, with the embedded public key (TOFU)
+  // signature over checksum block, with the embedded public key (TOFU);
+  // the signed payload carries the format string AS SIGNED - a legacy
+  // bundle verifies under its own era's id.
   const payload = canonicalize({
-    format: BUNDLE_FORMAT, checksums: body.checksums, exported_at: body.exported_at,
+    format: body.format, checksums: body.checksums, exported_at: body.exported_at,
     project_id: body.project_id, signer: body.signer,
   });
   const ok = verify(null, Buffer.from(payload), body.signer.public_pem,

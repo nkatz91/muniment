@@ -1,11 +1,11 @@
 # Design: capability grants, run policy, roster seats, changelog ACL
 
 Status: IMPLEMENTED (commits `b6b442a`..`35fd26d`). Builds on
-`docs/admin-tree.md` and the signed scope manifest (`src/mun-scope.mjs`).
-Modules: `mun-tree.mjs` (clearance ladder + caps + roster),
-`mun-locker-gov.mjs`, `mun-comments.mjs`, `mun-changelog.mjs`,
-`mun-performance.mjs`, `mun-bundle.mjs` (anonymization),
-`mun-run.mjs` + `mun-scope.mjs` (deliverables + run policy).
+`docs/admin-tree.md` and the signed scope manifest (`src/qtr-scope.mjs`).
+Modules: `qtr-tree.mjs` (clearance ladder + caps + roster),
+`qtr-locker-gov.mjs`, `qtr-comments.mjs`, `qtr-changelog.mjs`,
+`qtr-performance.mjs`, `qtr-bundle.mjs` (anonymization),
+`qtr-run.mjs` + `qtr-scope.mjs` (deliverables + run policy).
 
 Three user-facing requirements merged into one design because they share
 the same enforcement point (the admin tree):
@@ -26,15 +26,15 @@ locked** — a critical error by one employee must not be company-visible.
 
 | Primitive | Where | Notes |
 | --- | --- | --- |
-| Clearances `viewer < operator < admin` | `mun-tree.mjs` `CLEARANCES` | Extends to `master`/`owner`; admin becomes project-scoped — existing `admin_id` = owner (migration note below) |
+| Clearances `viewer < operator < admin` | `qtr-tree.mjs` `CLEARANCES` | Extends to `master`/`owner`; admin becomes project-scoped — existing `admin_id` = owner (migration note below) |
 | User kinds `human` / `model` | `USER_KINDS` | Agents are already first-class users |
 | Invites | `issueInvite` / `redeemInvite` / `rescindInvite` | Already admin-locked, clearance + project list baked in at issue |
 | Per-user content-tier override | `grantTier` (`max_tier`) | `confidential` reachable only by grant |
 | Per-project assignment | `assignProject`, `canAccessProject`, `required_clearance` | Global + project-level access already split |
 | File visibility | `effectiveTier`, `visibleFiles` | Per-user file allowlists at checkout |
 | Admin action audit | `signedAudit` on every mutating tree op | Attribution already enforced |
-| Task state machine | `TRANSITIONS` in `mun-identity.mjs` | `decision`/`review` are the barrier states |
-| Signed scope manifest | `mun-scope.mjs` | Deliverable metadata rides inside a signed doc |
+| Task state machine | `TRANSITIONS` in `qtr-identity.mjs` | `decision`/`review` are the barrier states |
+| Signed scope manifest | `qtr-scope.mjs` | Deliverable metadata rides inside a signed doc |
 
 ## 2. Capability grants (feature access)
 
@@ -99,9 +99,9 @@ user.grants: [ { cap, scope, granted_by, granted_at } ]
   `invite-users` cap." Invite can never mint a user with clearance or caps
   the inviter doesn't hold — and a **project-scoped** admin's invites can
   only name projects within their scope.
-- **Grant master** — `mun tree grant <user> --master --acknowledge-master`
+- **Grant master** — `qtr tree grant <user> --master --acknowledge-master`
   (owner only; the flag IS the warning acknowledgment).
-- **Remove access** — `mun tree revoke <user> --cap <cap> [--project <id>]`,
+- **Remove access** — `qtr tree revoke <user> --cap <cap> [--project <id>]`,
   or un-assign from a project (exists as `assignProject` inverse — add
   `unassignProject`).
 - **Remove user** — new `removeUser`: sets `status: 'removed'` (tombstone).
@@ -115,7 +115,7 @@ user.grants: [ { cap, scope, granted_by, granted_at } ]
 
 ## 3. Employee roster + package seats
 
-New `mun tree roster` (dashboard card too):
+New `qtr tree roster` (dashboard card too):
 
 ```
 { users_active: 12, users_cap: 15, plan: 'membership', by_kind: {human: 10, model: 2} }
@@ -136,7 +136,7 @@ New `mun tree roster` (dashboard card too):
 
 ## 4. Changelog / audit visibility
 
-Today `mun serve`/audit reads are not per-user filtered. Requirement: an
+Today `qtr serve`/audit reads are not per-user filtered. Requirement: an
 employee's critical error isn't broadcast.
 
 - Audit entries gain an optional `visibility` field:
@@ -147,7 +147,7 @@ employee's critical error isn't broadcast.
   stay `public`.
 - Readers get filtered views: a user always sees *their own* entries
   (self-transparency), sees `public` entries for assigned projects, and
-  `restricted` only with the cap. `mun-verify` still verifies the full
+  `restricted` only with the cap. `qtr-verify` still verifies the full
   chain — visibility filters presentation, never the hash chain itself.
 - **Log downloads** are cap-gated (`view-changelog` or higher).
   Records carrying sensitive material (e.g., employee records,
@@ -165,7 +165,7 @@ employee's critical error isn't broadcast.
 
 New `performance` record class — per user, derived from existing signals:
 
-- **Time in Muniment** — session bounds (`authenticate` → expiry/logout).
+- **Time in Quittary** — session bounds (`authenticate` → expiry/logout).
   Honest caveat: TTL is 8h, so this measures *signed-in* time, an activity
   proxy — not keystroke time.
 - **Time on open deliverable** — task `active`→terminal durations plus
@@ -212,7 +212,7 @@ project.run_policy = {
 
 Set by admin or `run-policy` cap; every change is `signedAudit`ed.
 
-### 5c. Runner semantics (`mun run <project>` — future)
+### 5c. Runner semantics (`qtr run <project>` — future)
 
 - `barrier` = today's behavior: park at every `decision`/`review`.
 - `auto` = verdict-accept → auto-assign next pending → build launch pack →
@@ -227,7 +227,7 @@ Set by admin or `run-policy` cap; every change is `signedAudit`ed.
     the worker has the context; the system shouldn't invent judgment).
     Logged as `source: 'coordinator'` + policy version, so attribution
     survives: who recommended, what was adopted, under which policy.
-  - a `review` auto-accepts only if `mun-verify` + `mun-probe` on the work
+  - a `review` auto-accepts only if `qtr-verify` + `qtr-probe` on the work
     product come back green.
   - a `soft` dependency whose predecessor auto-skipped stays skippable;
     a `hard` dependency forces a real review when the predecessor needed
@@ -236,7 +236,7 @@ Set by admin or `run-policy` cap; every change is `signedAudit`ed.
   policy cannot opt into skipping checkout expiry, 2FA, suspect quarantine,
   disclosure caps, or seat caps. Fails closed by construction.
 - Auto-resolutions record `source: 'coordinator'` + the policy version in
-  the event — attribution survives, `mun-verify` can report how much of a
+  the event — attribution survives, `qtr-verify` can report how much of a
   chain was auto-resolved.
 
 ### 5d. Gating
@@ -247,7 +247,7 @@ Set by admin or `run-policy` cap; every change is `signedAudit`ed.
 
 ## 7. Export anonymization (PII never leaves)
 
-Owner rule: **a project that leaves Muniment must never expose
+Owner rule: **a project that leaves Quittary must never expose
 employee-identifying data.** Today audit entries carry `actor` user_ids
 and `assigned_users` lists — both ship verbatim into bundles. New
 export-time anonymization:
@@ -341,21 +341,21 @@ requests in the same receipt.
 ## 8. CLI surface (proposed)
 
 ```
-mun tree invite <user-id> --clearance <c> [--projects a,b]     # invite-users cap
-mun tree revoke <user-id> --cap <cap> [--project <id>]         # manage-access cap
-mun tree grant  <user-id> --cap <cap> [--project <id>]
-mun tree unassign <user-id> --project <id>
-mun tree remove <user-id>                                      # remove-users cap (tombstone)
-mun tree roster                                                # seats vs plan
-mun run <project> [--policy auto|auto-skip]                    # run-policy cap
-mun locker add <tool> --capability <cap> [--org]               # locker-add / locker-add-org
-mun locker take <tool> [--project <id>]                        # locker-use
-mun locker request <tool|--new "<desc>" --capability <cap>>    # any worker
-mun locker requests [--pending]                                # locker-approve queue
-mun locker fulfill <request-id> | refuse <request-id> --reason <r>
-mun tree project create <project-id> ...                        # master/owner only
-mun tree project delete <project-id> [--confirm <id>]           # master/owner only
-mun tree grant <user-id> --master --acknowledge-master          # owner only
+qtr tree invite <user-id> --clearance <c> [--projects a,b]     # invite-users cap
+qtr tree revoke <user-id> --cap <cap> [--project <id>]         # manage-access cap
+qtr tree grant  <user-id> --cap <cap> [--project <id>]
+qtr tree unassign <user-id> --project <id>
+qtr tree remove <user-id>                                      # remove-users cap (tombstone)
+qtr tree roster                                                # seats vs plan
+qtr run <project> [--policy auto|auto-skip]                    # run-policy cap
+qtr locker add <tool> --capability <cap> [--org]               # locker-add / locker-add-org
+qtr locker take <tool> [--project <id>]                        # locker-use
+qtr locker request <tool|--new "<desc>" --capability <cap>>    # any worker
+qtr locker requests [--pending]                                # locker-approve queue
+qtr locker fulfill <request-id> | refuse <request-id> --reason <r>
+qtr tree project create <project-id> ...                        # master/owner only
+qtr tree project delete <project-id> [--confirm <id>]           # master/owner only
+qtr tree grant <user-id> --master --acknowledge-master          # owner only
 ```
 
 ## 8b. Commercial model (owner decisions, 2026-12-22)

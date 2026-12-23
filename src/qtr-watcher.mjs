@@ -1,4 +1,4 @@
-// mun-watcher.mjs - durable supervisor. File-backed state so it survives
+// qtr-watcher.mjs - durable supervisor. File-backed state so it survives
 // restarts; exclusive lock prevents duplicate watchers; stale-thread
 // detection and idle backoff are deterministic so they are testable.
 
@@ -7,8 +7,8 @@ import {
   openSync, writeSync, closeSync, rmSync, mkdirSync,
 } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { loadLauncher, saveLauncher } from './mun-launcher.mjs';
-import { emitEvent } from './mun-events.mjs';
+import { loadLauncher, saveLauncher } from './qtr-launcher.mjs';
+import { emitEvent } from './qtr-events.mjs';
 
 export const DEFAULTS = {
   stale_ms: 30 * 60 * 1000,        // thread with no event for 30m is stale
@@ -18,7 +18,7 @@ export const DEFAULTS = {
 };
 
 function fail(message) {
-  throw new Error(`mun-watcher: ${message}`);
+  throw new Error(`qtr-watcher: ${message}`);
 }
 
 function watcherPath(root) { return join(root, 'state', 'watcher.json'); }

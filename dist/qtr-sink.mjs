@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// mun-sink.mjs - the Muniment attestation sink + holder registry.
+// qtr-sink.mjs - the quittary attestation sink + holder registry.
 //
 // A standalone licensing service. It verifies signatures and stores
 // receipts; it never sees plaintext project content. Three jobs:
 //
-//   1. ANCHOR STORE - receives signed audit-chain heads (mun-anchor/1.0
+//   1. ANCHOR STORE - receives signed audit-chain heads (qtr-anchor/1.0
 //      attestations). Heads are monotonic per project: a lower seq than
 //      stored is refused as a rollback, equal is an idempotent replay.
 //      This is the external check on history rewriting - "audit me".
@@ -25,7 +25,7 @@
 // public key + plan) via --seed. The sink never accepts keys over the
 // wire - every write is signature-verified against seeded keys.
 //
-//   node mun-sink.mjs [--port 4180] [--state <dir>] [--seed <json>]
+//   node qtr-sink.mjs [--port 4180] [--state <dir>] [--seed <json>]
 //
 // Seed file: {"plans": {...}, "accounts": {"<pid>": {"plan": "...",
 //   "public_pem": "-----BEGIN PUBLIC KEY-----..."}}}
@@ -49,9 +49,9 @@ const STATE = resolve(flag('--state') || join(HERE, 'sink-state'));
 const SEED = flag('--seed');
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
-const fail = (m) => { throw new Error(`mun-sink: ${m}`); };
+const fail = (m) => { throw new Error(`qtr-sink: ${m}`); };
 
-// ---- canonicalization (same rules as mun-scope.mjs) -----------------------
+// ---- canonicalization (same rules as qtr-scope.mjs) -----------------------
 
 function canonicalize(obj) {
   if (obj === null) return 'null';
@@ -154,8 +154,8 @@ const roleKeyId = (acct, role) => {
 // ---- handlers -------------------------------------------------------------------
 
 function postAnchor(att) {
-  if (!att || att.schema !== 'mun-anchor/1.0')
-    return { code: 400, body: { ok: false, reason: 'not an mun-anchor/1.0 attestation' } };
+  if (!att || att.schema !== 'qtr-anchor/1.0')
+    return { code: 400, body: { ok: false, reason: 'not an qtr-anchor/1.0 attestation' } };
   if (!Number.isSafeInteger(att.seq) || att.seq < 0)
     return { code: 400, body: { ok: false, reason: 'seq must be a non-negative integer' } };
   const chk = checkPlan(att.project_id);
@@ -221,9 +221,9 @@ function postGrant(grant) {
 }
 
 function postRegister(reg) {
-  if (!reg || reg.schema !== 'mun-register/1.0' || !reg.project_id || !reg.serial
+  if (!reg || reg.schema !== 'qtr-register/1.0' || !reg.project_id || !reg.serial
       || !reg.holder_id || !reg.holder_pubkey || !reg.signature)
-    return { code: 400, body: { ok: false, reason: 'malformed registration (schema mun-register/1.0 required)' } };
+    return { code: 400, body: { ok: false, reason: 'malformed registration (schema qtr-register/1.0 required)' } };
   const chk = checkPlan(reg.project_id);
   if (!chk.ok) return { code: chk.code, body: chk };
   const gs = grants();
@@ -265,7 +265,7 @@ function postRegister(reg) {
     registered_at: new Date().toISOString(),
   };
   const receipt = {
-    schema: 'mun-seat/1.0', serial: reg.serial, project_id: reg.project_id,
+    schema: 'qtr-seat/1.0', serial: reg.serial, project_id: reg.project_id,
     holder_id: holder.holder_id,
     holder_key_id: holder.holder_key_id, seat: holder.seat,
     max_holders: g.grant.max_holders, issued_at: holder.registered_at,
@@ -301,7 +301,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
     if (req.method === 'GET' && url.pathname === '/health')
-      return json(200, { ok: true, service: 'mun-sink', projects: Object.keys(accounts()).length });
+      return json(200, { ok: true, service: 'qtr-sink', projects: Object.keys(accounts()).length });
     if (req.method === 'GET' && url.pathname.startsWith('/anchor/')) {
       const a = anchors()[decodeURIComponent(url.pathname.slice(8))];
       return a ? json(200, { ok: true, anchor: a }) : json(404, { ok: false, reason: 'no anchor' });
@@ -347,6 +347,6 @@ const server = createServer(async (req, res) => {
 server.requestTimeout = 30_000;
 server.headersTimeout = 15_000;
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`mun-sink on http://127.0.0.1:${PORT} - state: ${STATE}`);
+  console.log(`qtr-sink on http://127.0.0.1:${PORT} - state: ${STATE}`);
   console.log('endpoints: POST /anchor /grant /register · GET /anchor/<pid> /grant/<serial> /account/<pid> /health');
 });

@@ -1,4 +1,4 @@
-// mun-spend.mjs - project budgets + spend ledger, interface v1.
+// qtr-spend.mjs - project budgets + spend ledger, interface v1.
 // Spend is tracked in three quantities, per the owner's spend model:
 //   currency  money units (p.budget.currency names the unit - 'USD',
 //             'credits', whatever the org bills in)
@@ -12,14 +12,14 @@
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { SLUG_PATTERN } from './mun-identity.mjs';
-import { readAudit } from './mun-audit.mjs';
+import { SLUG_PATTERN } from './qtr-identity.mjs';
+import { readAudit } from './qtr-audit.mjs';
 import {
   verifySession, isAdminFor, isTop, canDo, saveTree, treeAudit,
-} from './mun-tree.mjs';
+} from './qtr-tree.mjs';
 
 function fail(message) {
-  throw new Error(`mun-spend: ${message}`);
+  throw new Error(`qtr-spend: ${message}`);
 }
 
 export const SPEND_KINDS = ['currency', 'tool', 'time'];

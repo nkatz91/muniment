@@ -1,4 +1,4 @@
-// mun-discover.mjs - first-run project discovery. Point it at a
+// qtr-discover.mjs - first-run project discovery. Point it at a
 // folder (or drive root) and it produces a first-round determination of
 // which directories look like active projects. Read-only, bounded,
 // symlink-safe. Signals are transparent - every confidence score lists
@@ -80,7 +80,7 @@ export function inspectCandidate(dir, { maxEntries = 500 } = {}) {
         if (n === 'docs' || n === 'doc') note('docs dir');
         if (n === 'tests' || n === 'test' || n === 'spec') note('tests dir');
         if (n === 'state' && existsSync(join(dir, 'state', 'registry.json')))
-          note('Muniment registry');
+          note('quittary registry');
       }
     }
   } catch { return null; }
@@ -99,7 +99,7 @@ export function inspectCandidate(dir, { maxEntries = 500 } = {}) {
   const MODIFIERS = new Set(['recent activity (30d)', 'has symlinks']);
   const realSignals = signals.filter((s) => !MODIFIERS.has(s));
   let confidence = 'none';
-  if (signals.includes('Muniment registry')) confidence = 'managed';
+  if (signals.includes('quittary registry')) confidence = 'managed';
   else if ((signals.includes('version control') || signals.some((s) => s.startsWith('manifest')))
       && (signals.includes('source dir') || codeFiles >= 3)) confidence = 'high';
   else if (signals.includes('source dir') || codeFiles >= 3 || signals.includes('version control')) confidence = 'medium';

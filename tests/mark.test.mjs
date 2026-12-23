@@ -6,11 +6,11 @@ import { join } from 'node:path';
 import {
   markFor, embedMark, extractMark, similarity,
   recordDelivery, loadMarks, verifySuspect,
-} from '../src/mun-mark.mjs';
-import { exportBundle } from '../src/mun-bundle.mjs';
-import { issueGrant } from '../src/mun-license.mjs';
-import { ensureProjectKeys } from '../src/mun-scope.mjs';
-import { createRegistry, saveRegistry } from '../src/mun-identity.mjs';
+} from '../src/qtr-mark.mjs';
+import { exportBundle } from '../src/qtr-bundle.mjs';
+import { issueGrant } from '../src/qtr-license.mjs';
+import { ensureProjectKeys } from '../src/qtr-scope.mjs';
+import { createRegistry, saveRegistry } from '../src/qtr-identity.mjs';
 
 const ZW_RE = /[​‌‍﻿]/;
 
@@ -58,7 +58,7 @@ test('mark-free similarity scores near-copies and rejects unrelated text', () =>
 });
 
 test('verifySuspect: marked copy names the recipient; stripped copy still matches', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'mun-mark-'));
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-mark-'));
   try {
     const mark = markFor({ serial: 'S-1', licensee_id: 'acme', project_id: 'p' });
     const { text } = embedMark(BODY, mark);
@@ -81,7 +81,7 @@ test('verifySuspect: marked copy names the recipient; stripped copy still matche
 });
 
 test('licensed export embeds marks and records the delivery at home', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'mun-mark-lic-'));
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-mark-lic-'));
   mkdirSync(join(dir, 'state', 'keys'), { recursive: true });
   mkdirSync(join(dir, 'docs'), { recursive: true });
   try {

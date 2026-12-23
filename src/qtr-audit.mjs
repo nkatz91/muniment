@@ -1,4 +1,4 @@
-// mun-audit.mjs - hash-chained append-only audit log. Each entry commits
+// qtr-audit.mjs - hash-chained append-only audit log. Each entry commits
 // to the previous entry's hash, so silent edits or deletions break the
 // chain detectably. Where the project signing key is available, entries are
 // additionally Ed25519-signed over their full content - the hash chain
@@ -18,7 +18,7 @@ import {
 } from 'node:fs';
 import { dirname } from 'node:path';
 import { createHash, sign, verify } from 'node:crypto';
-import { canonicalize } from './mun-scope.mjs';
+import { canonicalize } from './qtr-scope.mjs';
 
 const GENESIS = '0'.repeat(64);
 // A writelock older than this is a crash leftover, not a live writer -
@@ -26,7 +26,7 @@ const GENESIS = '0'.repeat(64);
 const STALE_LOCK_MS = 5 * 60 * 1000;
 
 function fail(message) {
-  throw new Error(`mun-audit: ${message}`);
+  throw new Error(`qtr-audit: ${message}`);
 }
 
 // Chain hash: legacy field set, unchanged for backward compatibility with

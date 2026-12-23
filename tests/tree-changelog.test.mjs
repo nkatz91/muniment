@@ -6,16 +6,16 @@ import { join } from 'node:path';
 import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, assignProject, grantCap, classifyAction,
-} from '../src/mun-tree.mjs';
-import { readChangelog, downloadChangelog, setRetention, sweepRetention } from '../src/mun-changelog.mjs';
-import { addComment } from '../src/mun-comments.mjs';
-import { verifyAudit } from '../src/mun-audit.mjs';
-import { checkout } from '../src/mun-tree.mjs';
+} from '../src/qtr-tree.mjs';
+import { readChangelog, downloadChangelog, setRetention, sweepRetention } from '../src/qtr-changelog.mjs';
+import { addComment } from '../src/qtr-comments.mjs';
+import { verifyAudit } from '../src/qtr-audit.mjs';
+import { checkout } from '../src/qtr-tree.mjs';
 
 const APW = 'admin-' + 'pw-123';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'mun-changelog-'));
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-changelog-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const tree = createTree({ adminId: 'nate', adminPassword: APW });
   addUser(tree, { user_id: 'worker', kind: 'human', password: 'w-pw', clearance: 'viewer' });

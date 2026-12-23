@@ -1,4 +1,4 @@
-// mun-seal.mjs - client-bound encryption for bundle payloads. The
+// qtr-seal.mjs - client-bound encryption for bundle payloads. The
 // proprietary 'contents' section is sealed to the licensee's X25519
 // delivery key: an ephemeral keypair ECDH-agrees a shared secret, HKDF
 // derives an AES-256-GCM key, and the plaintext never leaves the sender
@@ -18,7 +18,7 @@ import {
 export const SEAL_ALG = 'x25519-hkdf-sha256+aes-256-gcm';
 
 function fail(message) {
-  throw new Error(`mun-seal: ${message}`);
+  throw new Error(`qtr-seal: ${message}`);
 }
 
 // Recipients generate a delivery keypair once and publish only the
@@ -32,9 +32,12 @@ export function generateDeliveryKeypair() {
   return { publicPem: publicKey, privatePem: privateKey };
 }
 
-function deriveKey(sharedSecret, salt) {
+const SEAL_INFO = 'quittary-seal/1.0';
+const LEGACY_SEAL_INFOS = ['muniment-seal/1.0'];
+
+function deriveKey(sharedSecret, salt, info = SEAL_INFO) {
   return Buffer.from(
-    hkdfSync('sha256', sharedSecret, salt, 'muniment-seal/1.0', 32),
+    hkdfSync('sha256', sharedSecret, salt, info, 32),
   );
 }
 
@@ -84,17 +87,22 @@ export function openPayload(sealed, recipientPrivatePem) {
       privateKey: createPrivateKey(recipientPrivatePem), publicKey: ephPub,
     });
   } catch (e) { fail(`ECDH failed - wrong recipient key? (${e.message})`); }
-  const key = deriveKey(secret, Buffer.from(sealed.salt, 'base64'));
-  try {
-    const tag = Buffer.from(sealed.tag, 'base64');
-    if (tag.length !== 16) fail('seal auth tag is not 128-bit - refusing');
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(sealed.nonce, 'base64'), { authTagLength: 16 });
-    decipher.setAuthTag(tag);
-    const plain = Buffer.concat([
-      decipher.update(Buffer.from(sealed.data, 'base64')), decipher.final(),
-    ]);
-    return JSON.parse(plain.toString('utf8'));
-  } catch { fail('decryption failed - ciphertext tampered or key mismatch'); }
+  const salt = Buffer.from(sealed.salt, 'base64');
+  const tag = Buffer.from(sealed.tag, 'base64');
+  if (tag.length !== 16) fail('seal auth tag is not 128-bit - refusing');
+  // Older seals used the muniment-era HKDF info string - try both.
+  for (const info of [SEAL_INFO, ...LEGACY_SEAL_INFOS]) {
+    const key = deriveKey(secret, salt, info);
+    try {
+      const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(sealed.nonce, 'base64'), { authTagLength: 16 });
+      decipher.setAuthTag(tag);
+      const plain = Buffer.concat([
+        decipher.update(Buffer.from(sealed.data, 'base64')), decipher.final(),
+      ]);
+      return JSON.parse(plain.toString('utf8'));
+    } catch { /* try the next era's info */ }
+  }
+  fail('decryption failed - ciphertext tampered or key mismatch');
 }
 
 // Is this object a sealed envelope?

@@ -6,18 +6,18 @@ import { join } from 'node:path';
 import {
   ensureProjectKeys, createScopeManifest, signManifest, verifyManifest,
   pathInScope, canonicalize,
-} from '../src/mun-scope.mjs';
-import { appendAudit, verifyAudit, readAudit } from '../src/mun-audit.mjs';
+} from '../src/qtr-scope.mjs';
+import { appendAudit, verifyAudit, readAudit } from '../src/qtr-audit.mjs';
 
-function dir() { return mkdtempSync(join(tmpdir(), 'mun-sec-')); }
+function dir() { return mkdtempSync(join(tmpdir(), 'qtr-sec-')); }
 
 test('key generation is stable and private key stays local', () => {
   const d = dir();
   try {
-    const k1 = ensureProjectKeys(d, 'muniment');
-    const k2 = ensureProjectKeys(d, 'muniment');
+    const k1 = ensureProjectKeys(d, 'quittary');
+    const k2 = ensureProjectKeys(d, 'quittary');
     assert.equal(k1.key_id, k2.key_id);
-    assert.match(k1.privPath, /state[/\\]keys[/\\]muniment\.ed25519\.pem/);
+    assert.match(k1.privPath, /state[/\\]keys[/\\]quittary\.ed25519\.pem/);
     assert.match(k1.publicPem, /BEGIN PUBLIC KEY/);
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
@@ -25,10 +25,10 @@ test('key generation is stable and private key stays local', () => {
 test('signed manifest verifies; any field tamper fails', () => {
   const d = dir();
   try {
-    const { privatePem, publicPem, key_id } = ensureProjectKeys(d, 'muniment');
+    const { privatePem, publicPem, key_id } = ensureProjectKeys(d, 'quittary');
     const m = createScopeManifest({
-      project_id: 'muniment',
-      allowed_dirs: ['C:\\Games\\vodka-run\\muniment'],
+      project_id: 'quittary',
+      allowed_dirs: ['C:\\Games\\vodka-run\\quittary'],
       allowed_tools: ['node', 'powershell'],
       allowed_models: ['swe-2', 'gemini-flash'],
       network: false, paid: false, approver: 'nate',
@@ -59,11 +59,11 @@ test('manifest rejects secret-shaped fields and bad scope', () => {
 test('pathInScope enforces directory perimeter', () => {
   const m = createScopeManifest({
     project_id: 'ok-proj',
-    allowed_dirs: ['C:\\Games\\vodka-run\\muniment'],
+    allowed_dirs: ['C:\\Games\\vodka-run\\quittary'],
   });
-  assert.equal(pathInScope(m, 'C:\\Games\\vodka-run\\muniment\\src\\x.mjs'), true);
+  assert.equal(pathInScope(m, 'C:\\Games\\vodka-run\\quittary\\src\\x.mjs'), true);
   assert.equal(pathInScope(m, 'C:\\Games\\vodka-run\\agent-bridge\\x.mjs'), false);
-  assert.equal(pathInScope(m, 'C:\\Games\\vodka-run\\muniment-evil\\x.mjs'), false);
+  assert.equal(pathInScope(m, 'C:\\Games\\vodka-run\\quittary-evil\\x.mjs'), false);
 });
 
 test('path traversal attempts cannot escape the perimeter', () => {

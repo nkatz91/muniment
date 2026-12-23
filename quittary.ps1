@@ -1,5 +1,5 @@
-# Muniment first-run helper (PowerShell 5.1 safe)
-# Usage: .\muniment.ps1 [serve|test|demo|status]
+# quittary first-run helper (PowerShell 5.1 safe)
+# Usage: .\quittary.ps1 [serve|test|demo|status]
 
 param([string]$cmd = 'serve')
 $ErrorActionPreference = 'Stop'
@@ -15,11 +15,11 @@ if (-not $node) {
 switch ($cmd) {
   'test'   { & $node --test tests\*.test.mjs }
   'demo'   { & $node scripts\demo-loop.mjs }
-  'status' { & $node src\mun-view.mjs }
-  'launch' { & $node src\mun-launch.mjs list }
+  'status' { & $node src\qtr-view.mjs }
+  'launch' { & $node src\qtr-launch.mjs list }
   'serve'  {
-    Write-Host 'Muniment dashboard -> http://127.0.0.1:4173'
-    & $node src\mun-serve.mjs
+    Write-Host 'quittary dashboard -> http://127.0.0.1:4173'
+    & $node src\qtr-serve.mjs
   }
-  default  { Write-Host 'usage: .\muniment.ps1 [serve|test|demo|status|launch]' }
+  default  { Write-Host 'usage: .\quittary.ps1 [serve|test|demo|status|launch]' }
 }

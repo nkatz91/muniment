@@ -6,17 +6,17 @@ import { join } from 'node:path';
 import {
   createTree, saveTree, loadTree, addUser, authenticate,
   registerTreeProject, assignProject, grantCap, grantMaster,
-} from '../src/mun-tree.mjs';
+} from '../src/qtr-tree.mjs';
 import {
   declareLockerTool, decideLockerTool, checkoutTool,
   requestTool, decideToolRequest, listLocker,
-} from '../src/mun-locker-gov.mjs';
-import { verifyAudit } from '../src/mun-audit.mjs';
+} from '../src/qtr-locker-gov.mjs';
+import { verifyAudit } from '../src/qtr-audit.mjs';
 
 const APW = 'admin-' + 'pw-123';
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'mun-locker-'));
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-locker-'));
   mkdirSync(join(dir, 'state'), { recursive: true });
   const tree = createTree({ adminId: 'nate', adminPassword: APW });
   addUser(tree, { user_id: 'worker', kind: 'human', password: 'w-pw', clearance: 'operator' });

@@ -1,6 +1,6 @@
-# Muniment - Project Description
+# Quittary - Project Description
 
-Owner: Nate (head admin). Root: C:\Games\vodka-run\muniment.
+Owner: Nate (head admin). Root: C:\Games\vodka-run\Quittary.
 Class: local-first agent control plane / context-portability product.
 
 ## Mission
@@ -45,7 +45,7 @@ probe (WORKABLE).
 
 The ownership layer, all tested:
 
-- **G14 serialized grants** (`mun-license.mjs`) - signed license
+- **G14 serialized grants** (`qtr-license.mjs`) - signed license
   records: licensor key, licensee (id + key + optional delivery pubkey),
   rights (`use`/`work`/`export`/`redistribute`), max_holders, serial,
   expiry. Grants travel inside bundles; `--confirm` records acceptance
@@ -53,19 +53,19 @@ The ownership layer, all tested:
   Re-export from a licensed copy refuses without `redistribute`.
 - **G15 checkout TTL** - `igc_` tokens expire; `verifyCheckout` fails
   closed; `sweepExpiredCheckouts` auto-releases holds and audits.
-- **G16 cumulative-disclosure ledger** (`mun-disclosure.mjs`) - the
+- **G16 cumulative-disclosure ledger** (`qtr-disclosure.mjs`) - the
   union of every path a worker has ever been served, across all
   checkouts. Checkout refuses when cumulative coverage would cross the
   project's `disclosure_cap` fraction of the manifest - piecemeal
   reconstruction of proprietary structure is blocked and audited.
-- **G17 trust ledger** (`mun-trust.mjs`) - per-worker verdict history
+- **G17 trust ledger** (`qtr-trust.mjs`) - per-worker verdict history
   (clean/drifted/denied/disclosure-denied), weighted score, bands
   (trusted/watched/untrusted), surfaced per-user on the dashboard API.
-- **G18 client-bound encryption** (`mun-seal.mjs`) - bundle `contents`
+- **G18 client-bound encryption** (`qtr-seal.mjs`) - bundle `contents`
   sealed to the licensee's X25519 delivery key (ephemeral ECDH ->
   HKDF-SHA256 -> AES-256-GCM). A forwarded bundle is ciphertext; resale
   collapses to handing over your own private key.
-- **G19 external anchoring** (`mun-anchor.mjs`) - signed attestations
+- **G19 external anchoring** (`qtr-anchor.mjs`) - signed attestations
   of the audit chain head, publishable to any HTTP sink. Rewritten or
   truncated history fails `verifyAnchor` - non-repudiable grant history.
 

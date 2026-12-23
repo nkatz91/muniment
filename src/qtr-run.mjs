@@ -1,4 +1,4 @@
-// mun-run.mjs - the run-policy runner, interface v1. A bounded pass over
+// qtr-run.mjs - the run-policy runner, interface v1. A bounded pass over
 // a project's declared deliverables: assign -> observe -> apply policy to
 // barriers. Workers are external; the runner is the coordinator that
 // decides whether a reported barrier may auto-resolve or parks for a
@@ -26,16 +26,16 @@ import { join } from 'node:path';
 import {
   loadProjectSigningKey, signManifest, validateDeliverables,
   validateRunPolicy,
-} from './mun-scope.mjs';
-import { loadRegistry, saveRegistry, addTask, transitionTask } from './mun-identity.mjs';
-import { emitEvent, contentRef } from './mun-events.mjs';
-import { verifyFiles } from './mun-files.mjs';
+} from './qtr-scope.mjs';
+import { loadRegistry, saveRegistry, addTask, transitionTask } from './qtr-identity.mjs';
+import { emitEvent, contentRef } from './qtr-events.mjs';
+import { verifyFiles } from './qtr-files.mjs';
 import {
   verifySession, isAdminFor, isTop, canDo, treeAudit, loadTree,
-} from './mun-tree.mjs';
+} from './qtr-tree.mjs';
 
 function fail(message) {
-  throw new Error(`mun-run: ${message}`);
+  throw new Error(`qtr-run: ${message}`);
 }
 
 function scopePath(root) { return join(root, 'state', 'scope.json'); }
@@ -175,7 +175,7 @@ export function runPass(tree, root, actorToken, { project_id }) {
 
     let task = registry.tasks[d.id];
     // Re-evaluation gate: a scope change flagged this task - it parks
-    // until a human clears the flag (mun scope eval-clear).
+    // until a human clears the flag (qtr scope eval-clear).
     if (task && task.reeval_pending) { done('parked:re-eval'); continue; }
     if (!task) {
       if (d.requires.human_input === true) { done('parked:human-input'); continue; }

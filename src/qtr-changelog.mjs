@@ -1,8 +1,8 @@
-// mun-changelog.mjs - changelog ACL: filtered views over the signed
+// qtr-changelog.mjs - changelog ACL: filtered views over the signed
 // audit chain, cap-gated downloads, and configurable retention classes.
 //
 // Visibility filters PRESENTATION ONLY - the hash chain on disk is
-// complete and mun-verify always sees it. Entries carry:
+// complete and qtr-verify always sees it. Entries carry:
 //   visibility: 'public' | 'restricted'   (auto-classified at append)
 //   sensitive:  null | 'employee-records' | 'security' | 'administration'
 //
@@ -14,13 +14,13 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { readAudit } from './mun-audit.mjs';
+import { readAudit } from './qtr-audit.mjs';
 import {
   verifySession, isAdminFor, isTop, canDo, saveTree, treeAudit,
-} from './mun-tree.mjs';
+} from './qtr-tree.mjs';
 
 function fail(message) {
-  throw new Error(`mun-changelog: ${message}`);
+  throw new Error(`qtr-changelog: ${message}`);
 }
 
 export const SENSITIVE_CLASSES = ['employee-records', 'security', 'administration', 'telemetry'];

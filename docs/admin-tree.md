@@ -48,7 +48,7 @@ session, a Gemini checkpoint reviewer, a Codex worker).
   counts all refuse)
 
 ### Invites and user management
-- Admins issue single-use, expiring invite tokens (`mni_`). Clearance and
+- Admins issue single-use, expiring invite tokens (`qti_`). Clearance and
   project assignments are baked in at issue time.
 - `redeemInvite` creates the user with the invitee's own password and
   applies the baked-in assignments; the token dies on use.
@@ -124,13 +124,13 @@ refuse to open. Plaintext exists only on the holder's side of the seal.
 Every project carries `lifecycle`: `proposed` (future work) / `active` /
 `finished` / `canceled` / `archived`. Non-active projects refuse
 checkouts and run passes; archiving is master/owner-only and hides the
-project from non-admin eyes. `mun tree projects` groups by state.
+project from non-admin eyes. `qtr tree projects` groups by state.
 
 ### Deliverables, run policy, spend (v2)
 The signed scope manifest carries `deliverables[]` - each with
 `requires: {decisions, tools, human_input, depends_on, questions}` -
 and `run_policy` (`barrier` | `auto` | `auto-skip`, `skip[]`, and a
-hard-coded `never` list no policy can override). `mun run` is a bounded
+hard-coded `never` list no policy can override). `qtr run` is a bounded
 coordinator pass; `--watch` is the daemon (pass on event-stream change,
 fresh tree per pass, fatal stop when the project leaves active).
 Undeclared deliverables refuse auto modes; undeclared decision names
@@ -146,14 +146,14 @@ not a block.
 Perimeter changes are governed: submit needs project-admin+ and may
 attach sha256'd supporting docs; decide is master/owner only. Approved
 deliverable-`requires` changes flag in-flight tasks `reeval_pending` -
-the runner parks them (`parked:re-eval`) until `mun scope eval-clear`.
+the runner parks them (`parked:re-eval`) until `qtr scope eval-clear`.
 The request log is append-only and travels with the project.
 
 ### Comments + questions (v2)
-`mun comment` records per-project comments with a moderation lifecycle
+`qtr comment` records per-project comments with a moderation lifecycle
 (`pending-review` → `display` | `edit` | `sensitive`); originals are
 always preserved, edits render "edited by admin", sensitive is visible
-to admin/master/owner + the author. `mun hand-in` composes the terminal
+to admin/master/owner + the author. `qtr hand-in` composes the terminal
 report + comments + questions + tool requests in one receipt - routes
 to that project's admins.
 
@@ -177,20 +177,20 @@ read their own record.
 ### Forensic watermarking (v2)
 Licensed exports embed an invisible per-recipient mark
 (`sha256(serial+licensee+project)`) as zero-width base-4 symbols at
-keyed redundant positions in every shipped file. `mun verify-suspect`
+keyed redundant positions in every shipped file. `qtr verify-suspect`
 decodes a surviving mark to name the recipient, or falls back to
 mark-free shingle similarity against `state/marks.json` (the evidence
 registry - stays home, never exports). Every copy attributable; the
 audit chain + registry is the chain-of-custody substrate.
 
 ### Intake planner (v2)
-`mun plan scan|submit` - deterministic zero-dep analyzer (stack markers,
+`qtr plan scan|submit` - deterministic zero-dep analyzer (stack markers,
 component dirs, LOC, signals) drafts a plan-draft/1.0 manifest with
 deliverables + requires + effort bands. Optional LLM backend
 (chat-completions-compatible endpoint via `--backend/--model` or
-`MUNIMENT_PLAN_BACKEND`/`MUNIMENT_PLAN_MODEL`) proposes on top of the same
+`QUITTARY_PLAN_BACKEND`/`QUITTARY_PLAN_MODEL`) proposes on top of the same
 scan; output is validated by the manifest validators and falls back to
-deterministic on any failure. `mun plan submit` lands the draft as a
+deterministic on any failure. `qtr plan submit` lands the draft as a
 scope-change request - **the machine proposes, a human signs.**
 
 ### Continuity saver (the kill shot)

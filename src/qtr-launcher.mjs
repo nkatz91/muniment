@@ -1,4 +1,4 @@
-// mun-launcher.mjs - context launchers: per-project launch manifests,
+// qtr-launcher.mjs - context launchers: per-project launch manifests,
 // launch/resume packs, thread registry, suspect-context quarantine, and a
 // master launcher view. Threads are launched into context; foreign context
 // is flagged SUSPECT and quarantined - never auto-integrated.
@@ -10,15 +10,15 @@ import {
 } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
-import { SLUG_PATTERN, loadRegistry, resolveProjectRoot } from './mun-identity.mjs';
-import { emitEvent, replay } from './mun-events.mjs';
-import { summarize, nextAction } from './mun-status.mjs';
+import { SLUG_PATTERN, loadRegistry, resolveProjectRoot } from './qtr-identity.mjs';
+import { emitEvent, replay } from './qtr-events.mjs';
+import { summarize, nextAction } from './qtr-status.mjs';
 
 export const THREAD_STATES = ['active', 'stale', 'suspect', 'closed'];
 export const ADJUDICATIONS = ['confirm-foreign', 'restore'];
 
 function fail(message) {
-  throw new Error(`mun-launcher: ${message}`);
+  throw new Error(`qtr-launcher: ${message}`);
 }
 
 function launcherPath(root) {

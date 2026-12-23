@@ -1,4 +1,4 @@
-// mun-scopecr.mjs - scope change requests, interface v1. The signed
+// qtr-scopecr.mjs - scope change requests, interface v1. The signed
 // scope manifest is the project's perimeter; changing it is a governed
 // act, not an edit. Flow:
 //   submit   project admin (or above) only - with supporting docs
@@ -14,16 +14,16 @@ import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import {
   verifySession, isAdminFor, isTop, canDo, treeAudit,
-} from './mun-tree.mjs';
+} from './qtr-tree.mjs';
 import {
   validateDeliverables, validateRunPolicy,
   createScopeManifest, signManifest, loadProjectSigningKey,
-} from './mun-scope.mjs';
-import { setDeliverables, setRunPolicy } from './mun-run.mjs';
-import { loadRegistry, saveRegistry } from './mun-identity.mjs';
+} from './qtr-scope.mjs';
+import { setDeliverables, setRunPolicy } from './qtr-run.mjs';
+import { loadRegistry, saveRegistry } from './qtr-identity.mjs';
 
 function fail(message) {
-  throw new Error(`mun-scopecr: ${message}`);
+  throw new Error(`qtr-scopecr: ${message}`);
 }
 
 function requestsPath(root) { return join(root, 'state', 'scope-requests.json'); }

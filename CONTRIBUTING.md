@@ -1,6 +1,6 @@
-# Contributing to Muniment
+# Contributing to Quittary
 
-Muniment is source-available (Business Source License 1.1), not open
+Quittary is source-available (Business Source License 1.1), not open
 source. The code is public so you can read it, audit it, and trust what
 you're running — not so it can be folded into other products.
 
@@ -25,4 +25,4 @@ agreement terms at that time.
 
 - Repro cases for bugs (a failing command + state that triggers it)
 - Review of the crypto/trust-boundary modules — findings over patches
-- `mun verify` / `mun verify-suspect` runs on real bundles
+- `qtr verify` / `qtr verify-suspect` runs on real bundles
