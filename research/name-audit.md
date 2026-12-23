@@ -189,3 +189,64 @@ compounds are the safe path.
 4. Decouple: keep `mun` binary/`.mnb` internals (already shipped, CLI
    names needn't equal brand — cf. `rg`/ripgrep) and pick a public
    product name independently.
+
+## Batch 2 (2026-12-22): coined-only screen — done per spec
+
+Constraint honored: coined words only; semantics in receipt/witness/
+attest/mark/seal/registry/charter/tally; nothing in lock/vault/trap/
+guard/shield (contradicts the honest posture). 20 candidates coined and
+screened through npm -> GitHub -> authoritative RDAP -> product/TM
+search. Collision table:
+
+| Candidate | npm | GitHub | .dev/.io/.com/.app | Product/TM hit | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| **quittary** | FREE | FREE | all FREE | none | **CLEAN — top pick** |
+| **scindent** | FREE | FREE | all FREE | none | **CLEAN** |
+| tearmark | FREE | user taken | .com taken; .io/.dev FREE | none | namespace-crowded |
+| witmark | FREE | org taken | .com taken; .io/.dev FREE | WITNESSMARK pending USPTO (99533055, class 9+42, Dec 2025) + witnessmark.icu live product — confusion-adjacent | dead |
+| vouchmark | FREE | user taken | .dev taken; .io FREE | — | namespace-crowded |
+| matchmark | FREE | org taken | .io+.dev taken | — | dead |
+| attestry | FREE | org taken | .io+.dev taken | — | dead |
+| splitseal | TAKEN | — | — | — | dead |
+| vouchly | TAKEN | — | — | — | dead |
+| tallymark | TAKEN | — | — | — | dead |
+| notari | TAKEN | — | — | — | dead |
+| scriven | TAKEN | — | — | — | dead |
+| vidimus | TAKEN | — | — | — | dead (also real Latin) |
+| sigmark | FREE | user taken | — | crowded namespace | weak |
+| sealio/siglia/tessmark | FREE | org/user taken | — | — | weak |
+| witnix/edgematch | FREE | user taken | — | — | weak |
+
+**Survivors, fully clean across every surface:**
+
+1. **`quittary`** — quittance (legal receipt/discharge) + the -ary
+   evidence suffix (muniment/factulary register). Pronounces clean:
+   KWIT-uh-ree. Semantics = "receipt for digital work" — the exact
+   brand claim. CLI: `qtr`, bundle `.qtb`. Slight risk of "quitter-y"
+   misread; nothing else wrong.
+2. **`scindent`** — scind (split) + indent: the *mechanism* name — an
+   indenture was a document written twice on one sheet and torn;
+   matching edges proved authenticity = what a sealed traveler +
+   verify chain literally does. Strong story, awkward mouth: reads
+   "skin-dent" / "sind-ent", 'sc' cluster invites "dental" jokes.
+   CLI: `scd`, `.scb`.
+3. `tearmark` — "the tear IS the proof" (the best slogan of the batch)
+   but .com taken + gh handle taken; usable only if those don't matter.
+4. `witmark` — DO NOT USE despite free namespaces: WITNESSMARK (NQB8
+   IP) pending class-9+42 mark + live proof-of-presence product; a US
+   examiner reads witmark as witness-mark. Confusion kill.
+
+TM caveat carried forward: no hits on web-visible USPTO/WIPO indexes
+for quittary/scindent; confirm via TESS/official search at filing time
+(standard diligence — not a blocker).
+
+**Re-ranked floor (round-1 survivors re-audited vs new rules):**
+- gavelock — still clean BUT violates the spec's own semantics rule
+  (contains "lock" = prevention posture). Downgrade to fallback.
+- chartulary — still clean; spelling hazard stands.
+- sealship — still clean; semantics thin but harmless.
+
+**Recommendation: quittary.** Ownable everywhere including .com,
+receipt-semantics on-brand, no surface conflicts, natural CLI (`qtr`)
+and extension (`.qtb`). scindent as runner-up if the split-indent
+story beats pronounceability for you.
