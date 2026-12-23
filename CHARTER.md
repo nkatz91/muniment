@@ -1,5 +1,8 @@
 # Quittary Charter
 
+The name: **Quittary**, from *quittance* — the legal receipt-of-discharge:
+proof a debt is settled. The product is the receipt your deliverable carries.
+
 Quittary is a production-oriented, local-first agent coordination and
 project-context system built by Devin on SUPERCOMPUETOR (owner: Nate).
 

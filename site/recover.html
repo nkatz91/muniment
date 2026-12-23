@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Recover your license — Quittary</title>
 <meta name="robots" content="noindex">
-<link rel="canonical" href="https://quittary.dev/recover.html">
+<link rel="canonical" href="https://quittary.dev/recover">
+<meta name="description" content="Recover your Quittary license serial with your Paddle transaction ID.">
+<meta property="og:title" content="Recover your license — Quittary">
+<meta property="og:url" content="https://quittary.dev/recover">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
 <style>
   :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
   * { box-sizing:border-box; margin:0; }
@@ -23,6 +28,7 @@
   .err { color:#e08f8f; }
   .fine { color:var(--dim); font-size:.8rem; margin-top:48px; border-top:1px solid var(--line); padding-top:20px; }
   a { color:var(--accent); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 </style>
 </head>
 <body>
@@ -34,7 +40,7 @@
     <button type="submit">Look up</button>
   </form>
   <div class="result" id="result"></div>
-  <p class="fine">No receipt? <a href="mailto:support@quittary.dev">support@quittary.dev</a> · <a href="/">quittary.dev</a></p>
+  <p class="fine">No receipt? <a href="mailto:support@quittary.dev">support@quittary.dev</a> · <a href="/">quittary.dev</a><br><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refunds</a></p>
 </main>
 <script>
 document.getElementById("f").addEventListener("submit", async (e) => {

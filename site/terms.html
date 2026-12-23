@@ -4,7 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terms of Service — Quittary</title>
-<link rel="canonical" href="https://quittary.dev/terms.html">
+<link rel="canonical" href="https://quittary.dev/terms">
+<meta name="description" content="Terms of Service for Quittary — signed, forensically-marked deliverables.">
+<meta property="og:title" content="Terms of Service — Quittary">
+<meta property="og:url" content="https://quittary.dev/terms">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
 <style>
   :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
   * { box-sizing:border-box; margin:0; }
@@ -15,6 +20,7 @@
   p { margin-bottom:12px; }
   a { color:var(--accent); }
   .fine { color:var(--dim); font-size:.8rem; margin-top:48px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 </style>
 </head>
 <body>
@@ -23,7 +29,7 @@
 <p>Effective date: December 22, 2026. These terms govern purchases of Quittary licenses from this site. The software itself is governed by its <a href="https://github.com/quittary/quittary/blob/main/LICENSE">Business Source License 1.1</a>.</p>
 
 <h2>What you're buying</h2>
-<p>Quittary sells licenses to operate the Quittary software — either as a one-time deliverable pack or a monthly subscription. Deliverable packs credit your purchase with a fixed number of licensed deliverable bundles ("travelers"); the Solo subscription permits unlimited travelers for one user while active.</p>
+<p>Quittary sells licenses to operate the Quittary software — either as a one-time deliverable pack or a monthly subscription. Each purchase issues a license serial (<code>qtl_…</code>) that you bind to your installation with <code>qtr activate</code>; every traveler you mint then carries that serial in its signed grant. A deliverable pack is a contractual grant to issue up to its stated number of travelers; the Solo subscription permits unlimited travelers for one user while active. License limits are contractual — enforced by the license terms and the audit trail, not by software metering.</p>
 
 <h2>The software</h2>
 <p>The Quittary source code is publicly available at <a href="https://github.com/quittary/quittary">github.com/quittary/quittary</a> under BUSL-1.1, converting to Apache-2.0 two years after each release. Recipient-side tools (receive, verify, probe) are Apache-2.0 and free forever. A purchase grants you the right to use the software beyond its free evaluation and recipient grants, per the license terms.</p>
@@ -49,7 +55,7 @@
 <h2>Contact</h2>
 <p>Questions: <a href="mailto:support@quittary.dev">support@quittary.dev</a>.</p>
 
-<p class="fine">Quittary · <a href="/">quittary.dev</a></p>
+<p class="fine">Quittary · operated by Nathan Katz · <a href="/">quittary.dev</a> · <a href="mailto:support@quittary.dev">support@quittary.dev</a><br><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refunds</a> · <a href="/recover">Recover license</a></p>
 </main>
 </body>
 </html>

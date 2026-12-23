@@ -4,7 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy Policy — Quittary</title>
-<link rel="canonical" href="https://quittary.dev/privacy.html">
+<link rel="canonical" href="https://quittary.dev/privacy">
+<meta name="description" content="Privacy Policy for Quittary — local-first software, minimal data.">
+<meta property="og:title" content="Privacy Policy — Quittary">
+<meta property="og:url" content="https://quittary.dev/privacy">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
 <style>
   :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
   * { box-sizing:border-box; margin:0; }
@@ -15,6 +20,7 @@
   p { margin-bottom:12px; }
   a { color:var(--accent); }
   .fine { color:var(--dim); font-size:.8rem; margin-top:48px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 </style>
 </head>
 <body>
@@ -25,7 +31,7 @@
 <h2>What we collect</h2>
 <p><strong>This site:</strong> no analytics, no cookies, no tracking. Cloudflare (our host) processes standard request logs.</p>
 <p><strong>At checkout:</strong> Paddle, our merchant of record, collects the information needed to process your payment — email, name, billing address, payment details, and tax/VAT data. We receive your email and purchase record, never your card number. Paddle's privacy policy applies to their processing: <a href="https://www.paddle.com/legal/privacy">paddle.com/legal/privacy</a>.</p>
-<p><strong>The software:</strong> Quittary is local-first and offline-capable. It does not phone home, send telemetry, or transmit your files or keys anywhere. Optional features you explicitly invoke (anchor publishing to a registry you configure) send only what the command documents.</p>
+<p><strong>The software:</strong> Quittary is local-first and offline-capable. It does not phone home, send telemetry, or transmit your files or keys anywhere. Two optional commands you explicitly invoke make network calls: <code>qtr activate</code> sends your license serial to <code>quittary.dev/api/license</code> to verify it, and anchor publishing sends what the command documents to a registry you configure. Nothing else leaves your machine.</p>
 
 <h2>How we use it</h2>
 <p>Your email is used to deliver your license, send purchase confirmation, and respond to support requests. We don't sell data, run ads, or send marketing email you didn't ask for.</p>
@@ -39,7 +45,7 @@
 <h2>Contact</h2>
 <p><a href="mailto:support@quittary.dev">support@quittary.dev</a></p>
 
-<p class="fine">Quittary · <a href="/">quittary.dev</a></p>
+<p class="fine">Quittary · operated by Nathan Katz · <a href="/">quittary.dev</a> · <a href="mailto:support@quittary.dev">support@quittary.dev</a><br><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refunds</a> · <a href="/recover">Recover license</a></p>
 </main>
 </body>
 </html>

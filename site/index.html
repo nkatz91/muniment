@@ -6,6 +6,13 @@
 <title>Quittary — signed, watermarked deliverables</title>
 <link rel="canonical" href="https://quittary.dev/">
 <meta name="description" content="Ship deliverables that carry their own proof. Every copy signed, sealed, and forensically marked — if it leaks, you can name where it came from.">
+<meta property="og:title" content="Quittary — signed, watermarked deliverables">
+<meta property="og:description" content="Every copy signed, sealed, and forensically marked. If it leaks, you can name where it came from.">
+<meta property="og:url" content="https://quittary.dev/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Quittary — signed, watermarked deliverables">
+<meta name="twitter:description" content="Every copy signed, sealed, and forensically marked. If it leaks, you can name where it came from.">
 <style>
   :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
   * { box-sizing:border-box; margin:0; }
@@ -44,7 +51,8 @@
   .stat b { display:block; font-size:1.4rem; color:var(--ink); }
   .stat span { color:var(--dim); font-size:.78rem; text-transform:uppercase; letter-spacing:.1em; }
 
-  .def { border-left:3px solid var(--accent); padding:18px 22px; margin:60px auto 0; max-width:760px; background:var(--card); border-radius:0 8px 8px 0; }
+  .defs { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; max-width:760px; margin:44px auto 0; }
+  .def { border-left:3px solid var(--accent); padding:18px 22px; margin:0; background:var(--card); border-radius:0 8px 8px 0; }
   .def b { color:var(--accent); }
   .def p { color:var(--dim); margin-top:6px; }
 
@@ -72,6 +80,7 @@
   .price small { color:var(--dim); font-size:.75rem; }
   button { background:var(--accent); color:#111; border:0; border-radius:6px; padding:10px 18px; font:600 .9rem ui-monospace,monospace; cursor:pointer; }
   button:disabled { opacity:.45; cursor:wait; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
   .fine { color:var(--dim); font-size:.8rem; margin-top:14px; }
 
   .endcta { text-align:center; margin-top:72px; }
@@ -84,8 +93,8 @@
 <nav>
   <span class="logo">quittary<span>.</span></span>
   <span class="links">
-    <a href="/about.html">About</a>
-    <a href="/howto.html">How to</a>
+    <a href="/about">About</a>
+    <a href="/howto">How to</a>
     <a href="#pricing">Pricing</a>
     <a href="https://github.com/quittary/quittary">GitHub</a>
   </span>
@@ -107,18 +116,29 @@
     </div>
   </section>
 
-  <div class="term">
-    <div class="termbar"><i></i><i></i><i></i></div>
-    <pre><span class="p">$</span> <span class="o">qtr send out --licensee acme-games --content</span>
-  bundle  out/demo.qtb.json  ·  serial b7c11ab9…  ·  rights [use, work]
+  <div class="defs">
+    <div class="def">
+      <b>quittary</b> <span style="color:var(--dim)">/kwit-uh-ree/ — n.</span>
+      <p>From <i>quittance</i> — the legal receipt-of-discharge: proof a debt is settled. The receipt your deliverable carries with it: what was licensed, to whom, and when.</p>
+    </div>
+    <div class="def">
+      <b>traveler</b> <span style="color:var(--dim)">/trav-ler/ — n.</span>
+      <p>A signed, self-verifying bundle: your files, a hash-chained manifest, the license grant, and invisible forensic marks keyed to one recipient. It verifies itself on arrival — and names itself on escape.</p>
+    </div>
+  </div>
 
-<span class="p">$</span> <span class="o">qtr-receive demo.qtb.json deliverable --pin 8b8bf9… --pubkey signer.pem</span>
+  <div class="term">
+    <div class="termbar" aria-hidden="true"><i></i><i></i><i></i></div>
+    <pre><span class="p">$</span> <span class="o">qtr send out --licensee acme-games --content</span>
+  bundle  out/demo.qtb.json  ·  serial b7c11ab9⬦  ·  rights [use, work]
+
+<span class="p">$</span> <span class="o">qtr-receive demo.qtb.json deliverable --pin 8b8bf9⬦ --pubkey signer.pem</span>
   signature OK · license verified · key pinned → confirm
 <span class="p">$</span> <span class="o">qtr-receive demo.qtb.json deliverable --confirm</span>
   3/3 files restored · audit chain verified · license carried
 
 <span class="p">$</span> <span class="o">qtr verify-suspect leaked-file.txt</span>
-  similarity-match → licensee <em style="color:var(--accent)">acme-games</em> · serial b7c11ab9… · score 1.0</pre>
+  similarity-match → licensee <em style="color:var(--accent)">acme-games</em> · serial b7c11ab9⬦ · score 1.0</pre>
   </div>
 
   <div class="stats">
@@ -126,11 +146,6 @@
     <div class="stat"><b>2</b><span>forensic channels</span></div>
     <div class="stat"><b>Apache-2.0</b><span>recipient side, free</span></div>
     <div class="stat"><b>2yr</b><span>BUSL → Apache conversion</span></div>
-  </div>
-
-  <div class="def">
-    <b>traveler</b> <span style="color:var(--dim)">/trav-ler/ — n.</span>
-    <p>A signed, self-verifying bundle: your files, a hash-chained manifest, the license grant, and invisible forensic marks keyed to one recipient. It verifies itself on arrival — and names itself on escape.</p>
   </div>
 
   <h2>Why it exists</h2>
@@ -160,17 +175,17 @@
     <div class="plan">
       <h3>Deliverable Pack — 10</h3>
       <p>Ten licensed travelers. For the next contract.</p>
-      <div><span class="price">$149</span> <button data-price="pack10" disabled>Buy</button></div>
+      <div><span class="price">$149<small> USD</small></span> <button data-price="pack10" aria-label="Buy Deliverable Pack — 10, $149 USD" disabled>Buy</button></div>
     </div>
     <div class="plan">
       <h3>Deliverable Pack — 25</h3>
       <p>Twenty-five licensed travelers. Better per-unit.</p>
-      <div><span class="price">$299</span> <button data-price="pack25" disabled>Buy</button></div>
+      <div><span class="price">$299<small> USD</small></span> <button data-price="pack25" aria-label="Buy Deliverable Pack — 25, $299 USD" disabled>Buy</button></div>
     </div>
     <div class="plan">
       <h3>Quittary Solo</h3>
       <p>Unlimited travelers, one seat, cancel anytime.</p>
-      <div><span class="price">$39<small>/mo</small></span> <button data-price="solo" disabled>Buy</button></div>
+      <div><span class="price">$39<small> USD/mo</small></span> <button data-price="solo" aria-label="Buy Quittary Solo, $39 USD per month" disabled>Buy</button></div>
     </div>
   </div>
   <p class="fine">Payments by Paddle (merchant of record — they handle tax/VAT). Source is public: audit before you buy.</p>
@@ -182,7 +197,7 @@
 
   <footer>
     <span><a href="https://github.com/quittary/quittary">github.com/quittary/quittary</a> · <a href="https://github.com/quittary/quittary/blob/main/LICENSE">BUSL-1.1</a>, converts to Apache-2.0</span>
-    <span><a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a> · <a href="/refund.html">Refunds</a> · <a href="/recover.html">Recover license</a> · <a href="mailto:support@quittary.dev">support@quittary.dev</a></span>
+    <span><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refunds</a> · <a href="/recover">Recover license</a> · <a href="mailto:support@quittary.dev">support@quittary.dev</a></span>
   </footer>
 </main>
 
@@ -208,7 +223,7 @@ if (PADDLE_CLIENT_TOKEN) {
     eventCallback: (e) => {
       if (e.name === "checkout.completed") {
         const txn = e.data?.transaction_id || e.data?.id || "";
-        location.href = "https://quittary.dev/success.html" + (txn ? "?txn=" + txn : "");
+        location.href = "https://quittary.dev/success" + (txn ? "?txn=" + txn : "");
       }
     },
   });
@@ -229,7 +244,7 @@ document.querySelectorAll("button[data-price]").forEach(b => {
         settings: {
           variant: "one-page",
           theme: "dark",
-          successUrl: "https://quittary.dev/success.html",
+          successUrl: "https://quittary.dev/success",
         },
       });
     }

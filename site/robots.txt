@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://quittary.dev/sitemap.xml

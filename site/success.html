@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Welcome to Quittary</title>
 <meta name="robots" content="noindex">
-<link rel="canonical" href="https://quittary.dev/success.html">
+<link rel="canonical" href="https://quittary.dev/success">
+<meta name="description" content="Your Quittary license serial.">
+<meta property="og:title" content="Welcome to Quittary">
+<meta property="og:url" content="https://quittary.dev/success">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
 <style>
   :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
   * { box-sizing:border-box; margin:0; }
@@ -22,6 +27,7 @@
   p { margin-bottom:10px; }
   a { color:var(--accent); }
   .fine { color:var(--dim); font-size:.8rem; margin-top:48px; border-top:1px solid var(--line); padding-top:20px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 </style>
 </head>
 <body>
@@ -55,9 +61,9 @@
   <p>Every traveler you mint then carries the pack serial — a leaked copy traces back to the recipient <em>and</em> the purchase that funded it. Manage billing or cancel anytime via the Paddle customer-portal link in your receipt email.</p>
 
   <h2>Read next</h2>
-  <p><a href="/howto.html">How to — the full walkthrough</a> · <a href="/about.html">About — what a traveler actually is</a> · <a href="https://github.com/quittary/quittary#readme">README</a></p>
+  <p><a href="/howto">How to — the full walkthrough</a> · <a href="/about">About — what a traveler actually is</a> · <a href="https://github.com/quittary/quittary#readme">README</a></p>
 
-  <p class="fine">Lost your serial? <a href="/recover.html">Recover it with your transaction ID</a> · Problems? <a href="mailto:support@quittary.dev">support@quittary.dev</a> · <a href="/">quittary.dev</a></p>
+  <p class="fine">Lost your serial? <a href="/recover">Recover it with your transaction ID</a> · Problems? <a href="mailto:support@quittary.dev">support@quittary.dev</a> · <a href="/">quittary.dev</a><br><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refunds</a></p>
 </main>
 <script>
 const txn = new URLSearchParams(location.search).get("txn");

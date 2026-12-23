@@ -61,7 +61,7 @@ export function recordDisclosure(root, userId, paths) {
   const served = new Set([...rec.paths, ...paths]);
   ledger.workers[userId] = {
     paths: [...served].sort(),
-    total_served: rec.total_served + paths.length,
+    total_served: (rec.total_served || 0) + paths.length,
     first_served_at: rec.first_served_at || new Date().toISOString(),
     last_served_at: new Date().toISOString(),
   };
