@@ -19,12 +19,13 @@ immediately after posting.
 ## Title (pick one; char counts include "Show HN: ")
 
 ```
-Show HN: Quittary – forensically-marked deliverables that name their leaker   [74]
+Show HN: Quittary – forensically-marked deliverables that name their leaker   [74]  <- PICK
+Show HN: Quittary – signed deliverables that prove which copy leaked         [73]  (hybrid: names facts, not people - A/B vs pick)
 Show HN: Quittary – signed, sealed deliverables; every copy attributable      [74]
 Show HN: Quittary – sealed deliverables with invisible per-recipient marks    [73]
 ```
 
-First option leads with the capability, not the category — HN clicks
+Reviewer verdict: option 1 (or the hybrid) — "leaker" is a forensic claim that concedes the leak happened; prevention-words are what triggers the DRM pile-on. The hybrid flips from accusing a person to exhibiting a fact, which is what holds up in an actual dispute. Option 2 is the same claim with less click energy; option 3 buries the benefit. First option leads with the capability, not the category — HN clicks
 concrete claims. Avoid "control plane", "governance", "DRM",
 "protect", "secure" anywhere in the title.
 

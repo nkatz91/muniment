@@ -1,7 +1,8 @@
 # Name audit — Iron Giant / Steel Trap / research-backed candidates
 
-Date: 2026-12-22 · Author: Devin research thread · Status: DECIDED — **Muniment** adopted 2026-12-22 (repo-wide rename: `mun-*.mjs`, `mun` binary, `.mnb` bundles, `mun-sink`)
-
+> FINAL: **Quittary** adopted 2026-12-22 (second rename; `qtr` CLI, `.qtb`
+> bundles, `quittary-bundle/1.0` wire format). Earlier decisions below —
+> Muniment adopted then killed by pending USPTO apps — kept as history.
 Scope: was "Iron Giant" keepable? Was "Steel Trap" better? What else
 survives trademark + namespace screening? "Traveler" (the handoff
 object) is settled category vocabulary and is NOT under review.
