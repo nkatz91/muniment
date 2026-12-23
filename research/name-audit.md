@@ -69,7 +69,7 @@ comes from. Every real word was checked live:
 
 | Candidate | Meaning / why it fits | npm | GitHub | Domain | Notes |
 | --- | --- | --- | --- | --- | --- |
-| **muniment** | Archaic-but-real legal term: a document kept **as evidence of rights or title**. A traveler *is* a muniment — proof you hold what you say you hold. | **FREE** | user taken; `muniment-dev`, `getmuniment` free | **muniment.io FREE** | 3 syllables, learnable, ownable search space (zero brand collisions). Root *munire* = fortify. |
+| **muniment** | Archaic-but-real legal term: a document kept **as evidence of rights or title**. A traveler *is* a muniment — proof you hold what you say you hold. | **FREE** | user taken; `muniment-dev`, `getmuniment` free | **muniment.dev / .app / .co FREE** (corrected — see postscript) | 3 syllables, learnable, ownable search space (zero brand collisions). Root *munire* = fortify. |
 | **chopmark** | Bankers'/assayers' stamps hammered onto traded silver coins — each unique to its maker, literally the world's oldest forensic attribution mark on goods in commerce. | taken | org taken; `chopmark-io`, `getchopmark` free | **chopmark.io FREE** | Most evocative candidate; namespace crowded but winnable via `chopmark-io`/`chopmark.co`. |
 | **tallystick** | Exchequer tally: contract carved into wood, split lengthwise — each party's half proves the whole; mismatch = fraud detected. 800 years of bipartite tamper-proof receipts. | taken | org taken | tallystick.dev registered | The signed-bundle + registry model, in wood. npm needs scoped/compound name. |
 | **assaymark** | The hallmark an assay office stamps after testing metal purity — certified attribution. | **FREE** | **FREE** | unknown (RDAP error) | Meaningful but clunky to say; "assay" alone is npm-taken. |
@@ -108,6 +108,20 @@ avoid hard), overseer (connotation), waybill, lading, ingot, traveler
    confirm via TESS before filing), and decide *before* the repo goes
    public — the BUSL publication moment is also the trademark
    first-use moment.
+
+## Postscript — domain correction (2026-12-22)
+
+The original sweep reported `muniment.io` as free — **that was an
+rdap.org aggregator miss (stale 404)**. Verified directly against the
+authoritative registry RDAP (`rdap.identitydigital.services`):
+`muniment.io` is REGISTERED (Cloudflare-parked). So are
+`muniment.com` and `muniment.net`. Confirmed free via authoritative
+endpoints: **`muniment.dev`, `muniment.app`, `muniment.co`**,
+`getmuniment.dev`, `usemuniment.dev`. Recommendation: `muniment.dev`
+as primary — the `.dev` TLD suits a dev tool, enforces HTTPS
+preload by registry, and is the brand's natural habitat; take `.co`
+or `.app` defensively. Lesson recorded: always query the TLD's
+*authoritative* RDAP, not the aggregator.
 
 ## Sources
 
