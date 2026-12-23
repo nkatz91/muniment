@@ -1,4 +1,4 @@
-# Show HN draft — launch copy for Muniment
+# Show HN draft — launch copy for Quittary
 
 Date: 2026-12-22 · Author: Devin research thread · Status: draft (ready before repo flips public)
 
@@ -19,9 +19,9 @@ immediately after posting.
 ## Title (pick one; char counts include "Show HN: ")
 
 ```
-Show HN: Muniment – forensically-marked deliverables that name their leaker   [75]
-Show HN: Muniment – signed, sealed deliverables; every copy attributable      [75]
-Show HN: Muniment – sealed deliverables with invisible per-recipient marks    [74]
+Show HN: Quittary – forensically-marked deliverables that name their leaker   [74]
+Show HN: Quittary – signed, sealed deliverables; every copy attributable      [74]
+Show HN: Quittary – sealed deliverables with invisible per-recipient marks    [73]
 ```
 
 First option leads with the capability, not the category — HN clicks
@@ -31,7 +31,7 @@ concrete claims. Avoid "control plane", "governance", "DRM",
 ## First comment (post immediately)
 
 ```
-Author here. The one-sentence version: Muniment ships your work as a
+Author here. The one-sentence version: Quittary ships your work as a
 signed, sealed bundle (we call them "travelers") with an invisible
 per-recipient mark embedded in every file — so if a copy leaks, you
 can name which recipient it came from, and the signed hash chain
@@ -52,8 +52,8 @@ seat attestation, and a governed agent/worker model on top (clearance
 tiers, capability lockers, scope-change approvals — agents are
 first-class citizens with caps, not root).
 
-What's deliberately free: the recipient side. mun-receive/mun-verify/
-mun-probe are Apache-2.0 in dist/ — the person you deliver to pays
+What's deliberately free: the recipient side. qtr-receive/qtr-verify/
+qtr-probe are Apache-2.0 in dist/ — the person you deliver to pays
 nothing, downloads nothing gated, and can verify the whole bundle.
 The license model: BUSL-1.1 with a grant covering eval + recipient
 use; production use is licensed. Source converts to Apache-2.0 two
@@ -118,7 +118,7 @@ Ask me anything.
 
 - [ ] Repo public + BUSL LICENSE live (done: 5d975a8+)
 - [ ] Live-artifact demo page up if possible (link target upgrade)
-- [ ] `npm i -g muniment` published (the "try it now" CTA)
+- [ ] `npm i -g quittary` published (the "try it now" CTA)
 - [ ] SECURITY.md, gitleaks-clean, PBT green (done)
 - [ ] This file's first comment pasted within 60s of posting
 - [ ] Nate available in-thread for 2–4h post-launch — unanswered
