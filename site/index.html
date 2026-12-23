@@ -78,6 +78,9 @@
   .plan p { color:var(--dim); font-size:.85rem; flex:1; }
   .price { font-size:1.4rem; }
   .price small { color:var(--dim); font-size:.75rem; }
+  .strike { color:var(--dim); font-size:.85rem; text-decoration-thickness:2px; }
+  .launchdeal { color:var(--dim); font-size:.75rem; margin-top:6px; }
+  .launchdeal b { color:var(--fg); }
   button { background:var(--accent); color:#111; border:0; border-radius:6px; padding:10px 18px; font:600 .9rem ui-monospace,monospace; cursor:pointer; }
   button:disabled { opacity:.45; cursor:wait; }
   :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
@@ -111,9 +114,14 @@
       <strong>It doesn't prevent theft. It makes theft provable.</strong>
     </p>
     <div class="cta">
-      <a class="btn" href="#pricing">Ship your first traveler</a>
-      <a class="btn ghost" href="https://github.com/quittary/quittary">View the source</a>
+      <a class="btn" href="/quittary-setup.bat" download>Download &amp; run — Windows</a>
+      <a class="btn ghost" href="/quittary-setup.sh" download>macOS / Linux</a>
+      <a class="btn ghost" href="#pricing">Buy a license</a>
     </div>
+    <p class="lede" style="font-size:13px;margin-top:10px;color:var(--dim)">
+      One click: the script installs what it needs (Node included — no admin,
+      no PATH edits) and opens your dashboard. Re-run it any time to reopen.
+    </p>
   </section>
 
   <div class="defs">
@@ -173,22 +181,24 @@
   <h2 id="pricing">Pricing</h2>
   <div class="plans">
     <div class="plan">
-      <h3>Deliverable Pack — 10</h3>
-      <p>Ten licensed travelers. For the next contract.</p>
-      <div><span class="price">$149<small> USD</small></span> <button data-price="pack10" aria-label="Buy Deliverable Pack — 10, $149 USD" disabled>Buy</button></div>
+      <h3>Local — Free</h3>
+      <p>Work in as many projects as you like. Save checkpoints, move the project, check the files and resume. No card.</p>
+      <div><span class="price">$0</span> <a class="btn" href="/quittary-setup.bat" download>Download free</a></div>
     </div>
     <div class="plan">
-      <h3>Deliverable Pack — 25</h3>
-      <p>Twenty-five licensed travelers. Better per-unit.</p>
-      <div><span class="price">$299<small> USD</small></span> <button data-price="pack25" aria-label="Buy Deliverable Pack — 25, $299 USD" disabled>Buy</button></div>
+      <h3>Pro</h3>
+      <p>See all your projects in one dashboard. Prepare separate licensed client deliveries without sending your working brief.</p>
+      <div><span class="price">$12<small>/mo</small> · $120<small>/yr</small></span>
+        <button data-price="pro_month" aria-label="Buy Quittary Pro monthly, $12 USD per month" disabled>Monthly</button>
+        <button data-price="pro_year" aria-label="Buy Quittary Pro annual, $120 USD per year" class="alt" disabled>Annual</button></div>
     </div>
     <div class="plan">
-      <h3>Quittary Solo</h3>
-      <p>Unlimited travelers, one seat, cancel anytime.</p>
-      <div><span class="price">$39<small> USD/mo</small></span> <button data-price="solo" aria-label="Buy Quittary Solo, $39 USD per month" disabled>Buy</button></div>
+      <h3>Team — private pilot</h3>
+      <p>Assign human operators, control access and review handoffs together. Per human, two minimum — invite only.</p>
+      <div><span class="price">$15<small>/human/mo</small> · $150<small>/human/yr</small></span> <a class="btn ghost" href="mailto:support@quittary.dev?subject=Team%20pilot">Request pilot access</a></div>
     </div>
   </div>
-  <p class="fine">Payments by Paddle (merchant of record — they handle tax/VAT). Source is public: audit before you buy.</p>
+  <p class="fine">Annual bills once a year at ten months' price. Payments by Paddle (merchant of record — they handle tax/VAT). Source is public: audit before you buy.</p>
 
   <div class="endcta">
     <p>Read the source first — it's public. Then ship something you'd want provable.</p>
@@ -197,7 +207,7 @@
 
   <footer>
     <span><a href="https://github.com/quittary/quittary">github.com/quittary/quittary</a> · <a href="https://github.com/quittary/quittary/blob/main/LICENSE">BUSL-1.1</a>, converts to Apache-2.0</span>
-    <span><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refunds</a> · <a href="/recover">Recover license</a> · <a href="mailto:support@quittary.dev">support@quittary.dev</a></span>
+    <span><a href="/verify">Verify a file</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refunds</a> · <a href="/recover">Recover license</a> · <a href="mailto:support@quittary.dev">support@quittary.dev</a></span>
   </footer>
 </main>
 
@@ -209,9 +219,8 @@
 const PADDLE_ENV = "production";
 const PADDLE_CLIENT_TOKEN = "live_128b64d3bb860886633b64dfe63";   // test_... (sandbox) or live_...
 const PRICES = {
-  pack10: "pri_01mage41j33c4969w67nes6kv1",  // pri_... — Deliverable Pack 10, $149
-  pack25: "pri_01mage41kx10x5k95whzk4tjxh",  // pri_... — Deliverable Pack 25, $299
-  solo:   "pri_01mage41sj26t9023fc265c3z6",  // pri_... — Quittary Solo, $39/mo
+  pro_month: "pri_01magyg0t7m4pmx2wpnejh479s",  // pri_... — Quittary Pro, $12/mo
+  pro_year:  "pri_01magyg0w0ezt2yn0y3w0hvvkf",  // pri_... — Quittary Pro, $120/yr
 };
 // ---------------------------------------------------------------------------
 
