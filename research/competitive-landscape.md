@@ -220,6 +220,10 @@ coherent.
   $200–3,700/issue vs Google $25–40 CPC), the one-page site structure
   for the honest posture, and spend→revenue scenarios ($0 organic vs
   $300–800 vs $2–3.5k/mo).
+- `research/show-hn-draft.md` — launch copy: title options ≤80 chars,
+  first-comment draft, and the pre-answered hostile-question map
+  (DRM/BUSL/mark-strip/collusion/solo-vendor attacks), launch-timing
+  checklist.
 
 ## Sources (key)
 
