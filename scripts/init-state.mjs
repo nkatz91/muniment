@@ -8,7 +8,7 @@ import { resolve, join } from 'node:path';
 import { createRegistry, saveRegistry } from '../src/qtr-identity.mjs';
 import { recordMetric } from '../src/qtr-metrics.mjs';
 
-const root = resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const root = resolve(process.env.QTR_ROOT || process.cwd());
 const registryPath = join(root, 'state', 'registry.json');
 const metricsPath = join(root, 'metrics', 'events.jsonl');
 

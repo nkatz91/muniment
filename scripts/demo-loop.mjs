@@ -3,14 +3,14 @@
 // -> next task. Run from project root: node scripts/demo-loop.mjs
 
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
   createTask, assignTask, reportOutcome, reviewVerdict, statusView,
   loadProject,
 } from '../src/qtr-coordinator.mjs';
 import { checkIsolation } from '../src/qtr-isolation.mjs';
 
-const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const ROOT = process.env.QTR_ROOT ? resolve(process.env.QTR_ROOT) : dirname(dirname(fileURLToPath(import.meta.url)));
 
 const taskId = 'g3-closed-loop-proof';
 

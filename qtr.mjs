@@ -24,7 +24,22 @@ import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, resolve } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 
-const ROOT = dirname(fileURLToPath(import.meta.url));
+// PKG is where this file's code lives; ROOT is the project being worked
+// on. Under npm -g they differ: the project is the dir you invoked qtr
+// from (nearest ancestor with state/ or qtr.mjs), else cwd itself.
+// QTR_ROOT pins it explicitly.
+const PKG = dirname(fileURLToPath(import.meta.url));
+function resolveProjectRoot() {
+  if (process.env.QTR_ROOT) return resolve(process.env.QTR_ROOT);
+  let dir = process.cwd();
+  for (;;) {
+    if (existsSync(join(dir, 'state')) || existsSync(join(dir, 'qtr.mjs'))) return dir;
+    const up = dirname(dir);
+    if (up === dir) return process.cwd();
+    dir = up;
+  }
+}
+const ROOT = resolveProjectRoot();
 const [, , cmd, ...args] = process.argv;
 const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const has = (name) => args.includes(name);
@@ -33,7 +48,7 @@ const fail = (m) => { console.error(`qtr: ${m}`); process.exit(1); };
 
 // Run a sibling tool with the same node; pass through its exit code.
 function run(script, scriptArgs) {
-  const r = spawnSync(process.execPath, [join(ROOT, script), ...scriptArgs], { stdio: 'inherit' });
+  const r = spawnSync(process.execPath, [join(PKG, script), ...scriptArgs], { stdio: 'inherit', env: { ...process.env, QTR_ROOT: ROOT } });
   process.exit(r.status ?? 1);
 }
 
@@ -55,7 +70,7 @@ switch (cmd) {
     // dashboard and checkout flow are usable immediately:
     //   qtr init                       project files only
     //   qtr init --admin <id> -p <pw>  also creates tree + admin user
-    const r = spawnSync(process.execPath, [join(ROOT, 'scripts', 'init-state.mjs')], { stdio: 'inherit', cwd: ROOT });
+    const r = spawnSync(process.execPath, [join(PKG, 'scripts', 'init-state.mjs')], { stdio: 'inherit', cwd: ROOT, env: { ...process.env, QTR_ROOT: ROOT } });
     if (r.status !== 0) process.exit(r.status);
     const admin = flag('--admin');
     if (admin) {

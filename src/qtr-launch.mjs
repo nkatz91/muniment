@@ -8,7 +8,7 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import {
   loadLauncher, saveLauncher, launchThread, buildLaunchPack, buildResumePack,
   flagSuspect, adjudicate, masterView, registerProject,
@@ -19,7 +19,7 @@ function fail(message) {
   process.exit(1);
 }
 
-const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const ROOT = process.env.QTR_ROOT ? resolve(process.env.QTR_ROOT) : dirname(dirname(fileURLToPath(import.meta.url)));
 const [, , cmd, ...args] = process.argv;
 const launcher = loadLauncher(ROOT);
 
