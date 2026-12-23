@@ -68,7 +68,7 @@ test('two gates: tree session does not imply project access', () => {
     assert.throws(() => checkout(tree, dir, wTok, 'muniment'), /access denied/);
     // operator can (clearance gate passes)
     const co = checkout(tree, dir, mTok, 'muniment');
-    assert.match(co.checkout_token, /^igc_/);
+    assert.match(co.checkout_token, /^mnc_/);
     // second checkout by someone else refused
     assert.throws(() => checkout(tree, dir, adminTok, 'muniment'), /checked out by/);
     checkin(tree, dir, co.checkout_token);
@@ -153,7 +153,7 @@ test('invite lifecycle: issue, redeem with assignments, rescind, expiry', () => 
     const inv = issueInvite(tree, dir, adminTok, {
       user_id: 'new-hire', kind: 'human', clearance: 'viewer', projects: ['p-inv'],
     });
-    assert.match(inv.invite_token, /^igi_/);
+    assert.match(inv.invite_token, /^mni_/);
     const u = redeemInvite(tree, dir, inv.invite_token, { password: 'nh-pw' });
     assert.equal(u.clearance, 'viewer');
     assert.deepEqual(u.assigned, ['p-inv']);

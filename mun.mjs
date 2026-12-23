@@ -95,7 +95,7 @@ switch (cmd) {
     const sub = args[0];
     const uid = args[1];
     const projs = flag('--projects') ? flag('--projects').split(',') : [];
-    if (!sub) fail('usage: mun tree <roster|users|projects|set-state|invite|grant|revoke|master|remove|unassign|set-admin> ... [-u u -p pw]');
+    if (!sub) fail('usage: mun tree <roster|users|projects|register|set-state|invite|redeem|rescind|grant|revoke|master|remove|assign|unassign|set-admin> ... [-u u -p pw]');
     if (sub === 'roster') { out(t.roster(tree, ROOT)); break; }
     if (sub === 'users') {
       out({ users: Object.values(tree.users).map((u) => ({
@@ -104,10 +104,48 @@ switch (cmd) {
       })) });
       break;
     }
+    if (sub === 'redeem') {
+      // Self-service: the invite token IS the credential - the invitee
+      // has no session yet. mun tree redeem <invite-token> -p <password>
+      if (!uid) fail('usage: mun tree redeem <invite-token> -p <password> [--pubkey <pem-file>]');
+      const pw = flag('-p') || flag('--password') || fail('-p <new password> required');
+      const { readFileSync } = await import('node:fs');
+      out(t.redeemInvite(tree, ROOT, uid, {
+        password: pw,
+        public_key: flag('--pubkey') ? readFileSync(resolve(flag('--pubkey')), 'utf8') : null,
+      }));
+      break;
+    }
     const token = await authenticateUser(tree, ROOT);
     if (sub === 'projects') {
       // grouped collections: proposed/active/finished/canceled/archived
       out(t.listProjectsByLifecycle(tree, ROOT, token));
+    } else if (sub === 'register') {
+      // mun tree register <dir> [--id <project-id>] [--clearance <c>] [--status <line>]
+      // CLI twin of the dashboard's /api/admin/enroll - the only way to
+      // register a first project headless.
+      const dir = uid ? resolve(uid) : fail('usage: mun tree register <dir> [--id <project-id>] [-u u -p pw]');
+      const { verifySession, canDo, isTop } = await treeModules();
+      const { user: actor } = verifySession(tree, token);
+      if (!canDo(actor, 'create-project') && !isTop(actor))
+        fail('create-project capability or owner clearance required');
+      const { scanProjectFiles } = await import('./src/mun-files.mjs');
+      const { appendAudit } = await import('./src/mun-audit.mjs');
+      const { loadProjectSigningKey } = await import('./src/mun-scope.mjs');
+      const p = t.registerTreeProject(tree, ROOT, {
+        project_id: flag('--id') || dir.split(/[\\/]/).filter(Boolean).pop().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'project',
+        canonical_root: dir,
+        required_clearance: flag('--clearance') || 'operator',
+        description_ref: flag('--description') || null,
+      });
+      p.status_line = flag('--status') || null;
+      p.files_manifest = scanProjectFiles(dir, { policy: p.content_policy });
+      t.saveTree(tree, ROOT);
+      appendAudit(join(ROOT, 'state', 'audit.jsonl'), {
+        actor: actor.user_id, action: 'project-registered',
+        target: p.project_id, signingKey: loadProjectSigningKey(ROOT),
+      });
+      out({ project_id: p.project_id, files: p.files_manifest.count });
     } else if (sub === 'set-state') {
       // mun tree set-state <project> --proposed|--active|--finished|--canceled|--archived
       const lc = ['proposed', 'active', 'finished', 'canceled', 'archived']
@@ -135,6 +173,9 @@ switch (cmd) {
         user_id: uid, cap: flag('--cap') || fail('--cap required'),
         scope: flag('--project') || '*',
       }));
+    } else if (sub === 'rescind') {
+      if (!uid) fail('usage: mun tree rescind <invite-token|user-id>');
+      out(t.rescindInvite(tree, ROOT, token, uid));
     } else if (sub === 'master') {
       if (!uid) fail('usage: mun tree master <user-id> --acknowledge-master');
       out(t.grantMaster(tree, ROOT, token, {
@@ -143,6 +184,11 @@ switch (cmd) {
     } else if (sub === 'remove') {
       if (!uid) fail('usage: mun tree remove <user-id>');
       out(t.removeUser(tree, ROOT, token, { user_id: uid }));
+    } else if (sub === 'assign') {
+      if (!uid) fail('usage: mun tree assign <user-id> --project <id>');
+      out(t.assignProject(tree, ROOT, token, {
+        user_id: uid, project_id: flag('--project') || fail('--project required'),
+      }));
     } else if (sub === 'unassign') {
       if (!uid) fail('usage: mun tree unassign <user-id> --project <id>');
       out(t.unassignProject(tree, ROOT, token, {
@@ -440,7 +486,8 @@ switch (cmd) {
     // deterministic by default; --backend/--model or MUNIMENT_PLAN_BACKEND/
     // MUNIMENT_PLAN_MODEL plug in a chat-completions-compatible endpoint
     const pOpts = { project_id: flag('--project') || basename(dir),
-                    backend: flag('--backend'), model: flag('--model') };
+                    backend: flag('--backend'), model: flag('--model'),
+                    exclude: flag('--exclude') ? flag('--exclude').split(',').map((s) => s.trim()).filter(Boolean) : [] };
     if (sub === 'scan' || sub === 'draft') {
       out(await P.planDraftAuto(dir, pOpts));
     } else if (sub === 'submit') {

@@ -39,30 +39,32 @@ const COMPONENT_DIRS = [
 
 const CODE_EXTS = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.py', '.rs', '.go', '.java', '.cs', '.rb', '.php', '.c', '.cpp', '.h', '.ps1', '.psm1', '.sh', '.bash', '.bat', '.cmd', '.lua', '.pl', '.swift', '.kt', '.kts']);
 
-function* walk(dir, depth = 0) {
+function* walk(dir, depth = 0, exclude = new Set()) {
   if (depth > 6) return;
   let ents;
   try { ents = readdirSync(dir, { withFileTypes: true }); } catch { return; }
   for (const e of ents) {
     if (e.name === 'node_modules' || e.name === '.git' || e.name === 'dist' || e.name === 'target' || e.name === '__pycache__') continue;
+    if (exclude.has(e.name)) continue;
     // dot-DIRS skipped (tooling noise) except .github (CI is a signal);
     // dot-FILES kept (.env is a signal)
     if (e.isDirectory() && e.name.startsWith('.') && e.name !== '.github') continue;
     const p = join(dir, e.name);
-    if (e.isDirectory()) yield* walk(p, depth + 1);
+    if (e.isDirectory()) yield* walk(p, depth + 1, exclude);
     else if (e.isFile()) yield p;
   }
 }
 
-export function scanProject(dir) {
+export function scanProject(dir, { exclude = [] } = {}) {
   if (!existsSync(dir)) fail(`no such directory '${dir}'`);
   const stats = statSync(dir);
   if (!stats.isDirectory()) fail(`'${dir}' is not a directory`);
-  const files = [...walk(dir)];
+  const exSet = new Set(exclude);
+  const files = [...walk(dir, 0, exSet)];
   const topDirs = [];
   try {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
-      if (e.isDirectory() && (!e.name.startsWith('.') || e.name === '.github') && e.name !== 'node_modules') topDirs.push(e.name);
+      if (e.isDirectory() && (!e.name.startsWith('.') || e.name === '.github') && e.name !== 'node_modules' && !exSet.has(e.name)) topDirs.push(e.name);
     }
   } catch { /* unreadable root - empty shape */ }
 
@@ -294,7 +296,7 @@ export async function planLLMDraft(scan, { url, model, timeoutMs = 60000 } = {})
 // Async planDraft: backend given (or MUNIMENT_PLAN_BACKEND/MODEL env set)
 // tries the LLM first; deterministic is the floor either way.
 export async function planDraftAuto(dir, opts = {}) {
-  const scan = scanProject(dir);
+  const scan = scanProject(dir, { exclude: opts.exclude || [] });
   const url = opts.backend || process.env.MUNIMENT_PLAN_BACKEND;
   const model = opts.model || process.env.MUNIMENT_PLAN_MODEL;
   let draft = null, backend_used = 'deterministic';

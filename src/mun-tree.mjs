@@ -497,7 +497,7 @@ export function issueInvite(tree, root, adminToken, { user_id, kind = 'human', c
   for (const p of projects) {
     if (!tree.projects[p]) fail(`unknown project '${p}'`);
   }
-  const token = `igi_${randomBytes(24).toString('hex')}`;
+  const token = `mni_${randomBytes(24).toString('hex')}`;
   tree.invites[tokenHash(token)] = {
     user_id, kind, clearance, projects,
     issued_at: new Date().toISOString(),
@@ -759,7 +759,7 @@ export function checkout(tree, root, token, projectId, { ttlMs = 4 * 60 * 60 * 1
     }
     if (p.state === 'checked-out' && p.checked_out_by !== user.user_id)
       fail(`project '${projectId}' is checked out by '${p.checked_out_by}'`);
-    const coToken = `igc_${randomBytes(24).toString('hex')}`;
+    const coToken = `mnc_${randomBytes(24).toString('hex')}`;
     const now = new Date();
     p.state = 'checked-out';
     p.checked_out_by = user.user_id;
@@ -839,7 +839,7 @@ export function checkin(tree, root, coToken, { sessionToken = null } = {}) {
     if (co.expires_at && Date.now() > Date.parse(co.expires_at))
       fail('checkout expired - it has been (or will be) swept');
     // When a session is supplied (HTTP endpoint), the caller must BE the
-    // checkout owner - a leaked igc_ token alone is not enough there.
+    // checkout owner - a leaked mnc_ token alone is not enough there.
     if (sessionToken) {
       const { user } = verifySession(fresh, sessionToken);
       if (user.user_id !== co.user_id)

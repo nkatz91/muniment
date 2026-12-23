@@ -120,7 +120,12 @@ export function extractMark(text) {
 // 12-char shingles, winnowed to every 5th hash - robust to reordering and
 // light edits; the collusion fallback when marks are stripped.
 function shingles(text, k = 12) {
-  const norm = text.replace(/\s+/g, ' ');
+  // Strip the mark alphabet before shingling: \s does not match ZW
+  // chars, so a marked original would shingle differently from its
+  // stripped copy - a leaker who removes marks would defeat BOTH
+  // channels. Normalizing ZW out aligns channel B with what it must
+  // catch (content identity), not byte identity.
+  const norm = text.split('').filter((c) => !ZW_SET.has(c)).join('').replace(/\s+/g, ' ');
   const set = new Set();
   // step by 1: an odd-length edit flips window parity and a stride of 2
   // would miss every downstream shingle

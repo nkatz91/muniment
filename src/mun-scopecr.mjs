@@ -15,7 +15,10 @@ import { join } from 'node:path';
 import {
   verifySession, isAdminFor, isTop, canDo, treeAudit,
 } from './mun-tree.mjs';
-import { validateDeliverables, validateRunPolicy } from './mun-scope.mjs';
+import {
+  validateDeliverables, validateRunPolicy,
+  createScopeManifest, signManifest, loadProjectSigningKey,
+} from './mun-scope.mjs';
 import { setDeliverables, setRunPolicy } from './mun-run.mjs';
 import { loadRegistry, saveRegistry } from './mun-identity.mjs';
 
@@ -103,17 +106,35 @@ export function decideScopeChange(tree, root, actorToken, {
 
   let reeval = [];
   if (approve) {
-    // Apply through the governed mutators so manifest signing + audit
-    // stay identical to direct changes.
-    if (req.deliverables) {
-      const existing = currentDeliverables(dir);
-      setDeliverables(tree, root, actorToken, { project_id, deliverables: req.deliverables });
-      reeval = flagReeval(dir, existing, req.deliverables);
-    }
-    if (req.run_policy) {
-      setRunPolicy(tree, root, actorToken, {
-        project_id, mode: req.run_policy.mode, skip: req.run_policy.skip || [],
+    // Founding approval: the first approved CR mints the signed scope
+    // manifest itself - 'the machine proposes, a human signs'. Before
+    // that signature exists there are no deliverables to re-evaluate.
+    const founding = !existsSync(join(dir, 'state', 'scope.json'));
+    if (founding) {
+      const manifest = createScopeManifest({
+        project_id,
+        allowed_dirs: [dir],
+        deliverables: req.deliverables || [],
+        run_policy: req.run_policy || { mode: 'barrier', skip: [] },
+        approver: actor.user_id,
       });
+      const key = loadProjectSigningKey(dir);
+      const signed = signManifest(manifest, key.privatePem, key.key_id);
+      mkdirSync(join(dir, 'state'), { recursive: true });
+      writeFileSync(join(dir, 'state', 'scope.json'), JSON.stringify(signed, null, 2) + '\n');
+    } else {
+      // Apply through the governed mutators so manifest signing + audit
+      // stay identical to direct changes.
+      if (req.deliverables) {
+        const existing = currentDeliverables(dir);
+        setDeliverables(tree, root, actorToken, { project_id, deliverables: req.deliverables });
+        reeval = flagReeval(dir, existing, req.deliverables);
+      }
+      if (req.run_policy) {
+        setRunPolicy(tree, root, actorToken, {
+          project_id, mode: req.run_policy.mode, skip: req.run_policy.skip || [],
+        });
+      }
     }
   }
 

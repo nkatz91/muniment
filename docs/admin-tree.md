@@ -48,7 +48,7 @@ session, a Gemini checkpoint reviewer, a Codex worker).
   counts all refuse)
 
 ### Invites and user management
-- Admins issue single-use, expiring invite tokens (`igi_`). Clearance and
+- Admins issue single-use, expiring invite tokens (`mni_`). Clearance and
   project assignments are baked in at issue time.
 - `redeemInvite` creates the user with the invitee's own password and
   applies the baked-in assignments; the token dies on use.
