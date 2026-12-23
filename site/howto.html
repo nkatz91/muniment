@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to — Quittary</title>
+<link rel="canonical" href="https://quittary.dev/howto.html">
+<meta name="description" content="From install to forensic attribution: the complete Quittary walkthrough — init, license, send a traveler, receive, verify, and trace a leak.">
+<style>
+  :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:15px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  a { color:var(--accent); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  nav { display:flex; align-items:center; justify-content:space-between; max-width:980px; margin:0 auto; padding:20px 24px; border-bottom:1px solid var(--line); }
+  .logo { font-weight:700; font-size:1.05rem; color:var(--ink); }
+  .logo span { color:var(--accent); }
+  nav .links a { color:var(--dim); font-size:.85rem; margin-left:22px; }
+  nav .links a:hover { color:var(--ink); text-decoration:none; }
+  main { max-width:720px; margin:0 auto; padding:64px 24px 96px; }
+  h1 { font-size:1.9rem; line-height:1.2; margin-bottom:14px; }
+  .lede { color:var(--dim); font-size:1rem; margin-bottom:8px; }
+  h2 { font-size:1.05rem; margin:40px 0 4px; color:var(--ink); counter-increment:none; }
+  h2 .n { color:var(--accent); margin-right:10px; }
+  h2+p { color:var(--dim); font-size:.9rem; margin-bottom:10px; }
+  .cmd { display:block; background:#0a0a09; border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:12px 0; font-size:.85rem; line-height:1.8; overflow-x:auto; white-space:pre; color:var(--ink); user-select:all; }
+  .cmd .c { color:var(--dim); }
+  .cmd .o { color:var(--accent); }
+  p { color:#c9c6c0; margin-bottom:10px; }
+  .note { border-left:3px solid var(--accent); background:var(--card); border-radius:0 8px 8px 0; padding:12px 16px; margin:14px 0; color:var(--dim); font-size:.88rem; }
+  .fine { color:var(--dim); font-size:.8rem; margin-top:56px; border-top:1px solid var(--line); padding-top:20px; }
+</style>
+</head>
+<body>
+<nav>
+  <span class="logo">quittary<span>.</span></span>
+  <span class="links">
+    <a href="/">Home</a>
+    <a href="/about.html">About</a>
+    <a href="/#pricing">Pricing</a>
+    <a href="https://github.com/nkatz91/quittary">GitHub</a>
+  </span>
+</nav>
+<main>
+  <h1>Install to attribution in nine commands.</h1>
+  <p class="lede">Two sides: <b>seller</b> (you) and <b>buyer</b> (your client — free, no license). Requires Node 22+ on both ends. Everything below is real output from a live run.</p>
+
+  <h2><span class="n">01</span>Install</h2>
+  <p>One package, no dependencies. Or clone the source.</p>
+  <span class="cmd"><span class="c"># npm</span>
+npm install -g quittary
+
+<span class="c"># or from source</span>
+git clone https://github.com/nkatz91/quittary && cd quittary
+node qtr.mjs</span>
+
+  <h2><span class="n">02</span>Init your project</h2>
+  <p>Inside the project you'll deliver from. Creates the state directory and your admin seat.</p>
+  <span class="cmd">cd your-project
+qtr init --admin you -p &lt;your-password&gt;
+<span class="o">→ tree created — admin 'you'</span></span>
+
+  <h2><span class="n">03</span>Seat the client + grant the license</h2>
+  <p>The licensee gets a seat; the grant is what the traveler will carry.</p>
+  <span class="cmd">qtr user acme-games -p &lt;seat-password&gt;
+qtr grant acme-games
+<span class="o">→ grant qtg_… · rights [use, work]</span></span>
+
+  <h2><span class="n">04</span>Send the traveler</h2>
+  <p>Packs, signs, and marks every file for that licensee. <code>--content</code> embeds the file payloads; <code>--files</code> scopes to a subset.</p>
+  <span class="cmd">qtr send out --licensee acme-games --content
+<span class="o">→ out/your-project.qtb.json + signer.pub.pem</span>
+<span class="o">→ prints the exact receiver command to forward</span></span>
+  <div class="note">Sealed delivery: get the client's delivery pubkey first (<code>their qtr keys --delivery</code>), then add <code>--delivery-pub &lt;pem&gt;</code> — the traveler only opens for their key.</div>
+
+  <h2><span class="n">05</span>The client receives — free</h2>
+  <p>Their side needs nothing but Node and the two Apache-2.0 files from <code>dist/</code> (or the npm package). Two-step: verify first, confirm to unpack.</p>
+  <span class="cmd"><span class="c"># buyer's machine</span>
+node qtr-receive.mjs your-project.qtb.json deliverable \
+  --pin &lt;signer-id&gt; --pubkey signer.pub.pem
+<span class="o">→ signature OK · license shown · key pinned; re-run --confirm</span>
+
+node qtr-receive.mjs your-project.qtb.json deliverable \
+  --pin &lt;signer-id&gt; --pubkey signer.pub.pem --confirm
+<span class="o">→ files restored · audit chain verified · license carried</span></span>
+  <div class="note">The pin check is the trust decision — send the signer fingerprint out-of-band (email, contract, call), never inside the bundle itself.</div>
+
+  <h2><span class="n">06</span>Verify any time</h2>
+  <p>The buyer (or anyone holding the tree) can re-audit it — manifest, chain, trusted signer, foreign files.</p>
+  <span class="cmd">node qtr-verify.mjs deliverable
+<span class="o">→ manifest ok · audit chain verified · signer pinned</span></span>
+
+  <h2><span class="n">07</span>A file leaks — trace it</h2>
+  <p>Run on your side, against any suspect file:</p>
+  <span class="cmd">qtr verify-suspect leaked-file.txt
+<span class="o">→ { licensee_id: "acme-games", serial: "b7c11ab9…", score: 1.0 }</span></span>
+  <div class="note">Two channels: embedded marks decode to the serial directly; stripped or edited files still get named by shingle-similarity against your delivery registry.</div>
+
+  <h2><span class="n">08</span>Optional: seal, publish, attest</h2>
+  <span class="cmd"><span class="c"># publish the grant to your holder registry (public seat attestation)</span>
+qtr sink --port 4488 --state sink-state        <span class="c"># your registry</span>
+qtr send out --licensee acme-games --content --registry http://registry.example
+
+<span class="c"># anchor the audit head — third-party attestation of when you sent</span>
+qtr anchor --publish http://registry.example</span>
+
+  <h2><span class="n">09</span>The deeper layer</h2>
+  <p>Project registration, scope-change approvals, checkouts, lockers, launched threads — the governed agent layer is all in the CLI. <code>qtr</code> with no args prints the surface; the <a href="https://github.com/nkatz91/quittary">README</a> and <a href="/about.html">About</a> page map it.</p>
+
+  <p class="fine">Quittary · <a href="/">quittary.dev</a> · <a href="mailto:support@quittary.dev">support@quittary.dev</a></p>
+</main>
+</body>
+</html>

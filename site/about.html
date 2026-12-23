@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About — Quittary</title>
+<link rel="canonical" href="https://quittary.dev/about.html">
+<meta name="description" content="What Quittary is: travelers — signed, sealed, forensically marked deliverable bundles — and the governed control plane underneath.">
+<style>
+  :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:15px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  a { color:var(--accent); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  code { background:#0a0a09; border:1px solid var(--line); border-radius:4px; padding:1px 6px; font-size:.85em; }
+  nav { display:flex; align-items:center; justify-content:space-between; max-width:980px; margin:0 auto; padding:20px 24px; border-bottom:1px solid var(--line); }
+  .logo { font-weight:700; font-size:1.05rem; color:var(--ink); }
+  .logo span { color:var(--accent); }
+  nav .links a { color:var(--dim); font-size:.85rem; margin-left:22px; }
+  nav .links a:hover { color:var(--ink); text-decoration:none; }
+  main { max-width:720px; margin:0 auto; padding:64px 24px 96px; }
+  h1 { font-size:1.9rem; line-height:1.2; margin-bottom:18px; }
+  h1 em { color:var(--accent); font-style:normal; }
+  h2 { font-size:.95rem; text-transform:uppercase; letter-spacing:.14em; color:var(--dim); margin:44px 0 12px; font-weight:600; }
+  h3 { font-size:1rem; margin:22px 0 6px; color:var(--ink); }
+  p { margin-bottom:12px; color:#c9c6c0; }
+  .lede { color:var(--dim); font-size:1.02rem; }
+  ul { list-style:none; padding:0; }
+  li { padding:7px 0 7px 22px; position:relative; border-bottom:1px solid var(--line); color:#c9c6c0; font-size:.92rem; }
+  li:last-child { border-bottom:0; }
+  li::before { content:"—"; position:absolute; left:0; color:var(--accent); }
+  li b { color:var(--ink); }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:20px 22px; margin:16px 0; }
+  .panel p:last-child { margin-bottom:0; }
+  .fine { color:var(--dim); font-size:.8rem; margin-top:56px; border-top:1px solid var(--line); padding-top:20px; }
+</style>
+</head>
+<body>
+<nav>
+  <span class="logo">quittary<span>.</span></span>
+  <span class="links">
+    <a href="/">Home</a>
+    <a href="/howto.html">How to</a>
+    <a href="/#pricing">Pricing</a>
+    <a href="https://github.com/nkatz91/quittary">GitHub</a>
+  </span>
+</nav>
+<main>
+  <h1>Quittary ships <em>travelers</em> — deliverables that carry their own proof.</h1>
+  <p class="lede">A traveler is a signed, self-verifying bundle of your work: the files, a cryptographic manifest, the license grant, and invisible forensic marks unique to that recipient. When it arrives, it proves it's authentic. When it leaks, it proves whose copy it was.</p>
+
+  <h2>The problem</h2>
+  <p>Most freelance and subcontractor disputes over leaked work are unprosecutable — not because nothing was stolen, but because nobody can prove what left your hands, when, and in which copy. A stolen file is identical to every other copy of that file. Attribution is the missing primitive: not preventing the leak, but making it provable.</p>
+  <p>Quittary is honest about the boundary: it can't stop a screenshot or a retype. What it does is raise a leak from "your word against theirs" to a named, verifiable fact.</p>
+
+  <h2>What's inside a traveler</h2>
+  <ul>
+    <li><b>Signed manifest</b> — Ed25519 signature over a canonical file listing; tamper anywhere and verification fails</li>
+    <li><b>License grant</b> — serial, licensee, rights, expiry — embedded in the bundle and your delivery registry</li>
+    <li><b>Forensic marks</b> — invisible per-recipient marks at keyed, redundant positions inside every file</li>
+    <li><b>Optional seal</b> — X25519-encrypted payload: only the recipient's delivery key opens it</li>
+    <li><b>Audit chain</b> — append-only, hash-chained event log proving what was sent and when</li>
+  </ul>
+
+  <h2>Two channels of attribution</h2>
+  <div class="panel">
+    <p><b>Channel A — the marks.</b> <code>qtr verify-suspect</code> decodes the invisible marks in a suspect file directly to the license serial they were cut for. Marks are redundant — survive whitespace, refactoring, partial copies.</p>
+  </div>
+  <div class="panel">
+    <p><b>Channel B — the registry.</b> If a leaker strips the marks, shingle-similarity compares the suspect against every copy you've ever shipped and names the nearest one. No mark required — the shape of the file itself testifies.</p>
+  </div>
+
+  <h2>The layer underneath: a control plane for agent work</h2>
+  <p>The same signed-context machinery that carries a deliverable to your customer carries context to your agents. Quittary began as the answer to a different question: "new chat" is not a valid entry point for serious work. Projects get verified identities, tasks get bounded lifecycles, threads get launched against signed perimeters — and agents work under clearance tiers, capability lockers, and four-eyes approvals. Agents are first-class citizens with caps, not root.</p>
+  <p>You don't have to use any of that to sell deliverables — but it's why the tool is more than a watermarker. The traveler is one artifact doing two jobs: continuity inward, proof outward.</p>
+
+  <h2>What we deliberately don't do</h2>
+  <ul>
+    <li><b>No prevention claims.</b> Files aren't locked, wrapped, or DRM'd — recipients get plain files</li>
+    <li><b>No cloud dependency.</b> Local-first, offline-capable; keys never leave your machine</li>
+    <li><b>No telemetry.</b> Nothing phones home — we never see your files or your customers</li>
+    <li><b>No gated recipients.</b> The verify side is Apache-2.0, forever free</li>
+  </ul>
+
+  <h2>Licensing</h2>
+  <p>Source-available under <a href="https://github.com/nkatz91/quittary/blob/main/LICENSE">BUSL-1.1</a>: evaluation and recipient use are free, production use is licensed, and every release converts to Apache-2.0 two years after publication. The copyright is registered — the code is auditable.</p>
+
+  <p class="fine">Quittary · <a href="/">quittary.dev</a> · <a href="mailto:support@quittary.dev">support@quittary.dev</a></p>
+</main>
+</body>
+</html>

@@ -10,69 +10,175 @@
   :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
   * { box-sizing:border-box; margin:0; }
   body { background:var(--bg); color:var(--ink); font:16px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
-  main { max-width:760px; margin:0 auto; padding:64px 24px 96px; }
-  h1 { font-size:2.4rem; line-height:1.15; letter-spacing:-0.02em; }
+  a { color:var(--accent); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  code { background:#0a0a09; border:1px solid var(--line); border-radius:4px; padding:1px 6px; font-size:.85em; }
+
+  nav { display:flex; align-items:center; justify-content:space-between; max-width:980px; margin:0 auto; padding:20px 24px; border-bottom:1px solid var(--line); }
+  .logo { font-weight:700; font-size:1.05rem; color:var(--ink); }
+  .logo span { color:var(--accent); }
+  nav .links a { color:var(--dim); font-size:.85rem; margin-left:22px; }
+  nav .links a:hover { color:var(--ink); text-decoration:none; }
+
+  main { max-width:980px; margin:0 auto; padding:0 24px 96px; }
+  .hero { padding:80px 0 40px; text-align:center; }
+  .badge { display:inline-block; border:1px solid var(--line); border-radius:4px; color:var(--dim); font-size:.72rem; padding:3px 10px; margin-bottom:22px; }
+  h1 { font-size:2.7rem; line-height:1.15; letter-spacing:-0.02em; }
   h1 em { color:var(--accent); font-style:normal; }
-  .lede { color:var(--dim); margin:20px 0 40px; max-width:56ch; }
+  .lede { color:var(--dim); margin:22px auto 0; max-width:56ch; font-size:1.02rem; }
   .lede strong { color:var(--ink); }
-  .badge { display:inline-block; border:1px solid var(--line); border-radius:4px; color:var(--dim); font-size:.75rem; padding:2px 8px; margin-bottom:16px; }
-  h2 { font-size:1rem; text-transform:uppercase; letter-spacing:.14em; color:var(--dim); margin:48px 0 16px; font-weight:600; }
-  ul { list-style:none; padding:0; }
-  li { padding:8px 0 8px 24px; position:relative; border-bottom:1px solid var(--line); }
-  li:last-child { border-bottom:0; }
-  li::before { content:"—"; position:absolute; left:0; color:var(--accent); }
-  .plans { display:grid; gap:14px; }
-  .plan { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:20px 22px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  .cta { margin-top:34px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap; }
+  .btn { display:inline-block; background:var(--accent); color:#111; border-radius:6px; padding:11px 22px; font-weight:600; font-size:.9rem; }
+  .btn:hover { text-decoration:none; filter:brightness(1.08); }
+  .btn.ghost { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+
+  .term { max-width:760px; margin:56px auto 0; background:#0a0a09; border:1px solid var(--line); border-radius:10px; text-align:left; overflow:hidden; }
+  .termbar { display:flex; gap:7px; padding:11px 14px; border-bottom:1px solid var(--line); }
+  .termbar i { width:10px; height:10px; border-radius:50%; background:var(--line); }
+  .termbar i:first-child { background:var(--accent); opacity:.7; }
+  .term pre { padding:18px 20px; font-size:.82rem; line-height:1.7; color:var(--dim); overflow-x:auto; }
+  .term .p { color:var(--accent); }
+  .term .o { color:var(--ink); }
+
+  .stats { display:flex; justify-content:center; gap:44px; flex-wrap:wrap; margin:52px 0 0; padding:22px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .stat b { display:block; font-size:1.4rem; color:var(--ink); }
+  .stat span { color:var(--dim); font-size:.78rem; text-transform:uppercase; letter-spacing:.1em; }
+
+  .def { border-left:3px solid var(--accent); padding:18px 22px; margin:60px auto 0; max-width:760px; background:var(--card); border-radius:0 8px 8px 0; }
+  .def b { color:var(--accent); }
+  .def p { color:var(--dim); margin-top:6px; }
+
+  h2 { font-size:.95rem; text-transform:uppercase; letter-spacing:.14em; color:var(--dim); margin:60px 0 18px; font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+  .feat { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:18px 20px; }
+  .feat h3 { font-size:.98rem; margin-bottom:6px; }
+  .feat p { color:var(--dim); font-size:.85rem; }
+  .feat p b { color:var(--ink); font-weight:600; }
+
+  .flow { display:grid; gap:10px; counter-reset:step; }
+  .fstep { display:flex; gap:16px; align-items:baseline; border-bottom:1px solid var(--line); padding:10px 0; }
+  .fstep::before { counter-increment:step; content:"0" counter(step); color:var(--accent); font-weight:700; min-width:2ch; }
+  .fstep span { color:var(--dim); font-size:.9rem; }
+  .fstep b { color:var(--ink); font-weight:600; }
+
+  .honest { border:1px dashed var(--line); border-radius:8px; padding:18px 22px; margin-top:60px; color:var(--dim); font-size:.9rem; }
+  .honest b { color:var(--accent); }
+
+  .plans { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
+  .plan { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:22px; display:flex; flex-direction:column; gap:10px; }
   .plan h3 { font-size:1.05rem; }
-  .plan p { color:var(--dim); font-size:.85rem; margin-top:2px; }
-  .price { font-size:1.3rem; white-space:nowrap; }
+  .plan p { color:var(--dim); font-size:.85rem; flex:1; }
+  .price { font-size:1.4rem; }
   .price small { color:var(--dim); font-size:.75rem; }
   button { background:var(--accent); color:#111; border:0; border-radius:6px; padding:10px 18px; font:600 .9rem ui-monospace,monospace; cursor:pointer; }
   button:disabled { opacity:.45; cursor:wait; }
-  button.alt { background:transparent; color:var(--accent); border:1px solid var(--accent); }
   .fine { color:var(--dim); font-size:.8rem; margin-top:14px; }
-  a { color:var(--accent); text-decoration:none; }
-  a:hover { text-decoration:underline; }
-  footer { margin-top:64px; padding-top:24px; border-top:1px solid var(--line); color:var(--dim); font-size:.8rem; display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; }
-  code { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:1px 6px; font-size:.85em; }
+
+  .endcta { text-align:center; margin-top:72px; }
+  .endcta p { color:var(--dim); font-size:.9rem; margin-bottom:18px; }
+
+  footer { margin-top:72px; padding-top:24px; border-top:1px solid var(--line); color:var(--dim); font-size:.8rem; display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; }
 </style>
 </head>
 <body>
+<nav>
+  <span class="logo">quittary<span>.</span></span>
+  <span class="links">
+    <a href="/about.html">About</a>
+    <a href="/howto.html">How to</a>
+    <a href="#pricing">Pricing</a>
+    <a href="https://github.com/nkatz91/quittary">GitHub</a>
+  </span>
+</nav>
 <main>
-  <span class="badge">source-available · BUSL-1.1 · zero-dependency Node</span>
-  <h1>Every copy of your work<br>knows <em>whose copy it is</em>.</h1>
-  <p class="lede">
-    Quittary ships deliverables as signed, sealed bundles with an invisible
-    per-recipient mark inside every file. If a copy leaks, you can name the
-    recipient it came from — and the signed hash chain proves what you sent
-    and when. <strong>It doesn't prevent theft. It makes theft provable.</strong>
-  </p>
+  <section class="hero">
+    <span class="badge">source-available · BUSL-1.1 · zero-dependency Node 22+</span>
+    <h1>Every copy of your work<br>knows <em>whose copy it is</em>.</h1>
+    <p class="lede">
+      Quittary packs your deliverable into a <strong>traveler</strong> — a signed,
+      optionally sealed bundle with an invisible per-recipient mark inside every
+      file. If a copy leaks, you name the recipient it came from — and the signed
+      hash chain proves what you sent and when.
+      <strong>It doesn't prevent theft. It makes theft provable.</strong>
+    </p>
+    <div class="cta">
+      <a class="btn" href="#pricing">Ship your first traveler</a>
+      <a class="btn ghost" href="https://github.com/nkatz91/quittary">View the source</a>
+    </div>
+  </section>
+
+  <div class="term">
+    <div class="termbar"><i></i><i></i><i></i></div>
+    <pre><span class="p">$</span> <span class="o">qtr send out --licensee acme-games --content</span>
+  bundle  out/demo.qtb.json  ·  serial b7c11ab9…  ·  rights [use, work]
+
+<span class="p">$</span> <span class="o">qtr-receive demo.qtb.json deliverable --pin 8b8bf9… --pubkey signer.pem</span>
+  signature OK · license verified · key pinned → confirm
+<span class="p">$</span> <span class="o">qtr-receive demo.qtb.json deliverable --confirm</span>
+  3/3 files restored · audit chain verified · license carried
+
+<span class="p">$</span> <span class="o">qtr verify-suspect leaked-file.txt</span>
+  similarity-match → licensee <em style="color:var(--accent)">acme-games</em> · serial b7c11ab9… · score 1.0</pre>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><b>0</b><span>dependencies</span></div>
+    <div class="stat"><b>2</b><span>forensic channels</span></div>
+    <div class="stat"><b>Apache-2.0</b><span>recipient side, free</span></div>
+    <div class="stat"><b>2yr</b><span>BUSL → Apache conversion</span></div>
+  </div>
+
+  <div class="def">
+    <b>traveler</b> <span style="color:var(--dim)">/trav-ler/ — n.</span>
+    <p>A signed, self-verifying bundle: your files, a hash-chained manifest, the license grant, and invisible forensic marks keyed to one recipient. It verifies itself on arrival — and names itself on escape.</p>
+  </div>
+
+  <h2>Why it exists</h2>
+  <div class="grid">
+    <div class="feat"><h3>Your work leaked — and you can't prove it</h3><p>Per-recipient forensic marks decode to a license serial. <b>You name the copy, not just the suspicion.</b></p></div>
+    <div class="feat"><h3>"It wasn't me" holds no water</h3><p>The signed manifest + hash-chained audit log prove what you sent, when, and to whom — independently of the files themselves.</p></div>
+    <div class="feat"><h3>Your client shouldn't pay to receive</h3><p>qtr-receive / qtr-verify / qtr-probe are Apache-2.0 and free. <b>Verification costs them nothing</b> — that friction was the product-killer.</p></div>
+    <div class="feat"><h3>Formats get mangled, marks survive</h3><p>Marks sit at redundant keyed positions; if a leaker strips them, shingle-similarity against the delivery registry still names the likeliest copy.</p></div>
+    <div class="feat"><h3>Agents do the work, not the governing</h3><p>Clearance tiers, capability lockers, scope-change approvals, four-eyes on sensitive ops — agent workers are first-class citizens with caps, not root.</p></div>
+    <div class="feat"><h3>No vendor in the loop</h3><p>Local-first, offline-capable, keys encrypted at rest on your machine. <b>We never see your files — that's the point.</b></p></div>
+  </div>
 
   <h2>How it works</h2>
-  <ul>
-    <li><code>qtr send</code> packs your files into a signed, optionally sealed "traveler" — Ed25519 signature, hash-chained manifest</li>
-    <li>Each licensed copy gets invisible forensic marks at keyed positions, unique per recipient</li>
-    <li>Your recipient verifies free — <code>qtr-receive</code>/<code>qtr-verify</code> are Apache-2.0, nothing gated</li>
-    <li><code>qtr verify-suspect</code> on a leaked file attributes it to the shipped copy — two independent channels</li>
-    <li>Built for agent workflows: clearance tiers, capability lockers, scope-change approvals, four-eyes on sensitive ops</li>
-  </ul>
+  <div class="flow">
+    <div class="fstep"><div><b><code>qtr send</code></b> <span>packs files into a traveler — signs the manifest, embeds the license, marks every file for that one licensee</span></div></div>
+    <div class="fstep"><div><b><code>qtr-receive</code></b> <span>verifies the signature and shows the license on the client's machine, then waits for a human to confirm before unpacking</span></div></div>
+    <div class="fstep"><div><b><code>qtr-verify</code></b> <span>re-checks the received tree any time — manifest, audit chain, trusted signer, foreign files</span></div></div>
+    <div class="fstep"><div><b><code>qtr verify-suspect</code></b> <span>on a leaked file: marks decode to the serial, or similarity names the shipped copy. Either way — attributable</span></div></div>
+  </div>
 
-  <h2 id="pricing">Get it</h2>
+  <div class="honest">
+    <b>The honest boundary:</b> we can't stop a phone camera or a retype, and anyone who says they can is lying to you. What we make is a leak you can <em>act</em> on — most freelance disputes are unprosecutable only because nobody can prove what left.
+  </div>
+
+  <h2 id="pricing">Pricing</h2>
   <div class="plans">
     <div class="plan">
-      <div><h3>Deliverable Pack — 10</h3><p>Ten licensed travelers. For the next contract.</p></div>
+      <h3>Deliverable Pack — 10</h3>
+      <p>Ten licensed travelers. For the next contract.</p>
       <div><span class="price">$149</span> <button data-price="pack10" disabled>Buy</button></div>
     </div>
     <div class="plan">
-      <div><h3>Deliverable Pack — 25</h3><p>Twenty-five licensed travelers. Better per-unit.</p></div>
+      <h3>Deliverable Pack — 25</h3>
+      <p>Twenty-five licensed travelers. Better per-unit.</p>
       <div><span class="price">$299</span> <button data-price="pack25" disabled>Buy</button></div>
     </div>
     <div class="plan">
-      <div><h3>Quittary Solo</h3><p>Unlimited travelers, one seat, cancel anytime.</p></div>
+      <h3>Quittary Solo</h3>
+      <p>Unlimited travelers, one seat, cancel anytime.</p>
       <div><span class="price">$39<small>/mo</small></span> <button data-price="solo" disabled>Buy</button></div>
     </div>
   </div>
   <p class="fine">Payments by Paddle (merchant of record — they handle tax/VAT). Source is public: audit before you buy.</p>
+
+  <div class="endcta">
+    <p>Read the source first — it's public. Then ship something you'd want provable.</p>
+    <a class="btn" href="https://github.com/nkatz91/quittary">github.com/nkatz91/quittary</a>
+  </div>
 
   <footer>
     <span><a href="https://github.com/nkatz91/quittary">github.com/nkatz91/quittary</a> · <a href="https://github.com/nkatz91/quittary/blob/main/LICENSE">BUSL-1.1</a>, converts to Apache-2.0</span>
