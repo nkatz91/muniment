@@ -112,7 +112,11 @@ document.querySelectorAll("button[data-price]").forEach(b => {
     if (paddleReady && priceId) {
       Paddle.Checkout.open({
         items: [{ priceId, quantity: 1 }],
-        settings: { variant: "one-page", theme: "dark" },
+        settings: {
+          variant: "one-page",
+          theme: "dark",
+          successUrl: "https://quittary.dev/success.html",
+        },
       });
     }
   });

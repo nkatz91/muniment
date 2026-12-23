@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome to Quittary</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://quittary.dev/success.html">
+<style>
+  :root { --ink:#e8e6e3; --dim:#9a968f; --bg:#0f0e0c; --card:#171613; --line:#2a2823; --accent:#e0b356; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:16px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  main { max-width:680px; margin:0 auto; padding:64px 24px 96px; }
+  h1 { font-size:2rem; line-height:1.2; }
+  h1 em { color:var(--accent); font-style:normal; }
+  .lede { color:var(--dim); margin:18px 0 36px; }
+  h2 { font-size:.95rem; text-transform:uppercase; letter-spacing:.14em; color:var(--dim); margin:36px 0 12px; font-weight:600; }
+  .step { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px 20px; margin-bottom:12px; }
+  .step b { color:var(--accent); font-weight:600; }
+  code, .cmd { font-size:.9em; }
+  .cmd { display:block; background:#0a0a09; border:1px solid var(--line); border-radius:6px; padding:10px 14px; margin-top:10px; color:var(--ink); user-select:all; }
+  p { margin-bottom:10px; }
+  a { color:var(--accent); }
+  .fine { color:var(--dim); font-size:.8rem; margin-top:48px; border-top:1px solid var(--line); padding-top:20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>You're in. <em>Here's your copy.</em></h1>
+  <p class="lede">Payment confirmed — Paddle emailed your receipt and license details. Quittary itself is source-available; nothing ships to you because nothing needs to. It's already on your machine in two commands.</p>
+
+  <h2>Get running</h2>
+  <div class="step">
+    <b>1.</b> Install (Node 22+, no dependencies)
+    <span class="cmd">npm install -g quittary</span>
+    or clone the source: <a href="https://github.com/nkatz91/quittary">github.com/nkatz91/quittary</a>
+  </div>
+  <div class="step">
+    <b>2.</b> Init your project — run this inside the project you're delivering from
+    <span class="cmd">cd your-project && qtr init --admin you -p &lt;password&gt;</span>
+  </div>
+  <div class="step">
+    <b>3.</b> Ship your first traveler
+    <span class="cmd">qtr user the-client -p &lt;pw&gt; && qtr grant the-client && qtr send out --licensee the-client --content</span>
+    You'll get a signed, watermarked <code>.qtb</code> bundle + receiver instructions to forward to your client.
+  </div>
+
+  <h2>Your license</h2>
+  <p>Deliverable packs credit against the travelers you mint — your receipt email has the serial. Solo is unlimited for one seat while active. Manage billing or cancel anytime via the Paddle customer-portal link in that same email.</p>
+
+  <h2>Read next</h2>
+  <p><a href="/howto.html">How to — the full walkthrough</a> · <a href="/about.html">About — what a traveler actually is</a> · <a href="https://github.com/nkatz91/quittary#readme">README</a></p>
+
+  <p class="fine">Problems? <a href="mailto:support@quittary.dev">support@quittary.dev</a> — include your Paddle transaction ID. · <a href="/">quittary.dev</a></p>
+</main>
+</body>
+</html>
