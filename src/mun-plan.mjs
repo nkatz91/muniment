@@ -37,7 +37,7 @@ const COMPONENT_DIRS = [
   ['infra', /^(infra|deploy|ops|k8s|terraform|ansible|ci|\.github)$/i],
 ];
 
-const CODE_EXTS = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.py', '.rs', '.go', '.java', '.cs', '.rb', '.php', '.c', '.cpp', '.h']);
+const CODE_EXTS = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.py', '.rs', '.go', '.java', '.cs', '.rb', '.php', '.c', '.cpp', '.h', '.ps1', '.psm1', '.sh', '.bash', '.bat', '.cmd', '.lua', '.pl', '.swift', '.kt', '.kts']);
 
 function* walk(dir, depth = 0) {
   if (depth > 6) return;

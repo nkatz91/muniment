@@ -481,7 +481,9 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
 // CLI entry
 if (process.argv[1] && process.argv[1].endsWith('mun-serve.mjs')) {
   const root = process.cwd();
-  startServer(root).then((s) => {
+  const pIdx = process.argv.indexOf('--port');
+  const port = pIdx >= 0 ? Number(process.argv[pIdx + 1]) : undefined;
+  startServer(root, port ? { port } : {}).then((s) => {
     const a = s.address();
     console.log(`Muniment dashboard: http://${a.address}:${a.port}`);
   });
