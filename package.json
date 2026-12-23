@@ -13,9 +13,9 @@
   "author": "Nathan Katz",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nkatz91/quittary.git"
+    "url": "git+https://github.com/quittary/quittary.git"
   },
-  "bugs": "https://github.com/nkatz91/quittary/issues",
+  "bugs": "https://github.com/quittary/quittary/issues",
   "homepage": "https://quittary.dev",
   "keywords": [
     "watermarking",
