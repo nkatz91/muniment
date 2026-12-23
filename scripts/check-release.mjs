@@ -15,6 +15,7 @@ const assets = join(repo, 'site');
 const origin = 'https://quittary.com';
 const productPath = '/travelers';
 const installerPaths = ['/quittary-setup.bat', '/quittary-setup.sh'];
+const share = '/handoff.png';
 const routes = [productPath, '/', '/about', '/howto', '/terms', '/privacy', '/refund',
   '/recover', '/success', '/pickup', '/verify', '/site.css', '/checkout.js', '/order.js',
   '/catalog.js', '/demo.js', '/pickup.js', '/verify.js', '/favicon.svg', '/sitemap.xml', ...installerPaths];
@@ -34,6 +35,12 @@ async function checkRoute(base, route) {
     assert.match(res.headers.get('content-disposition') || '', /^attachment\b/i, url);
     assert.doesNotMatch(res.headers.get('content-type') || '', /html/i, url);
   }
+  if (route === share) {
+    assert.match(res.headers.get('content-type') || '', /^image\/png\b/i, url);
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()), readFileSync(join(assets, assetName(route))), url);
+    console.log(`OK ${url}`);
+    return;
+  }
   const body = await res.text();
   assert.ok(normalize(body) === normalize(read(assets, assetName(route))), `${url} differs from the release asset`);
   console.log(`OK ${url}`);
@@ -41,7 +48,7 @@ async function checkRoute(base, route) {
 
 async function verifyPublic() {
   const checks = [
-    ...routes.map((route) => () => checkRoute(origin, route)),
+    ...[...routes, share].map((route) => () => checkRoute(origin, route)),
     ...['/verify', '/pickup', ...installerPaths].map((route) => () => checkRoute('https://quittary.dev', route)),
   ];
   const failures = [];
@@ -96,10 +103,19 @@ function verifyPackage(dir) {
 if (!artifact) throw new Error('Pass an extracted package folder, or --public after publication.');
 const home = read(assets, 'index.html');
 assert.ok(home.includes(`rel="canonical" href="${origin}${productPath}"`), 'Wrong canonical product URL');
+assert.ok(home.includes(`property="og:image" content="${origin}${share}"`), 'Missing share image');
+const card = readFileSync(join(assets, assetName(share)));
+assert.equal(card.subarray(0,8).toString('hex'), '89504e470d0a1a0a');
+assert.equal(card.readUInt32BE(16), 1200);
+assert.equal(card.readUInt32BE(20), 630);
 assert.ok(read(assets, 'sitemap.xml').includes(`<loc>${origin}${productPath}</loc>`), 'Missing product sitemap entry');
 for (const route of routes) assert.ok(read(assets, assetName(route)).trim(), `Empty asset: ${route}`);
+for (const action of ['init', 'serve --open']) {
+  assert.ok(home.includes(`npx quittary@${release.version} ${action}`), `Missing setup command: ${action}`);
+}
+assert.ok(!home.includes('quittary-setup.bat'), 'Do not promote the unsigned Windows batch download');
+assert.ok(home.includes('href="/quittary-setup.sh"'), 'Missing optional shell installer');
 for (const route of installerPaths) {
-  assert.ok(home.includes(`href="${route}"`), `Missing installer link: ${route}`);
   assert.ok(read(assets, route.slice(1)).includes(`quittary@${release.version}`), `${route} does not pin this version`);
 }
 if (artifact === '--public') await verifyPublic();

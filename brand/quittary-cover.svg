@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title">
+  <title id="title">Quittary - a golden road leads through evergreen mountains at sunrise</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#f6c56d"/><stop offset=".46" stop-color="#ffe6ad"/><stop offset="1" stop-color="#fff3d2"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#ffe6a1"/><stop offset="1" stop-color="#f4b33e"/>
+    </linearGradient>
+    <path id="fir" d="M-3 0V-17H-32L-16-43H-26L-12-66H-20L0-106L20-66H12L26-43H16L32-17H3V0Z"/>
+    <g id="grove"><use href="#fir" transform="translate(0 2) scale(.48)"/><use href="#fir" transform="translate(20 0) scale(.82)"/><use href="#fir" transform="translate(45 6) scale(.55)"/><use href="#fir" transform="translate(66 0) scale(1.09)"/><use href="#fir" transform="translate(94 0) scale(.7)"/><use href="#fir" transform="translate(115 4) scale(.4)"/></g>
+    <path id="bird" d="M-14-5Q-5-6 0 2Q5-5 14-4Q4-2 0 7Q-6-3-14-5Z"/>
+  </defs>
+  <rect width="1200" height="400" fill="url(#sky)"/>
+  <circle cx="930" cy="137" r="92" fill="#ffdb87"/><circle cx="930" cy="137" r="76" fill="#f49a2a"/>
+  <g fill="#fff4d5">
+    <path d="M0 73H71Q102 49 134 70Q144 43 191 54Q214 24 257 54Q283 53 300 72H350Q372 73 376 79H0Z"/>
+    <path d="M0 107H188Q214 91 234 101Q256 82 282 102H319L337 108H0ZM1025 69H1058Q1073 46 1104 54Q1128 24 1172 54H1200V71H1025Z"/>
+    <path d="M954 123Q985 121 1001 113Q1026 105 1046 116Q1080 93 1116 111H1200V125H954Z"/>
+  </g>
+  <g fill="#265247"><use href="#bird" transform="translate(331 113) rotate(-13) scale(.9)"/><use href="#bird" transform="translate(370 94) rotate(-6) scale(.65)"/><use href="#bird" transform="translate(377 128) rotate(8) scale(.5)"/></g>
+  <path fill="#b5c2a2" d="M0 166L89 117 176 193 258 150 336 217 402 199 500 229 553 209 640 235 730 204 760 214 807 197 841 206 912 149 991 197 1140 116 1200 143V400H0Z"/>
+  <path fill="#739989" d="M0 183L100 147 138 166 229 94 356 207 412 191 482 246 570 225 662 263 791 198 832 218 893 184 946 203 1050 98 1200 242V400H0Z"/>
+  <path fill="#fff3d0" d="M163 146L229 94 297 155 248 130 228 150 213 131ZM979 170L1050 98 1120 165 1073 141 1058 155 1033 132Z"/>
+  <path fill="#487767" d="M0 106L122 198 162 178 289 238 341 210 475 260 522 246 652 279 781 217 843 235 942 191 1003 217 1126 148 1200 192V400H0Z"/>
+  <path fill="#2e604e" d="M0 207Q108 166 255 240T581 276Q681 248 810 270T1088 211L1200 170V400H0Z"/>
+  <g fill="#2e604e"><use href="#grove" transform="translate(38 221) scale(.67)"/><use href="#grove" transform="translate(1017 263) scale(.52)"/><use href="#grove" transform="translate(859 283) scale(.33)"/></g>
+  <path fill="#1f4c3e" d="M0 244Q122 202 321 281Q451 328 639 271Q737 240 900 289L1200 195V400H0Z"/>
+  <g fill="#1f4c3e"><use href="#grove" transform="translate(105 267) scale(.65)"/><use href="#grove" transform="translate(241 294) scale(.49)"/><use href="#grove" transform="translate(346 306) scale(.29)"/><use href="#grove" transform="translate(967 290) scale(.78)"/></g>
+  <path fill="#13382f" d="M0 230Q129 253 288 320T676 321Q812 270 966 285T1200 251V400H0Z"/>
+  <g fill="#13382f"><use href="#grove" transform="translate(-32 274) scale(1.65)"/><use href="#grove" transform="translate(113 305) scale(.96)"/><use href="#grove" transform="translate(248 349) scale(.66)"/><use href="#grove" transform="translate(894 302) scale(.58)"/><use href="#grove" transform="translate(996 316) scale(1.17)"/><use href="#grove" transform="translate(1065 311) scale(1.84)"/></g>
+  <path fill="url(#road)" d="M643 259C727 260 737 273 628 284C483 298 511 307 661 326C824 347 826 370 747 400H471C666 367 754 362 603 339C454 316 422 295 613 282C709 275 715 265 643 259Z"/>
+  <text x="598" y="128" font-family="Georgia,serif" font-size="104" text-anchor="middle" letter-spacing="-5" fill="#13382f">Quittary</text>
+  <text x="600" y="180" font-family="Georgia,serif" font-style="italic" font-size="25" text-anchor="middle" fill="#13382f">The work remembers. The worker can change.</text>
+</svg>

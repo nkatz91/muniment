@@ -3,98 +3,204 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quittary - give your project a memory of its own</title>
-<meta name="description" content="Switch agents or machines and continue. A Traveler keeps the decisions, failed attempts and next step you record with your project.">
+<title>Quittary - Keep your project when the AI chat ends</title>
+<meta name="description" content="Your chat ends. Your project continues. A Traveler carries your goal, decisions, failed attempts and next step to a fresh chat or another machine. Runs locally.">
 <link rel="canonical" href="https://quittary.com/travelers">
 <meta property="og:url" content="https://quittary.com/travelers">
-<meta property="og:title" content="Quittary - give your project a memory of its own">
-<meta property="og:description" content="Switch agents or machines and continue. A Traveler keeps the decisions, failed attempts and next step you record with your project.">
+<meta property="og:title" content="Quittary - Keep your project when the AI chat ends">
+<meta property="og:description" content="Your chat ends. Your project continues. A Traveler carries your goal, decisions, failed attempts and next step to a fresh chat or another machine. Runs locally.">
 <meta property="og:type" content="website">
+<meta property="og:image" content="https://quittary.com/handoff.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Quittary: Your chat ends. Your project continues.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/site.css">
 <script type="module" src="/demo.js"></script>
-<script type="module" src="/checkout.js"></script>
 </head>
-<body>
+<body class="home">
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-<a class="brand" href="/travelers"><svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h11l6 6v13H6z"/><path d="M17 3v6h6"/><circle cx="13.5" cy="15.5" r="4"/><path d="M16 18l5 6"/></svg><span>Quittary</span></a>
-<nav aria-label="Site"><a href="/howto">How it works</a><a href="/travelers#pricing">Plans</a><a href="/travelers#download">Download</a></nav>
+<a class="brand" href="/travelers"><svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h11l6 6v13H6z"/><path d="M17 3v6h6"/><circle cx="13.5" cy="15.5" r="4"/><path d="M16 18l5 6"/></svg><span>Quittary&trade;</span></a>
+<nav aria-label="Site"><a href="#how">How it works</a><a href="#roadmap">Roadmap</a><a href="#story">Our story</a><a href="#support">Support</a><a href="#download">Get started</a></nav>
 </header>
 <main id="main">
-<section class="hero">
-<div>
-<h1>Give your project a memory of its own.</h1>
-<p class="lead">Switch agents, close the chat, or come back next week. A Traveler keeps the decisions, failed attempts and next step you record with your project.</p>
-<div class="row"><a class="btn gold" href="#download">Start free</a><a class="btn" href="#demo">Try a handoff</a></div>
-<p class="fine">Runs on your computer. No cloud account. It keeps what you record; it does not capture your chats.</p>
+
+<div class="wrap hero">
+<div class="pitch">
+<p class="eyebrow">Quittary Local &middot; v0.2.0</p>
+<h1>Your chat ends.<br><em>Your project continues.</em></h1>
+<p class="lead">Switch AI tools or come back weeks later. A <strong>Traveler</strong> carries your goal, decisions, failed attempts and next step, so you don't have to explain it all again.</p>
+<div class="row"><a class="btn gold" href="#download">Get started free</a><a class="btn" href="#demo" id="try-demo">Try a handoff</a></div>
+<p class="fine">Runs locally. No cloud account. No chat recording.</p>
 </div>
-<section id="demo" class="ticket" aria-labelledby="demo-title" style="margin:0">
-<p class="eyebrow">Example, not customer work</p>
+
+<div class="stage">
+<svg class="topo" aria-hidden="true" viewBox="0 0 700 700" fill="none" preserveAspectRatio="xMidYMid slice">
+<g stroke="#2f5d4e" stroke-opacity=".16" stroke-width="1.2">
+<path d="M-20 130C90 60 190 170 300 110S500 0 720 90"/>
+<path d="M-20 165C100 100 190 205 310 145S505 35 720 128"/>
+<path d="M-20 205C105 145 195 245 320 182S515 75 720 170"/>
+<path d="M-20 520C120 440 210 590 360 540S560 420 720 500"/>
+<path d="M-20 560C120 485 215 630 365 580S565 465 720 545"/>
+<path d="M-20 602C130 535 220 668 370 622S570 512 720 590"/>
+<path d="M545 250c50-45 150-20 140 55s-100 80-135 40-35-70-5-95z"/>
+<path d="M565 268c32-28 98-14 92 34s-66 52-88 27-24-44-4-61z"/>
+<path d="M5 330c45-40 105-15 100 40S35 440 8 405s-30-52-3-75z"/>
+</g>
+<path d="M30 650C130 560 40 440 90 330S40 140 170 60s300 10 420-30" stroke="#b87a14" stroke-opacity=".55" stroke-width="2.5" stroke-dasharray="2 10" stroke-linecap="round"/>
+<circle cx="30" cy="650" r="7" fill="#b87a14"/>
+</svg>
+
+<section id="demo" class="ticket" aria-labelledby="demo-title">
+<div class="ticket-strip">
+<svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h11l6 6v13H6z"/><path d="M17 3v6h6"/><circle cx="13.5" cy="15.5" r="4"/><path d="M16 18l5 6"/></svg>
+<span class="name">Quittary&trade;</span><span class="kind">Traveler</span><span class="num">No. PQ-0002</span>
+</div>
+<svg id="traveler-art" class="landscape" aria-hidden="true" viewBox="0 0 600 210" preserveAspectRatio="xMidYMid slice">
+<rect width="600" height="210" fill="#f6e7bd"/>
+<rect width="600" height="56" fill="#fbf1d6"/>
+<g stroke="#e9b54a" stroke-width="2" stroke-linecap="round" opacity=".55">
+<path d="M418 6v14M373 24l11 10M463 24l-11 10M352 64h16M468 64h16M388 12l6 12M448 12l-6 12"/>
+</g>
+<circle cx="418" cy="66" r="34" fill="#f0a930"/>
+<circle cx="418" cy="66" r="42" fill="none" stroke="#f0a930" stroke-opacity=".35" stroke-width="3"/>
+<g fill="none" stroke="#b98c38" stroke-width="1.6" stroke-linecap="round" opacity=".8">
+<path d="M40 46q16-7 34 0M96 30q12-5 26 0M496 36q18-8 40 0M522 54q10-4 22 0"/>
+<path d="M254 40q5-6 10 0q5-6 10 0M284 27q4-5 8 0q4-5 8 0"/>
+</g>
+<path d="M0 128L62 86l34 20 58-60 40 44 30-18 56 46 50-34 44 30 62-50 46 38 40-22 78 50v80H0z" fill="#a9bfa4"/>
+<path d="M154 46l-22 23 13-3 9 8 8-9 12 6zM436 64l-17 14 10-2 7 6 7-7 10 4z" fill="#fdf8e8" opacity=".85"/>
+<path d="M0 142l48-30 36 18 70-52 44 38 30-14 62 42 58-30 36 16 70-54 58 48 34-12 54 30v68H0z" fill="#6f9480"/>
+<path d="M154 78l-24 18 14-2 9 8 9-10 16 9zM454 76l-24 19 15-3 8 9 10-10 14 7z" fill="#dfe9d8" opacity=".75"/>
+<path d="M0 154c50-10 84 6 130-6s70-30 118-12 66 24 110 14 70-34 126-20 68 20 116 8v72H0z" fill="#3f6b57"/>
+<path d="M0 176c70-24 130 6 196-4s92-30 164-18 112 18 164 4 52-8 76-6v58H0z" fill="#1f4a3b"/>
+<path d="M318 148c-6 8 26 10 18 18s-62 8-56 20 58 6 48 14-78 6-96 10h132c18-8 40-12 26-22s-72-8-76-16 34-8 30-14-20-6-12-12z" fill="#f9efd2"/>
+<path d="M322 150c-4 8 24 10 16 18s-60 8-52 20 54 6 42 14-40 6-54 8" fill="none" stroke="#c98f2a" stroke-width="2" stroke-dasharray="1 7" stroke-linecap="round"/>
+<g fill="#11332a">
+<path d="M34 130l15 25h-8l14 22h-9l16 24H6l16-24h-9l14-22h-8zM30 198h8v12h-8z"/>
+<path d="M74 152l11 18h-6l11 17h-7l12 17H53l12-17h-7l11-17h-6z"/>
+<path d="M112 172l8 13h-4l8 12h-5l9 13H96l9-13h-5l8-12h-4z"/>
+<path d="M552 122l17 28h-9l16 25h-10l18 27h-64l18-27h-10l16-25h-9zM548 202h8v8h-8z"/>
+<path d="M512 156l11 18h-6l11 17h-7l11 19h-40l11-19h-7l11-17h-6z"/>
+<path d="M584 158l10 17h-5l11 18v17h-34l11-17h-6l10-18h-5z"/>
+</g>
+<path d="M0 204c90-14 150 2 210 6H0zM600 200c-60-6-110 4-150 10h150z" fill="#0f2d25"/>
+</svg>
+<div class="ticket-body">
+<p class="eyebrow">Sample handoff &middot; nothing is uploaded</p>
 <h2 id="demo-title">Print queue / checkpoint 02</h2>
-<div class="row" role="group" aria-label="What the next agent receives">
-<button type="button" class="btn" data-view="files" aria-pressed="true">Files alone</button>
-<button type="button" class="btn" data-view="traveler" aria-pressed="false">With Traveler</button>
+<div class="switch" role="group" aria-label="What the next agent receives">
+<button type="button" data-view="files" aria-pressed="true">Files alone</button>
+<button type="button" data-view="traveler" aria-pressed="false">With Traveler</button>
 </div>
 <div class="pane" aria-live="polite">
 <div data-pane="files">
-<p>Blue ticket 7: 2 copies. Retry: 4 copies. Should the total be 2, 4 or 6?</p>
-<button type="button" class="btn" id="reveal" aria-expanded="false" aria-controls="decision">Show the real decision</button>
-<p class="answer" id="decision" hidden>The answer is 2: the first receipt counts. That was decided by a person; the code alone does not say so.</p>
+<p class="question">The blue printer logged 2 copies, then 4 on retry. Should you bill for 2, 4 or 6?</p>
+<button type="button" class="reveal" id="reveal" aria-expanded="false" aria-controls="decision">Show the real decision</button>
+<p class="answer" id="decision" hidden>Bill for 2: the first receipt counts. A person decided that; the files alone do not say so.</p>
 </div>
 <div data-pane="traveler" hidden>
-<p class="answer">Count the first receipt: 2. Two printers may reuse a number, so match printer and ticket ID. Next: add a failing retry test.</p>
+<p class="answer"><b>Decision:</b> Bill for 2. Keep the first receipt for each printer and ticket ID.</p>
+<p class="next"><b>Next:</b> Add a failing retry test before changing the code.</p>
+<button type="button" class="reveal" data-copy="sample-brief">Copy sample brief</button>
+<span id="sample-brief" hidden>Continue the Print queue example. Goal: count copies without billing retries twice. Keep the public API and use synthetic data only. Decision: use printer and ticket ID together; count the first receipt. Blue #7 records 2, then 4 on retry. Red #7 records 3. Expected total: 5. Next: describe a failing test for this case before changing any code. Do not run anything.</span>
+<span class="copy-status" id="sample-brief-status" role="status"></span>
 </div>
+</div>
+</div>
+<div class="perforation" aria-hidden="true"></div>
+<div class="stub" aria-hidden="true">
+<svg viewBox="0 0 180 34" preserveAspectRatio="none" fill="#17372f"><path d="M0 0h3v34H0zM6 0h1v34H6zM10 0h5v34h-5zM18 0h2v34h-2zM23 0h1v34h-1zM27 0h4v34h-4zM34 0h1v34h-1zM38 0h2v34h-2zM44 0h6v34h-6zM53 0h1v34h-1zM57 0h3v34h-3zM63 0h1v34h-1zM68 0h4v34h-4zM75 0h2v34h-2zM80 0h1v34h-1zM84 0h5v34h-5zM92 0h1v34h-1zM96 0h3v34h-3zM103 0h2v34h-2zM108 0h1v34h-1zM112 0h6v34h-6zM121 0h2v34h-2zM126 0h1v34h-1zM130 0h4v34h-4zM138 0h1v34h-1zM142 0h3v34h-3zM149 0h5v34h-5zM157 0h1v34h-1zM161 0h2v34h-2zM167 0h4v34h-4zM174 0h1v34h-1zM177 0h3v34h-3z"/></svg>
+<span>PQ-0002 &middot; Sample, not customer work</span>
 </div>
 </section>
+</div>
+</div>
+
+<section id="how" class="band" aria-labelledby="how-title">
+<div class="wrap">
+<h2 id="how-title">Don’t lose your context. Or your scope.</h2>
+<p class="lead">Write down what the project is for and what happened. The next chat, agent or computer starts from that record.</p>
+<ol class="route">
+<li><span class="stop" aria-hidden="true">1</span><h3>Record a checkpoint</h3><p>At a meaningful change, you or your agent save what happened, what failed, the decision and the next step. Your objective and constraints stay with it. Quittary does not record your chats, and a person decides what counts.</p></li>
+<li><span class="stop" aria-hidden="true">2</span><h3>Hand it to a fresh chat</h3><p>Copy the brief into a new conversation, or point an agent that can read your files at <code>state/CONTINUE.md</code>. The brief is context, not approval.</p></li>
+<li><span class="stop" aria-hidden="true">3</span><h3>Move to another machine</h3><p>Before restoring a signed Traveler, compare its signer fingerprint with the sender through a separate channel. Encrypt it before sending if the contents are private.</p></li>
+</ol>
+</div>
 </section>
 
-<section aria-labelledby="steps">
-<h2 id="steps">Record. Return. Move.</h2>
-<div class="cards">
-<div class="card"><p class="step-no">01</p><h3>Record</h3><p>At a meaningful change, save what happened, what did not work, the decision and the exact next step.</p></div>
-<div class="card"><p class="step-no">02</p><h3>Return</h3><p>Open the project and copy the brief into a new chat, or point your agent at <code>state/CONTINUE.md</code>.</p></div>
-<div class="card"><p class="step-no">03</p><h3>Move</h3><p>Pack a signed working Traveler for another computer. Encrypt it for the trip if it must not be read.</p></div>
-</div>
-</section>
-
-<section aria-labelledby="two">
-<h2 id="two">Your working record stays yours</h2>
-<div class="cards">
-<div class="card"><h3>Working Traveler</h3><p>Your objective, constraints, history and files, for you. It is signed; anyone holding it can read it unless you encrypt it.</p></div>
-<div class="card"><h3>Client delivery</h3><p>A separate, licensed export that never includes your working memory. Recipient marks are attribution evidence, never DRM, and only UTF-8 <code>.txt</code> files can carry them.</p></div>
-</div>
-</section>
-
-<section id="download" aria-labelledby="get">
-<h2 id="get">Download</h2>
-<p>The installer puts Quittary 0.2.0 in your user folder, downloads Node from nodejs.org if you need it, and opens the dashboard. No administrator rights.</p>
-<div class="row"><a class="btn gold" href="/quittary-setup.bat" download>Download for Windows</a><a class="btn" href="/quittary-setup.sh" download>Download for macOS or Linux</a></div>
+<section id="roadmap" class="wrap roadmap" aria-labelledby="roadmap-title">
+<h2 id="roadmap-title">From first idea to finished project.</h2>
 <ul>
-<li><b>Windows:</b> read the file, then double-click it. Keep its window open while you use the dashboard.</li>
-<li><b>macOS or Linux:</b> read the file, then run <code>sh quittary-setup.sh</code> in a terminal.</li>
-<li>On first run you choose the username and password for your local dashboard.</li>
+<li><p class="state now">Available today</p><div><h3>Pick up where you left off</h3><p>Save a decision once. Give your next chat the goal, what you ruled out and the very next step.</p></div></li>
+<li><p class="state proto">Prototype &middot; not released</p><div><h3>Rediscover a project you parked</h3><p>Our prototype uses selected documents to draft a goal, open questions and a work plan. You review what the agent got right and what it missed.</p></div></li>
+<li><p class="state plan">Planned</p><div><h3>Connect your AI assistant with MCP</h3><p>Ask a compatible assistant where you left off. When you finish, have it propose a checkpoint for you to approve.</p></div></li>
+<li><p class="state plan">Planned</p><div><h3>Give a rough idea room to grow</h3><p>Brainstorm alternatives, compare tradeoffs and decide what success looks like before you commit to a project.</p></div></li>
+<li><p class="state plan">Planned</p><div><h3>Plan the work and track it to completion</h3><p>Break the goal into steps. See who and what each step needs, what it might cost and what can run in parallel. If the work drifts from the goal, you decide whether to change course.</p></div></li>
 </ul>
+<p class="fine">Which part would save you the most time? <a href="mailto:support@quittary.dev?subject=Quittary%20feedback">Tell us</a>, or <a href="/howto">read the guide</a>.</p>
 </section>
 
-<section id="pricing" aria-labelledby="plans">
-<h2 id="plans">Plans</h2>
-<div class="cards">
-<div class="card"><h3>Local</h3><p class="price">$0</p><p>For one person's own projects and AI tools, including commercial work: unlimited projects, checkpoints, check-in and check-out, and working Travelers.</p><a class="btn gold" href="#download">Download free</a></div>
-<div class="card"><h3>Pro</h3><p class="price">$12<small> / month</small> or $120<small> / year</small></p><p>One person. Adds licensed client deliveries and portfolio reporting across your projects.</p>
-<div class="row"><button type="button" class="btn" data-interval="month" disabled>Monthly</button><button type="button" class="btn" data-interval="year" disabled>Annual</button></div>
-<p class="fine" id="checkout-status" role="status">Pro checkout is not open yet.</p></div>
-<div class="card"><h3>Team - private pilot</h3><p class="price">$15<small> / person / month</small> or $150<small> / person / year</small></p><p>Shared, multi-person use by written agreement only. There is no online checkout.</p><a class="btn" href="mailto:support@quittary.dev?subject=Team%20pilot">Email about the pilot</a></div>
+<section id="download" class="install" aria-labelledby="download-title">
+<div class="wrap">
+<div class="intro">
+<h2 id="download-title">Get started</h2>
+<p>Start in a <b>new, empty folder</b>, outside any existing project.</p>
+<p>You need Node.js 22 or newer, with npm, from <a href="https://nodejs.org/en/download">nodejs.org</a>. Use Command Prompt (cmd) on Windows, or Terminal on macOS and Linux.</p>
+<p class="fine">Used the desktop installer before? Keep your original workspace and do not set it up a second time.</p>
+<details><summary>Optional script for macOS or Linux</summary><p><a href="/quittary-setup.sh" download>Download quittary-setup.sh</a>, read it, then run <code>sh quittary-setup.sh</code>.</p></details>
 </div>
-<p class="fine">Prices are in US dollars. Paddle is the merchant of record and shows the final price and any tax at checkout. Paid plans renew until cancelled from your Paddle receipt and stay active through the paid term. People who receive a delivery never need to pay. Plan limits are contractual, not software meters. See the <a href="/terms">terms</a> and <a href="/refund">refund policy</a>.</p>
+<ol class="steps">
+<li>
+<h3>Set up, once</h3>
+<div class="command"><code id="cmd-init">npx quittary@0.2.0 init</code><button type="button" data-copy="cmd-init" aria-label="Copy the setup command">Copy</button></div>
+<p class="copy-status" id="cmd-init-status" role="status"></p>
+<p>npm asks to fetch the package the first time. Choose a lower-case ID such as <code>alex</code> and a password of 8 or more characters. Two-factor sign-in is optional.</p>
+</li>
+<li>
+<h3>Open the dashboard</h3>
+<div class="command"><code id="cmd-serve">npx quittary@0.2.0 serve --open</code><button type="button" data-copy="cmd-serve" aria-label="Copy the dashboard command">Copy</button></div>
+<p class="copy-status" id="cmd-serve-status" role="status"></p>
+<p>Run it from the same folder. Press Ctrl+C to stop. To come back later, run only this command.</p>
+</li>
+</ol>
+</div>
 </section>
 
-<section class="closing">
-<h2>The work remembers. The worker can change.</h2>
-<div class="row" style="justify-content:center"><a class="btn" href="/howto">Read the guide</a><a class="btn" href="/about">About</a><a class="btn" href="/verify">Verify a file</a></div>
+<section id="story" class="wrap story" aria-labelledby="story-title">
+<div class="story-names">
+<p class="eyebrow">Our story</p>
+<h2 id="story-title">Why Quittary?<br><em>Why a Traveler?</em></h2>
+<p>I put <i>quittance</i>, an old word for a written acknowledgment that an obligation was met, together with <i>-ary</i>, as in <i>library</i>. I wanted a place for the record of the work.</p>
+<p>In a workshop, a <strong>traveler</strong> goes with a job from one station to the next. I wanted my decisions to travel with my project, too.</p>
+</div>
+<div class="story-letter">
+<h3>A note from Nate</h3>
+<p>I&rsquo;m an electrician. I spent a lot of time working on old houses in Oak Park, Illinois. You learn to appreciate the person who took an extra minute to label the breakers.</p>
+<p>When I had to step away from a job I loved, I started building Quittary with AI. I was tired of opening a new chat and explaining why we weren&rsquo;t going to try the same thing a third time.</p>
+<p>I want more people to be able to build with AI, especially people who know their trade inside out but have never written a line of code.</p>
+<p class="signature">Nate Katz</p>
+<a href="/about">Read the full story <span aria-hidden="true">&rarr;</span></a>
+</div>
 </section>
+
+<section id="support" class="wrap support" aria-labelledby="support-title">
+<span id="pricing"></span>
+<h2 id="support-title">Free to use. Optional to support.</h2>
+<p>Quittary is free for your own projects, including commercial work. If a Traveler saved you a round of explanations, you can leave a one-time tip to help me keep building it.</p>
+<p>I&rsquo;d also love to hear what your next chat picked up and what you still had to repeat.</p>
+<div class="row">
+<a class="btn gold" href="https://ko-fi.com/quittary" rel="noreferrer">Support Quittary on Ko-fi</a>
+<a class="btn" href="mailto:support@quittary.dev?subject=Quittary%20feedback">Share your experience</a>
+<a class="btn" href="https://github.com/quittary/quittary">GitHub repository</a>
+</div>
+<p class="fine">Shared workspaces, portfolio reports and licensed client deliveries require a separate license. Existing licenses are honored; new paid plans are paused. <a href="/terms">Terms</a>.</p>
+</section>
+
 </main>
 <footer>
+<p class="motto">The work remembers. The worker can change.</p>
 <nav aria-label="More"><a href="/howto">Guide</a><a href="/about">About</a><a href="/verify">Verify a file</a><a href="/recover">Recover a license</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund">Refunds</a><a href="mailto:support@quittary.dev">support@quittary.dev</a><a href="https://github.com/quittary/quittary">Source</a></nav>
 <p>Quittary is operated by Nathan Katz. Source-available under BUSL-1.1; recipient tools under Apache-2.0.</p>
 </footer>

@@ -1,42 +1,94 @@
-# Quittary
+# <img src="brand/quittary-kofi.png" width="48" alt=""> Quittary
 
-**Give your project a memory of its own.**
+**Your chat ends. Your project continues.**
 
-Switch agents, close a chat, or move to another computer. A **Traveler** carries
-what you record: your objective, decisions, failed attempts, evidence and the
-next step. The next person or agent can start from `state/CONTINUE.md` without
-the previous conversation. Quittary does not automatically capture every chat.
+Quittary is a local dashboard and CLI for handing off work between AI chats,
+tools and computers. Save a checkpoint with the decision, what failed and the
+next step. A **Traveler** is the signed, portable record you can take with you.
+Quittary keeps what you record, not a transcript of your chats.
 
-[Try a handoff](https://quittary.com/travelers#demo) | [Download Quittary](https://quittary.com/travelers#download) | [First days](docs/first-days.md) | [Release notes](https://github.com/quittary/quittary/releases/tag/v0.2.0)
+[Try a handoff in your browser](https://quittary.com/travelers#demo) · [Quickstart](#start-locally) · [Release notes](https://github.com/quittary/quittary/releases/tag/v0.2.0) · [Report an issue](https://github.com/quittary/quittary/issues)
+
+## What the next chat gets
+
+A printer reports two copies, then four on retry. Should the invoice say two,
+four or six? The files show both events. The Traveler records the decision:
+bill the first receipt, match by printer **and** ticket ID, and add a failing
+retry test before editing the code.
+
+![Print queue example showing the last checkpoint, next step and Copy agent brief action](brand/ko-fi/01-resume.png)
+
+[See the decision history](brand/ko-fi/02-decisions.png) · [See the transfer options](brand/ko-fi/03-traveler.png)
 
 ## Start locally
 
-The desktop installer opens a local dashboard. Choose **Try an example** to
-see how a decision changes what the next agent should do. No cloud account
-or subscription is needed for individual local use.
+Start in a **new, empty folder**, outside any existing project. You need
+Node.js 22+ with npm ([nodejs.org](https://nodejs.org/en/download)).
 
-For the CLI, install with `npm install -g quittary@0.2.0` (Node.js 22+). From
-a source checkout, use `node <path-to-this-clone>/qtr.mjs` instead of `qtr`.
-In a fresh project folder:
+Use a lowercase local username such as `alex` and a password of at least eight
+characters during setup. Two-factor sign-in is optional. Set up once:
 
-```powershell
-qtr init
-qtr intent --objective "Ship the parser" --constraints "no paid APIs"
-qtr checkpoint --summary "Tokenizer passes" --next "Handle nested blocks"
-qtr resume
-qtr travel parser.qtb.json        # then: qtr receive, qtr resume
+```text
+npx quittary@0.2.0 init
 ```
+
+Then open the dashboard from the same folder. Ctrl+C stops it; to come back
+later, run only this command:
+
+```text
+npx quittary@0.2.0 serve --open
+```
+
+In the dashboard, choose **Try an example**, then **Copy agent brief**. Review
+it before pasting it into a new chat, or point a local agent at
+`state/CONTINUE.md`.
+
+Already set up with the desktop installer? Keep using your original workspace;
+don't initialize it again. To try a separate CLI example in the folder you
+just initialized, stop the dashboard first:
+
+```text
+npx quittary@0.2.0 intent --objective "Ship the parser" --constraints "no paid APIs"
+npx quittary@0.2.0 checkpoint --summary "Tokenizer passes" --next "Handle nested blocks"
+npx quittary@0.2.0 resume
+npx quittary@0.2.0 travel parser.qtb.json
+```
+
+From a source checkout, use `node <path-to-this-clone>/qtr.mjs` instead of
+`npx quittary@0.2.0` (shown as `qtr` below).
 
 Walkthrough and limits: [docs/continuity.md](docs/continuity.md). The working
 traveler is private: **signed by default, readable by anyone holding it unless
 you add `--encrypt`**. Copies you send to clients are separate exports and never
 include working memory.
 
-Local use of your own projects is free, including commercial work. Pro adds
-licensed client deliveries and portfolio reporting; shared multi-person use is a
-private pilot. See [License](#license).
+## Why I built it
 
-Around that sits a local-first control plane for AI-assisted work: verified
+Working as an electrician in old houses taught me to appreciate whoever
+labeled the breakers. I wanted to leave the next person working on my project
+something just as useful, even when that person was me a week later.
+[Read Nate's story](https://quittary.com/about).
+
+## Roadmap
+
+- **Available in 0.2.0:** checkpoints, continuation briefs, signed Travelers
+  and optional encryption for transfers.
+- **Prototype, not in this release:** review selected project documents with
+  an AI assistant to draft a recovery plan.
+- **Planned:** MCP access for compatible assistants, brainstorming, planning
+  costs and dependencies, and flagging changes in scope for human review.
+
+## Support and licensing
+
+Local use of your own projects is free, including commercial work. You can
+[support Quittary on Ko-fi](https://ko-fi.com/quittary) with an optional tip.
+Tips do not grant a license. New paid plans are paused; existing Pro and
+Team licenses are honored. Licensed client deliveries, portfolio reporting and
+shared multi-person use still need a license. See [License](#license).
+
+## How it works
+
+Quittary includes a local-first control plane for AI-assisted work: verified
 project identity, a bounded task lifecycle, a structured event log, launched
 threads and a dashboard that answers what is happening, what is blocked, and
 what should happen next.
@@ -62,7 +114,7 @@ registry. Only UTF-8 `.txt` files in licensed exports are marked. Retyping or
 normalizing the text removes the mark, and the similarity fallback is a lead to
 investigate, not proof of who leaked it.
 
-## Why it exists
+## Project boundaries
 
 A fresh chat knows nothing about the project, and a stale one may be carrying
 the wrong one. For threads you launch through Quittary, each is created against

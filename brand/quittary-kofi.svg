@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">Quittary - a golden trail through a mountain pass forms the tail of a Q</title>
+  <defs>
+    <clipPath id="valley"><circle cx="486" cy="477" r="247"/></clipPath>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#f9d57b"/><stop offset="1" stop-color="#fff1c8"/>
+    </linearGradient>
+  </defs>
+  <path fill="#13382f" d="M0 0H1024V1024H0Z"/>
+  <circle cx="486" cy="477" r="339" fill="#fff7df"/>
+  <g clip-path="url(#valley)">
+    <path fill="url(#sky)" d="M210 220H760V535H210Z"/>
+    <circle cx="586" cy="368" r="74" fill="#ec9028"/>
+    <path fill="#fff7df" d="M260 342H442Q450 342 449 337Q448 332 438 332H399Q374 302 347 330H260ZM631 372H750V352H681Q665 341 650 362H633Q623 366 631 372Z"/>
+    <path fill="#719884" d="M218 487L307 424L343 441L446 326L550 440L640 382L753 478V740H218Z"/>
+    <path fill="#fff7df" d="M381 398L446 326L503 389L461 373L444 395L421 376Z"/>
+    <path fill="#3f705c" d="M210 415L322 482L394 440L504 513L637 417L752 496V740H210Z"/>
+    <path fill="#204f40" d="M217 488Q354 487 477 540Q597 473 764 472V750H217Z"/>
+    <path fill="#13382f" d="M204 533Q355 477 511 608Q642 519 768 550V760H204Z"/>
+    <path fill="#13382f" d="M324 441L293 494H307L269 550H378L340 494H355ZM674 451L645 503H657L619 570H727L690 503H702Z"/>
+    <path fill="#f6b43e" d="M501 510C568 520 565 541 497 554C399 573 393 602 524 646L563 602C460 583 454 576 520 557C583 538 558 514 501 510Z"/>
+  </g>
+  <path fill="#13382f" d="M496 637L582 575C676 627 711 750 869 739L850 825C686 892 583 730 496 637Z"/>
+  <path fill="#f6b43e" d="M445 587C493 577 560 592 611 639C688 710 738 790 868 766C770 886 672 871 574 748C514 673 475 629 445 587Z"/>
+</svg>
