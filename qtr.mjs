@@ -160,8 +160,14 @@ switch (cmd) {
       const target = uid || actor.user_id;
       if (target !== actor.user_id && !isTop(actor))
         fail('only owner/master can enroll another user in 2fa');
-      out(t.enroll2fa(tree, target));
+      const enr = t.enroll2fa(tree, target);
       t.saveTree(tree, ROOT);
+      if (has('--json')) { out(enr); break; }
+      const { qrToTerminal } = await import('./src/qtr-qr.mjs');
+      console.log(`\n2FA enrolled for '${target}'. Scan with any authenticator app:\n`);
+      console.log(qrToTerminal(enr.uri));
+      console.log(`\nCan't scan? Paste this URI manually:\n  ${enr.uri}`);
+      console.log(`\nRecovery codes - each works ONCE in place of a code. Store offline:\n  ${enr.recovery.join('\n  ')}\n`);
       break;
     }
     if (sub === 'projects') {
