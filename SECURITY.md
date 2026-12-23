@@ -68,7 +68,7 @@ few days; if confirmed, a fix lands before any public disclosure.
 - **Signing keys may be plaintext at rest** (`state/keys/*.ed25519.pem`,
   mode 0600) until the operator runs `mun keys --encrypt --key-pass <pw>`
   and `mun keys --release --key-pass <pw>`. Armor exists: scrypt-derived
-  AES-256-GCM envelopes (`mun ENCRYPTED PRIVATE KEY`), unlocked via
+  AES-256-GCM envelopes (`MUN ENCRYPTED PRIVATE KEY`), unlocked via
   `--key-pass` or `MUNIMENT_KEY_PASSPHRASE`; locked keys fail loudly for
   grant/send/anchor and degrade routine audit signing to unsigned
   entries. A release key (`<pid>.release`) separates the licensor

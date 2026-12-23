@@ -99,7 +99,7 @@ node mun.mjs hand-in <task> --completed --comment "..." --request-tool <id>
 ```
 
 Design: `docs/design-access-and-run-policy.md`. Exports anonymize human
-identity automatically - travelers carry role labels + `orMUN_hash`
+identity automatically - travelers carry role labels + `orig_hash`
 commitments, never names.
 
 ## Layout

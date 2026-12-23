@@ -85,7 +85,7 @@ test('spliced extra field breaks the entry signature, not just the hash', () => 
     const v = verifyAudit(p, { publicPem: loadProjectSigningKey(dir).publicPem });
     // ...but the signature catches the splice
     assert.equal(v.ok, false);
-    assert.ok(v.sMUN_failures > 0);
+    assert.ok(v.sig_failures > 0);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

@@ -57,10 +57,10 @@ test('export anonymizes human actors, keeps agents, re-chains audit', () => {
     assert.ok(!text.includes('nate'));
     // model agent ships verbatim
     assert.ok(text.includes('model-devin'));
-    // masked entries carry orMUN_hash and re-chain consistently
+    // masked entries carry orig_hash and re-chain consistently
     for (let i = 0; i < audit.length; i++) {
       const e = audit[i];
-      assert.ok(e.orMUN_hash, `entry ${i} missing orMUN_hash`);
+      assert.ok(e.orig_hash, `entry ${i} missing orig_hash`);
       assert.ok(!e.sig && !e.signer, 'masked entry must not carry original sig');
       if (i === 0) assert.equal(e.prev_hash, '0'.repeat(64));
       else assert.equal(e.prev_hash, audit[i - 1].hash);

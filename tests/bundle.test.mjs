@@ -39,7 +39,7 @@ test('export produces signed checksummed bundle; no private material', () => {
     const { text, findings } = exportBundle(dir);
     assert.equal(findings.length, 0);
     const body = JSON.parse(text);
-    assert.equal(body.format, 'ironmun-bundle/1.0');
+    assert.equal(body.format, 'muniment-bundle/1.0');
     assert.equal(body.project_id, 'muniment');
     assert.ok(body.signature);
     assert.ok(!/BEGIN [A-Z ]*PRIVATE KEY/.test(text));

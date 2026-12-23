@@ -154,21 +154,21 @@ function appendLocked(path, { actor, action, target, ts, signingKey, extra }) {
 //   publicPem - when provided, every signed entry is signature-checked
 //               against it (unsigned entries are counted, not failed:
 //               imported copies legitimately append them).
-// Returns { ok, checked, first_bad_seq, signed, unsigned, sMUN_failures,
+// Returns { ok, checked, first_bad_seq, signed, unsigned, sig_failures,
 //           dropped, truncated }.
 export function verifyAudit(path, { publicPem = null } = {}) {
   const { entries, dropped } = readAudit(path);
-  let prev = GENESIS, signed = 0, unsigned = 0, sMUN_failures = 0;
+  let prev = GENESIS, signed = 0, unsigned = 0, sig_failures = 0;
   for (const e of entries) {
     if (e.prev_hash !== prev || entryHash(e) !== e.hash)
       return { ok: false, checked: e.seq, first_bad_seq: e.seq,
-               signed, unsigned, sMUN_failures, dropped, truncated: false };
+               signed, unsigned, sig_failures, dropped, truncated: false };
     if (e.sig) {
       signed++;
       if (publicPem && verifyEntrySignature(e, publicPem) === false) {
-        sMUN_failures++;
+        sig_failures++;
         return { ok: false, checked: e.seq, first_bad_seq: e.seq,
-                 signed, unsigned, sMUN_failures, dropped, truncated: false };
+                 signed, unsigned, sig_failures, dropped, truncated: false };
       }
     } else unsigned++;
     prev = e.hash;
@@ -191,7 +191,7 @@ export function verifyAudit(path, { publicPem = null } = {}) {
     } catch { truncated = true; }
   }
   return {
-    ok: !truncated && sMUN_failures === 0, checked: entries.length,
-    first_bad_seq: null, signed, unsigned, sMUN_failures, dropped, truncated,
+    ok: !truncated && sig_failures === 0, checked: entries.length,
+    first_bad_seq: null, signed, unsigned, sig_failures, dropped, truncated,
   };
 }

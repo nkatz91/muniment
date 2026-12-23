@@ -34,7 +34,7 @@ export function generateDeliveryKeypair() {
 
 function deriveKey(sharedSecret, salt) {
   return Buffer.from(
-    hkdfSync('sha256', sharedSecret, salt, 'ironmun-seal/1.0', 32),
+    hkdfSync('sha256', sharedSecret, salt, 'muniment-seal/1.0', 32),
   );
 }
 

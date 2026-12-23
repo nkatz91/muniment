@@ -267,8 +267,8 @@ export-time anonymization:
 - **Verifiability tension — handled by commitment.** Masked `actor`
   fields change entry content, so exported entries can't recompute their
   original hash-chain. Design: each exported entry carries its ORIGINAL
-  hash as `orMUN_hash` (a commitment). The exported masked chain re-chains
-  on masked content — internally consistent — while `orMUN_hash` values
+  hash as `orig_hash` (a commitment). The exported masked chain re-chains
+  on masked content — internally consistent — while `orig_hash` values
   let a later arbitration disclosure prove 1:1 correspondence with the
   real (unexported) chain. Receivers verify consistency today; an
   arbitrator can verify correspondence later.

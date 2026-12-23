@@ -20,7 +20,7 @@ import {
   diffieHellman, hkdfSync, createDecipheriv,
 } from 'node:crypto';
 
-const BUNDLE_FORMAT = 'ironmun-bundle/1.0';
+const BUNDLE_FORMAT = 'muniment-bundle/1.0';
 const fail = (m) => { console.error(`mun-receive: ${m}`); process.exit(1); };
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
@@ -52,7 +52,7 @@ function openSealed(sealed, privatePem) {
     secret = diffieHellman({ privateKey: createPrivateKey(privatePem), publicKey: ephPub });
   } catch (e) { fail(`ECDH failed - wrong delivery key? (${e.message})`); }
   const key = Buffer.from(hkdfSync('sha256', secret,
-    Buffer.from(sealed.salt, 'base64'), 'ironmun-seal/1.0', 32));
+    Buffer.from(sealed.salt, 'base64'), 'muniment-seal/1.0', 32));
   const tag = Buffer.from(sealed.tag, 'base64');
   if (tag.length !== 16) fail('seal auth tag is not 128-bit - refusing');
   try {

@@ -1,5 +1,5 @@
 // mun-keys.mjs - encrypted private-key storage. Keys on disk are
-// armored in 'mun ENCRYPTED PRIVATE KEY' PEM blocks whose body is a
+// armored in 'MUN ENCRYPTED PRIVATE KEY' PEM blocks whose body is a
 // base64 JSON envelope {v, kdf:'scrypt', salt, nonce, tag, data} -
 // scrypt derives the AES-256-GCM key from the passphrase, so a stolen
 // keys/ directory yields ciphertext, not signing material. (The literal

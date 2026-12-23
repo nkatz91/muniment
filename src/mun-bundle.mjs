@@ -20,7 +20,7 @@ import {
 import { sealPayload, openPayload, isSealed } from './mun-seal.mjs';
 import { markFor, embedMark, recordDelivery } from './mun-mark.mjs';
 
-export const BUNDLE_FORMAT = 'ironmun-bundle/1.0';
+export const BUNDLE_FORMAT = 'muniment-bundle/1.0';
 
 const SECRET_PATTERNS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
@@ -67,7 +67,7 @@ function maskSection(name, v) {
     case 'audit':
       return Array.isArray(v)
         ? v.map((e) => (e && typeof e === 'object' && !Array.isArray(e)
-            ? maskKeys(e, ['hash', 'prev_hash', 'orMUN_hash']) : e))
+            ? maskKeys(e, ['hash', 'prev_hash', 'orig_hash']) : e))
         : v;
     case 'files':
       return v.files && typeof v.files === 'object'
@@ -95,7 +95,7 @@ function scanSections(sections, contentsMarker) {
 // ---- export anonymization -------------------------------------------------------
 // Travelers never carry human identity. Human actors become role labels;
 // model agents ship verbatim (not PII). Each masked entry carries
-// orMUN_hash - the original entry's chain hash - so the exported chain is
+// orig_hash - the original entry's chain hash - so the exported chain is
 // self-consistent (re-chained over masked content) while a later
 // arbitration disclosure can prove 1:1 correspondence to the real chain.
 // sig/signer are dropped: masked content can't carry the original
@@ -137,7 +137,7 @@ export function anonymizeAuditEntries(entries, humanIds, modelIds = new Set()) {
       action: e.action,
       target: maskTarget(e.target, humanIds),
       prev_hash: prev,
-      orMUN_hash: e.hash,
+      orig_hash: e.hash,
     };
     // keep non-identity metadata (visibility, sensitive, extra fields)
     for (const [k, v] of Object.entries(e)) {
