@@ -323,6 +323,16 @@ export function addUser(tree, { user_id, kind = 'human', password, public_key = 
   return u;
 }
 
+export function setUserPassword(tree, { user_id, password }) {
+  const u = tree.users[user_id];
+  if (!u) fail(`unknown user '${user_id}'`);
+  if (u.kind !== 'human') fail(`user '${user_id}' is not human`);
+  if (typeof password !== 'string' || password.length < 8)
+    fail('password must be at least 8 characters');
+  u.password = hashPassword(password);
+  return { user_id, updated: true };
+}
+
 // ---- capability grants -----------------------------------------------------
 // Clearance says who you are; caps say what you may do. master/owner hold
 // every cap at '*' implicitly. A scoped admin's implied powers reach only

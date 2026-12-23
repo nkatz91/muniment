@@ -110,7 +110,7 @@ switch (cmd) {
     const sub = args[0];
     const uid = args[1];
     const projs = flag('--projects') ? flag('--projects').split(',') : [];
-    if (!sub) fail('usage: qtr tree <roster|users|projects|register|set-state|invite|redeem|rescind|grant|revoke|master|remove|assign|unassign|set-admin> ... [-u u -p pw]');
+    if (!sub) fail('usage: qtr tree <roster|users|projects|register|set-state|invite|redeem|rescind|grant|revoke|master|remove|assign|unassign|set-admin|passwd> ... [-u u -p pw]');
     if (sub === 'roster') { out(t.roster(tree, ROOT)); break; }
     if (sub === 'users') {
       out({ users: Object.values(tree.users).map((u) => ({
@@ -129,6 +129,15 @@ switch (cmd) {
         password: pw,
         public_key: flag('--pubkey') ? readFileSync(resolve(flag('--pubkey')), 'utf8') : null,
       }));
+      break;
+    }
+    if (sub === 'passwd') {
+      // Lockout recovery: local file authority, no session required.
+      // qtr tree passwd <user-id> <new-password>
+      const npw = args[2] || flag('-p') || flag('--password');
+      if (!uid || !npw) fail('usage: qtr tree passwd <user-id> <new-password>');
+      out(t.setUserPassword(tree, { user_id: uid, password: npw }));
+      t.saveTree(tree, ROOT);
       break;
     }
     const token = await authenticateUser(tree, ROOT);
