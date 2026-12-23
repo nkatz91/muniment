@@ -1,0 +1,7 @@
+{
+  "name": "quittary",
+  "compatibility_date": "2026-12-22",
+  "assets": {
+    "directory": "./site"
+  }
+}
