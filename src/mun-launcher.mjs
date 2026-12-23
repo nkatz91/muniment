@@ -47,6 +47,7 @@ export function loadLauncher(root) {
 export function saveLauncher(launcher, root) {
   const path = launcherPath(root);
   const lock = `${path}.writelock`;
+  mkdirSync(dirname(lock), { recursive: true }); // fresh trees have no state/
   let fd;
   try {
     fd = openSync(lock, 'wx');

@@ -759,7 +759,10 @@ switch (cmd) {
     recordAnchor(ROOT, att);
     const url = flag('--publish');
     if (url) {
-      const pub = await publishAnchor(att, url);
+      // --publish accepts a sink root (like send --registry) or a full
+      // endpoint path; bare roots get the /anchor route appended.
+      const endpoint = new URL(url).pathname === '/' ? url.replace(/\/$/, '') + '/anchor' : url;
+      const pub = await publishAnchor(att, endpoint);
       out({ attestation: att, published: pub });
     } else {
       out({ attestation: att, published: null, note: 'pass --publish <url> to ship it externally' });

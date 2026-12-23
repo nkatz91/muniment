@@ -10,9 +10,14 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
 import {
-  loadLauncher, launchThread, buildLaunchPack, buildResumePack,
-  flagSuspect, adjudicate, masterView,
+  loadLauncher, saveLauncher, launchThread, buildLaunchPack, buildResumePack,
+  flagSuspect, adjudicate, masterView, registerProject,
 } from './mun-launcher.mjs';
+
+function fail(message) {
+  console.error(`mun-launch: ${message}`);
+  process.exit(1);
+}
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const [, , cmd, ...args] = process.argv;
@@ -24,6 +29,38 @@ switch (cmd) {
   case 'list':
     out(masterView(launcher));
     break;
+  case 'register': {
+    // mun launch register <project-id> [--agents a,b] [--prompt "..."] [-u u -p pw]
+    // Mints a launch manifest for a registered tree project - without it,
+    // launch/pack/probe dead-end with 'no launch manifest'.
+    const [projectId] = args;
+    if (!projectId) fail('usage: mun launch register <project-id> [--agents a,b] [--prompt "..."] [-u u -p pw]');
+    const { loadTree, verifySession, authenticate, isTop, isAdminFor } = await import('./mun-tree.mjs');
+    const tree = loadTree(ROOT);
+    const p = tree.projects[projectId];
+    if (!p) fail(`unknown project '${projectId}'`);
+    const flag = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
+    const u = flag('-u'), pw = flag('-p');
+    if (u && pw) {
+      const { user: actor } = verifySession(tree, authenticate(tree, ROOT, { user_id: u, password: pw }));
+      if (!isTop(actor) && !isAdminFor(actor, projectId))
+        fail('owner clearance or project admin required');
+    }
+    const agents = flag('--agents') ? flag('--agents').split(',').map((s) => s.trim()).filter(Boolean) : ['devin-local'];
+    const manifest = registerProject(launcher, {
+      project_id: p.project_id,
+      name: p.project_id,
+      canonical_root: p.canonical_root,
+      approved_agents: agents,
+      recognition: {
+        identity_prompt: flag('--prompt') || `This thread belongs to ${p.project_id} (project_id: ${p.project_id}). Canonical root: ${p.canonical_root}. Confirm before acting.`,
+        forbidden_markers: flag('--forbid') ? flag('--forbid').split(',').map((s) => s.trim()).filter(Boolean) : [],
+      },
+    });
+    saveLauncher(launcher, ROOT);
+    out(manifest);
+    break;
+  }
   case 'launch': {
     const [projectId, harness] = args;
     const t = launchThread(launcher, ROOT, projectId, harness);
@@ -49,6 +86,6 @@ switch (cmd) {
     break;
   }
   default:
-    console.log('usage: list | launch <project> <harness> | pack <project> | resume <thread> | suspect <thread> <reason...> | adjudicate <thread> restore|confirm-foreign | scan <thread> <file>');
+    console.log('usage: list | register <project> [--agents a,b] | launch <project> <harness> | pack <project> | resume <thread> | suspect <thread> <reason...> | adjudicate <thread> restore|confirm-foreign | scan <thread> <file>');
     process.exitCode = 1;
 }
