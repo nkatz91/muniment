@@ -20,6 +20,13 @@
 </head>
 <body class="home">
 <a class="skip" href="#main">Skip to content</a>
+<aside class="launch" aria-label="Latest release">
+<div class="wrap">
+<strong><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0l2.1 7 6.4-3.5-3.5 6.4L24 12l-7 2.1 3.5 6.4-6.4-3.5L12 24l-2.1-7-6.4 3.5L7 14.1 0 12l7-2.1-3.5-6.4L9.9 7z"/></svg>MCP <span data-shipped="2026-12-24T03:40:13.442Z">is live!</span></strong>
+<span class="launch-detail">Your next AI assistant can pick up the project without the old chat.</span>
+<a href="#shipped">What&rsquo;s new in v0.3.0 <span aria-hidden="true">&rarr;</span></a>
+</div>
+</aside>
 <header class="top">
 <a class="brand" href="/travelers"><svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h11l6 6v13H6z"/><path d="M17 3v6h6"/><circle cx="13.5" cy="15.5" r="4"/><path d="M16 18l5 6"/></svg><span>Quittary&trade;</span></a>
 <nav aria-label="Site"><a href="#how">How it works</a><a href="#roadmap">Roadmap</a><a href="#story">Our story</a><a href="#support">Support</a><a href="#download">Get started</a></nav>
@@ -28,7 +35,7 @@
 
 <div class="wrap hero">
 <div class="pitch">
-<p class="eyebrow">Quittary Local &middot; v0.3.0</p>
+<p class="eyebrow">Quittary Local</p>
 <h1>Your chat ends.<br><em>Your project continues.</em></h1>
 <p class="lead">Switch AI tools or come back weeks later. A <strong>Traveler</strong> carries your goal, decisions, failed attempts and next step, so you don't have to explain it all again.</p>
 <div class="row"><a class="btn gold" href="#download">Get started free</a><a class="btn" href="#demo" id="try-demo">Try a handoff</a></div>
@@ -130,12 +137,30 @@
 </div>
 </section>
 
+<section class="wrap shipped" id="shipped" aria-labelledby="shipped-title">
+<p class="eyebrow">Release notes</p>
+<h2 id="shipped-title">What we&rsquo;ve shipped</h2>
+<ol>
+<li>
+<div class="edition"><b>v0.3.0</b><time datetime="2026-12-24">Dec 24, 2026</time></div>
+<div><h3>MCP is live!</h3>
+<p>Connect a compatible AI assistant to a saved project with the Model Context Protocol (MCP). Ask it, &ldquo;What did we try, why did it fail, and where do I start?&rdquo; It can read the decisions and next step without the old conversation. Project access is read-only by default.</p>
+<p>In our handoff test, a fresh assistant got the bill right <em>and explained why</em> a printer retry didn&rsquo;t count twice.</p>
+<div class="release-links"><a href="https://github.com/quittary/quittary/blob/v0.3.0/docs/mcp.md">Connect your assistant</a><a href="https://github.com/quittary/quittary/releases/tag/v0.3.0">Read the test and release notes</a></div></div>
+</li>
+<li>
+<div class="edition"><b>v0.2.0</b><time datetime="2026-12-23">Dec 23, 2026</time></div>
+<div><h3>Working Travelers</h3><p>Take your checkpoints, decisions and next step to another computer in a signed file. Include project files or move them separately, with optional encryption for the handoff.</p>
+<div class="release-links"><a href="/about#inside">Inside a Traveler</a><a href="https://github.com/quittary/quittary/releases/tag/v0.2.0">Read the v0.2.0 release notes</a></div></div>
+</li>
+</ol>
+<a href="https://github.com/quittary/quittary/releases">All releases on GitHub <span aria-hidden="true">&rarr;</span></a>
+</section>
+
 <section id="roadmap" class="wrap roadmap" aria-labelledby="roadmap-title">
-<h2 id="roadmap-title">From first idea to finished project.</h2>
+<h2 id="roadmap-title">What we&rsquo;re building next</h2>
 <ul>
-<li><p class="state now">Available today</p><div><h3>Pick up where you left off</h3><p>Save a decision once. Give your next chat the goal, what you ruled out and the very next step.</p></div></li>
 <li><p class="state proto">Prototype &middot; not released</p><div><h3>Rediscover a project you parked</h3><p>Our prototype uses selected documents to draft a goal, open questions and a work plan. You review what the agent got right and what it missed.</p></div></li>
-<li><p class="state now">Available today</p><div><h3>Connect your AI assistant with MCP</h3><p>Resume saved work or review project documents with a compatible assistant. Read-only by default. <a href="https://github.com/quittary/quittary/blob/v0.3.0/docs/mcp.md">Set up MCP</a>.</p></div></li>
 <li><p class="state plan">Planned</p><div><h3>Give a rough idea room to grow</h3><p>Brainstorm alternatives, compare tradeoffs and decide what success looks like before you commit to a project.</p></div></li>
 <li><p class="state plan">Planned</p><div><h3>Plan the work and track it to completion</h3><p>Break the goal into steps. See who and what each step needs, what it might cost and what can run in parallel. If the work drifts from the goal, you decide whether to change course.</p></div></li>
 </ul>
@@ -169,19 +194,30 @@
 </section>
 
 <section id="story" class="wrap story" aria-labelledby="story-title">
-<div class="story-names">
-<p class="eyebrow">Our story</p>
-<h2 id="story-title">Why Quittary?<br><em>Why a Traveler?</em></h2>
-<p>I put <i>quittance</i>, an old word for a written acknowledgment that an obligation was met, together with <i>-ary</i>, as in <i>library</i>. I wanted a place for the record of the work.</p>
-<p>In a workshop, a <strong>traveler</strong> goes with a job from one station to the next. I wanted my decisions to travel with my project, too.</p>
+<h2 id="story-title" class="eyebrow">Our story</h2>
+<div class="story-terms">
+<div>
+<h3>Why Quittary?</h3>
+<p>A <i>quittance</i> was a receipt showing that someone had met an obligation. I borrowed the ending of <i>library</i> to name the place I wanted to keep those records.</p>
+<p>But I needed a record long before the job was finished. <strong>Quittary</strong> keeps the original goal, the decisions you made along the way and the evidence you saved, right on your computer.</p>
+<a href="/about#quittary">How Quittary got its name <span aria-hidden="true">&rarr;</span></a>
+</div>
+<div>
+<h3>Why a Traveler?</h3>
+<p>On a shop floor, a <i>job traveler</i> follows a part from one station to the next. The person at the next bench can see which steps are done, what passed inspection and what still needs work.</p>
+<p>Our <strong>Traveler</strong> is a signed file that does the same for a project. It carries the decisions you recorded, what you tried that failed and the exact next step. The next bench might be a different AI, another computer or you in three weeks.</p>
+<a href="/about#traveler">Look inside a Traveler <span aria-hidden="true">&rarr;</span></a>
+</div>
 </div>
 <div class="story-letter">
 <h3>A note from Nate</h3>
+<div>
 <p>I&rsquo;m an electrician. I spent a lot of time working on old houses in Oak Park, Illinois. You learn to appreciate the person who took an extra minute to label the breakers.</p>
 <p>When I had to step away from a job I loved, I started building Quittary with AI. I was tired of opening a new chat and explaining why we weren&rsquo;t going to try the same thing a third time.</p>
 <p>I want more people to be able to build with AI, especially people who know their trade inside out but have never written a line of code.</p>
 <p class="signature">Nate Katz</p>
-<a href="/about">Read the full story <span aria-hidden="true">&rarr;</span></a>
+<a href="/about#origin">Read the full story <span aria-hidden="true">&rarr;</span></a>
+</div>
 </div>
 </section>
 

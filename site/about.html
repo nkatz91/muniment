@@ -23,23 +23,41 @@
 <article class="founder" aria-labelledby="origin">
 <p class="eyebrow">Our story &middot; Nate Katz</p>
 <h1 id="origin">Why I built Quittary</h1>
-<h2>Two words for the work</h2>
-<p>I started with <i>quittance</i>. It&rsquo;s an old word for a written acknowledgment that an obligation has been met. I added <i>-ary</i>, with a place like a library in mind. Put them together and you get <strong>Quittary</strong>, a home for the record of a project.</p>
-<p>The other word comes from the shop floor. A <strong>traveler</strong> follows a job from station to station. The next person can see what&rsquo;s been done and what still needs attention. Sometimes the next person is just you, three weeks later.</p>
 <h2>What a breaker panel taught me</h2>
 <p>I studied culinary arts and business. I tended bar on Saturday nights and worked as an electrician in old houses around Oak Park, Illinois. I loved that work.</p>
 <p>Open a breaker panel in an old house and you can tell pretty quickly whether the last person was thinking about the next one. A label that says &ldquo;outlets&rdquo; is technically a note. &ldquo;Back bedroom, north wall&rdquo; saves you a trip upstairs.</p>
 <p>When I had to step away from electrical work, I had time to tackle something that kept getting in my way as I built projects with AI. A new chat could see the files. It couldn&rsquo;t see the conversation where we&rsquo;d ruled something out, or the reason I&rsquo;d asked it to stop.</p>
 <p>I wanted the equivalent of that good label. So I built Quittary with AI to give the next person, or the next chat, a useful place to start.</p>
+<h2 id="quittary" tabindex="-1">Where the name Quittary came from</h2>
+<p>The word <i>quittance</i> came into English from Old French. One meaning was a written acknowledgment that a debt had been paid or an obligation met. A receipt, in other words. I liked the idea of being able to look back at a job and see what someone had agreed to do and what they actually delivered.</p>
+<p>I took <i>quittance</i> and added <i>-ary</i>, thinking of a library. That gave me <strong>Quittary</strong>: a place to keep the record of the work.</p>
+<p>When I started working with AI, the record I kept needing was the one from the <em>middle</em> of a job. What was I trying to build? Who was it for? Why did we change direction? What did we check before we called that part done?</p>
+<h2 id="traveler" tabindex="-1">Why the record travels with the job</h2>
+<p>In manufacturing, a <i>job traveler</i> goes through the shop with the work. Picture a part arriving at the assembly bench. It looks finished. The traveler says it was machined to the latest drawing, but the final inspection is still open. That one line changes what the next person does.</p>
+<p>I wanted that same handoff between AI sessions. On one of my Windows projects, I wanted to hover over a stack of files and see what was inside without opening a folder. The first attempt didn&rsquo;t work. I took a <strong>Traveler</strong> to a different AI on another machine. It picked up the original goal and worked on the display problem without making me explain the project all over again.</p>
 <h2>Who I&rsquo;m building it for</h2>
 <p>A cook who wants a better way to plan prep already knows what a kitchen needs. An electrician who wants to build an estimating tool already knows what gets missed on a bid. I want people like us to be able to use AI to build those tools without having to become software project managers first.</p>
 <p>Today you can leave a checkpoint and take it with you. My hope is that one day you&rsquo;ll be able to bring Quittary a half-finished project or just a rough idea, work out what it will take, and keep sight of why you started all the way to the finish.</p>
 <p class="signature">Nate Katz</p>
 <div class="row"><a class="btn gold" href="/travelers#demo">Try a handoff</a><a href="/travelers#roadmap">See what&rsquo;s next</a></div>
 </article>
-<section><h2>What a Traveler is</h2>
-<p>A signed record of a project: the objective and constraints you set, checkpoints with decisions, failed attempts, blockers and the next step, task status and, if you choose, the files. A new person or agent reads it and continues.</p>
-<p>It holds what you record. It does not read your chats, certify work or approve anything. A checkpoint records progress, not an independent review.</p></section>
+<section aria-labelledby="inside"><h2 id="inside">Inside a working Traveler</h2>
+<p>A Traveler is a signed snapshot of the project at the moment you export it. Quittary builds it from the goal, constraints and checkpoints you or your assistant saved. It doesn&rsquo;t record your conversations.</p>
+<figure class="brief-example">
+<figcaption><span>Sample handoff</span>Print queue &middot; Checkpoint 02</figcaption>
+<dl>
+<dt>Goal</dt><dd>Bill customers once, even if a printer retries a job.</dd>
+<dt>What happened</dt><dd>The blue printer logged two copies for ticket #7, then four on retry. The red printer also used #7, for three copies.</dd>
+<dt>What failed</dt><dd>Matching on ticket number alone merged two different printers&rsquo; jobs.</dd>
+<dt>Decision</dt><dd>Keep the first receipt for each printer and ticket number. That makes five billable copies: two blue and three red.</dd>
+<dt>Next step</dt><dd>Write a test that expects five copies before changing the billing code.</dd>
+</dl>
+</figure>
+<p>The files tell you what the printers logged. The Traveler tells you <em>which receipt counts</em> and gives the next person a way to check their work.</p>
+<h3>New chat or new computer?</h3>
+<p>For a fresh chat, copy the brief. For another computer, export a Traveler. You can include eligible project files or take just the context and a list of file checksums, then move the files separately. After you restore the project, open <code>state/CONTINUE.md</code> to see where to start.</p>
+<p>The signature lets you check whether the record changed after signing. It doesn&rsquo;t prove the work passed inspection or give anyone permission to act. Verify the signer separately and encrypt private work before sharing it.</p>
+<a href="/howto">Follow the transfer guide <span aria-hidden="true">&rarr;</span></a></section>
 <section><h2>Local by design</h2>
 <p>The dashboard and command line run on your computer. There is no cloud account and no background telemetry. See <a href="/privacy">privacy</a> for the few things that use a network when you ask.</p></section>
 <section><h2>Sending work to someone else</h2>

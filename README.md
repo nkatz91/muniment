@@ -1,5 +1,11 @@
 # <img src="brand/quittary-kofi.png" width="48" alt=""> Quittary
 
+> [!TIP]
+> **MCP is live in [Quittary v0.3.0](https://github.com/quittary/quittary/releases/tag/v0.3.0)!**
+> A fresh AI assistant picked up a restored Traveler, got the bill right and
+> explained why a retry didn't count twice. It never saw the original chat.
+> [Connect your assistant](https://github.com/quittary/quittary/blob/v0.3.0/docs/mcp.md) · [See what shipped](https://quittary.com/travelers#shipped)
+
 **Your chat ends. Your project continues.**
 
 Quittary is a local dashboard and CLI for handing off work between AI chats,
@@ -7,7 +13,7 @@ tools and computers. Save a checkpoint with the decision, what failed and the
 next step. A **Traveler** is the signed, portable record you can take with you.
 Quittary keeps what you record, not a transcript of your chats.
 
-[Try a handoff in your browser](https://quittary.com/travelers#demo) · [Quickstart](#start-locally) · [Release notes](https://github.com/quittary/quittary/releases/tag/v0.2.0) · [Report an issue](https://github.com/quittary/quittary/issues)
+[Try a handoff in your browser](https://quittary.com/travelers#demo) · [Quickstart](#start-locally) · [All releases](https://github.com/quittary/quittary/releases) · [Report an issue](https://github.com/quittary/quittary/issues)
 
 ## What the next chat gets
 
@@ -29,14 +35,14 @@ Use a lowercase local username such as `alex` and a password of at least eight
 characters during setup. Two-factor sign-in is optional. Set up once:
 
 ```text
-npx quittary@0.2.0 init
+npx quittary@0.3.0 init
 ```
 
 Then open the dashboard from the same folder. Ctrl+C stops it; to come back
 later, run only this command:
 
 ```text
-npx quittary@0.2.0 serve --open
+npx quittary@0.3.0 serve --open
 ```
 
 In the dashboard, choose **Try an example**, then **Copy agent brief**. Review
@@ -48,14 +54,14 @@ don't initialize it again. To try a separate CLI example in the folder you
 just initialized, stop the dashboard first:
 
 ```text
-npx quittary@0.2.0 intent --objective "Ship the parser" --constraints "no paid APIs"
-npx quittary@0.2.0 checkpoint --summary "Tokenizer passes" --next "Handle nested blocks"
-npx quittary@0.2.0 resume
-npx quittary@0.2.0 travel parser.qtb.json
+npx quittary@0.3.0 intent --objective "Ship the parser" --constraints "no paid APIs"
+npx quittary@0.3.0 checkpoint --summary "Tokenizer passes" --next "Handle nested blocks"
+npx quittary@0.3.0 resume
+npx quittary@0.3.0 travel parser.qtb.json
 ```
 
 From a source checkout, use `node <path-to-this-clone>/qtr.mjs` instead of
-`npx quittary@0.2.0` (shown as `qtr` below).
+`npx quittary@0.3.0` (shown as `qtr` below).
 
 Walkthrough and limits: [docs/continuity.md](docs/continuity.md). The working
 traveler is private: **signed by default, readable by anyone holding it unless
@@ -69,14 +75,16 @@ labeled the breakers. I wanted to leave the next person working on my project
 something just as useful, even when that person was me a week later.
 [Read Nate's story](https://quittary.com/about).
 
+## What shipped
+
+- **[v0.3.0 · MCP](https://github.com/quittary/quittary/releases/tag/v0.3.0)** — A compatible assistant can read the goal, constraints, decisions, failed attempts and next step for one saved project. [Set up MCP](https://github.com/quittary/quittary/blob/v0.3.0/docs/mcp.md).
+- **[v0.2.0 · Working Travelers](https://github.com/quittary/quittary/releases/tag/v0.2.0)** — Move your project record between computers, with optional files and encryption.
+
 ## Roadmap
 
-- **Available in 0.2.0:** checkpoints, continuation briefs, signed Travelers
-  and optional encryption for transfers.
-- **Prototype, not in this release:** review selected project documents with
-  an AI assistant to draft a recovery plan.
-- **Planned:** MCP access for compatible assistants, brainstorming, planning
-  costs and dependencies, and flagging changes in scope for human review.
+- **Prototype:** draft a recovery plan from selected documents for you to review.
+- **Planned:** brainstorming, planning costs and dependencies, and flagging
+  changes in scope for human review.
 
 ## Support and licensing
 

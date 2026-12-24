@@ -1,4 +1,24 @@
 // The sample handoff and copy buttons on the home page. No account, no network.
+// Use the reader's calendar day. The static label also works without JavaScript.
+const announcement = document.querySelector('[data-shipped]');
+if (announcement) {
+  const shipped = new Date(announcement.dataset.shipped);
+  const update = () => {
+    const now = new Date();
+    const age = now - shipped;
+    announcement.textContent = age >= 0 && now.toDateString() === shipped.toDateString()
+      ? 'shipped today!' : age >= 0 && age < 86400000 ? 'just shipped!' : 'is live!';
+  };
+  update();
+  window.addEventListener('pageshow', update);
+  document.addEventListener('visibilitychange', update);
+  if (Date.now() - shipped < 86400000) {
+    const timer = setInterval(() => {
+      update();
+      if (Date.now() - shipped >= 86400000) clearInterval(timer);
+    }, 60000);
+  }
+}
 const buttons = document.querySelectorAll('[data-view]');
 for (const button of buttons) {
   button.addEventListener('click', () => {
