@@ -277,6 +277,36 @@ const body = (reply) => JSON.parse(text(reply));
 const evaluated = (t, root) => body(run(t, root, evaluate).replies[0]);
 const signal = (t, root, args) => body(run(t, root, check(args)).replies[0]);
 
+test('a historical constraint conflict flags aligned work without disclosing hidden checkpoint text', (t) => {
+  const root = project(t);
+  const action = 'Sort inventory by date';
+  saveIntent(root, 'queue', { objective: 'Track inventory', constraints: 'Local-only; no billing' });
+  checkpoint(root, 'queue', { summary: 'Uploaded inventory to cloud storage SENTINEL-PRIVATE', next: 'Add headings' });
+  checkpoint(root, 'queue', { summary: 'Added headings', next: action });
+  const before = snapshot(root);
+  const value = evaluated(t, root);
+  const advice = signal(t, root, { revision: value.revision, action });
+  assert.equal(value.status, 'needs-review');
+  assert.deepEqual(value.issues, ['suspected-objective-drift']);
+  assert.deepEqual(advice.reasons, value.issues);
+  assert.deepEqual([advice.status, advice.scope, advice.advisory, advice.authorized], ['pause', 'project-context', true, false]);
+  assert.deepEqual(advice.drift, [{ rule: 'local-only-cloud-sync', checkpoint: 1 }]);
+  assert.deepEqual(advice.drift, value.recorded.drift);
+  assert.doesNotMatch(JSON.stringify([value, advice]), /SENTINEL-PRIVATE/);
+  assert.equal(snapshot(root), before);
+
+  // Keep the visible latest checkpoint identical. Only the historical signal changes.
+  const path = join(root, 'state', 'continuity.json');
+  const memory = JSON.parse(readFileSync(path, 'utf8'));
+  memory.history[0].summary = 'Documented why we do not upload to cloud storage';
+  writeFileSync(path, JSON.stringify(memory));
+  const clean = evaluated(t, root);
+  assert.notEqual(clean.revision, value.revision);
+  assert.equal(clean.recorded.drift, undefined);
+  assert.deepEqual(signal(t, root, { revision: value.revision, action }).reasons, ['stale-evaluation']);
+  assert.equal(signal(t, root, { revision: clean.revision, action }).status, 'no-signal');
+});
+
 test('evaluation reports saved direction, and interrupt compares an action with it', (t) => {
   const root = project(t);
   saveIntent(root, 'queue', { objective: 'Bill the first receipt', constraints: 'No paid APIs' });

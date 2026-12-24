@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, isAbsolute } from 'node:path';
 import { nextStep, validateContinuity, activeDecisions } from './qtr-continuity.mjs';
+import { assessObjectiveDrift } from './qtr-drift.mjs';
 import { validateRegistry, validateSlug } from './qtr-identity.mjs';
 import { scanForSecrets } from './qtr-bundle.mjs';
 import { reportResume, reportEvent } from './qtr-analytics.mjs';
@@ -149,6 +150,11 @@ function evaluateProject({ id, memory: m, pending }) {
   if (!m.objective.trim()) issues.push('missing-objective');
   if (!next.trim()) issues.push('missing-next-action');
   if (latest?.blocker?.trim()) issues.push('recorded-blocker');
+  const drift = assessObjectiveDrift(m);
+  if (drift.length) {
+    issues.push('suspected-objective-drift');
+    recorded.drift = drift;
+  }
   return {
     schema: 'project-evaluation/1',
     advisory: true,
@@ -186,8 +192,10 @@ export function interrupt(evaluation, args) {
     advisory: true,
     authorized: false,
     status: pause ? 'pause' : 'no-signal',
-    scope: r.context_only || !r.objective.trim() || revision !== evaluation.revision ? 'project-context' : 'proposed-action',
+    scope: r.context_only || !r.objective.trim() || revision !== evaluation.revision || r.drift?.length
+      ? 'project-context' : 'proposed-action',
     reasons,
+    ...(r.drift?.length ? { drift: r.drift } : {}),
     caller_concern: concern || null,
     failure_checkpoint: prior?.checkpoint ?? null,
     guidance: pause

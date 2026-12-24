@@ -6,9 +6,9 @@
 //   node src/qtr-launch.mjs suspect <thread_id> <reason...>
 //   node src/qtr-launch.mjs adjudicate <thread_id> restore|confirm-foreign
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
   loadLauncher, saveLauncher, launchThread, buildLaunchPack, buildResumePack,
   flagSuspect, adjudicate, masterView, registerProject,
@@ -25,6 +25,26 @@ const launcher = loadLauncher(ROOT);
 
 function out(v) { console.log(JSON.stringify(v, null, 2)); }
 
+const flag = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
+
+async function cliAuth() {
+  const treeRoot = flag('--tree') ? resolve(flag('--tree')) : null;
+  const u = flag('-u');
+  const pw = flag('-p');
+  const tok = flag('--token');
+  if (u && pw) {
+    const { loadTree, authenticate } = await import('./qtr-tree.mjs');
+    const dir = treeRoot || ROOT;
+    const tree = loadTree(dir);
+    const token = authenticate(tree, dir, { user_id: u, password: pw });
+    return { treeRoot: dir, token };
+  }
+  if (tok) return { ...(treeRoot ? { treeRoot } : {}), token: tok };
+  if (treeRoot) return { treeRoot };
+  if (!existsSync(join(ROOT, 'state', 'tree.json'))) return { standaloneRoot: ROOT };
+  return null;
+}
+
 switch (cmd) {
   case 'list':
     out(masterView(launcher));
@@ -39,7 +59,6 @@ switch (cmd) {
     const tree = loadTree(ROOT);
     const p = tree.projects[projectId];
     if (!p) fail(`unknown project '${projectId}'`);
-    const flag = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
     const u = flag('-u'), pw = flag('-p');
     if (u && pw) {
       const { user: actor } = verifySession(tree, authenticate(tree, ROOT, { user_id: u, password: pw }));
@@ -63,15 +82,15 @@ switch (cmd) {
   }
   case 'launch': {
     const [projectId, harness] = args;
-    const t = launchThread(launcher, ROOT, projectId, harness);
-    out({ launched: t.thread_id, state: t.state });
+    const t = launchThread(launcher, ROOT, projectId, harness, await cliAuth());
+    out({ launched: t.thread_id, state: t.state, context_scope: t.context_scope });
     break;
   }
   case 'pack':
-    out(buildLaunchPack(launcher, args[0]));
+    out(buildLaunchPack(launcher, args[0], await cliAuth()));
     break;
   case 'resume':
-    out(buildResumePack(launcher, args[0]));
+    out(buildResumePack(launcher, args[0], await cliAuth()));
     break;
   case 'suspect':
     out(flagSuspect(launcher, ROOT, args[0], args.slice(1)));

@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync } from '
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import {
-  verifySession, isAdminFor, isTop, canDo, treeAudit,
+  verifySession, isAdminFor, isTop, canDo, treeAudit, canAccessProject,
 } from './qtr-tree.mjs';
 
 function fail(message) {
@@ -46,8 +46,7 @@ function saveComments(dir, data) {
 }
 
 function isMember(tree, user, project_id) {
-  return (user.assigned || []).includes(project_id)
-    || isAdminFor(user, project_id) || isTop(user);
+  return canAccessProject(tree, user, project_id);
 }
 
 function canModerate(user, project_id) {

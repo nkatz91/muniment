@@ -162,8 +162,7 @@ elsewhere.
 
 - **Verified project identity** - serialized project/task IDs, canonical
   roots, fail-closed wrong-directory rejection
-- **Bounded task lifecycle** - pending/active/completed/blocked/
-  decision/review/failed with explicit legal transitions (incl. rework)
+- **Bounded task lifecycle** - `pending -> assigned -> executing -> delivered -> verified -> accepted`, plus `blocked`, `decision`, and `failed` barriers (with explicit legal transitions including rework). Execution requires an observed local run; delivery requires a project-local artifact and computed SHA-256; verification requires a distinct authenticated verifier; acceptance requires explicit designated authority (no auto-accept). Historic `active`, `review`, and `completed` records remain readable without rewriting or inventing evidence.
 - **Structured handoff events** - append-only JSONL, fsync'd, fixed
   fields only; no freeform text can leak into the record
 - **Safe status summaries** - fixed English labels; refs, paths, and
@@ -195,7 +194,7 @@ elsewhere.
 ```powershell
 # from the project root - qtr.mjs is the single entry point
 node qtr.mjs init                 # seed registry + launcher + scope
-node qtr.mjs demo                 # prove the closed loop
+node qtr.mjs demo                 # disposable synthetic demo (stops at verified; never writes caller state)
 node qtr.mjs serve                # dashboard at http://127.0.0.1:4173
 node qtr.mjs status               # what is happening / blocked / next
 node qtr.mjs launch list          # master launcher view
@@ -220,7 +219,9 @@ Or run `Quittary.ps1` for the guided first-run. See
 ## Access + run policy
 
 Five-level clearance (`viewer < operator < admin < master < owner`) plus
-grantable capabilities. `admin` is project-scoped; `master` is global;
+grantable capabilities. Non-admin project access requires explicit project
+assignment — clearance filters content tiers and operation scope, and never
+substitutes for assignment. `admin` is project-scoped; `master` is global;
 `owner` is the tree root and sole granter of master.
 
 ```powershell
@@ -234,11 +235,22 @@ node qtr.mjs locker recommend request.json        # read-only agent/engine match
 node qtr.mjs comment add|moderate|queue ...       # hand-in moderation queue
 node qtr.mjs changelog view|download|retention|sweep -u u -p <pw>
 node qtr.mjs perf report <user>|team -u u -p <pw> # manager-only
-node qtr.mjs scope policy --project a --mode auto-skip --skip decision,review
+node qtr.mjs scope policy --project a --mode auto-skip --skip decision
 node qtr.mjs scope deliverables --project a --file deliverables.json
-node qtr.mjs run <project> -u u -p <pw>           # bounded coordinator pass
-node qtr.mjs hand-in <task> --completed --comment "..." --request-tool <id>
+node qtr.mjs run <project> -u u -p <pw>           # bounded coordinator pass (never auto-accepts)
+node qtr.mjs hand-in <task> --project <id> --blocked --comment "waiting on spec" --request-tool <id> -u <user> -p <pw>
 ```
+
+Task lifecycle & CLI limits: `qtr hand-in` requires `--project <id>` (or infers
+only when the caller has a single explicitly assigned project), reports barrier
+outcomes (`--blocked`, `--decision`, `--failed`), and refuses direct
+`--completed` without verified evidence; `run_policy` never auto-accepts delivered or verified work. Full
+evidence-backed execution, delivery, independent verification, and authority
+acceptance are exposed through the `src/qtr-coordinator.mjs` module API
+(`assignTask`, `startExecution`, `deliverTask`, `verifyDelivery`, `acceptTask`,
+`reviewVerdict`) rather than dedicated CLI subcommands. Historic `active`,
+`review`, and `completed` records remain readable as-is without inventing
+evidence.
 
 Design: `docs/design-access-and-run-policy.md`. Exports anonymize human
 identity automatically - travelers carry role labels + `orig_hash`

@@ -219,6 +219,7 @@ export function listProjectsByLifecycle(tree, root, actorToken) {
   const { user: actor } = verifySession(tree, actorToken);
   const out = Object.fromEntries(PROJECT_LIFECYCLES.map((l) => [l, []]));
   for (const p of Object.values(tree.projects)) {
+    if (!canAccessProject(tree, actor, p.project_id)) continue;
     // Archived projects are visible to top + their admins only.
     if (p.lifecycle === 'archived' && !isTop(actor) && !isAdminFor(actor, p.project_id)) continue;
     out[p.lifecycle || 'active'].push({
@@ -629,8 +630,44 @@ export function unassignProject(tree, root, actorToken, { user_id, project_id })
   if (!p) fail(`unknown project '${project_id}'`);
   p.assigned_users = p.assigned_users.filter((x) => x !== user_id);
   u.assigned = (u.assigned || []).filter((x) => x !== project_id);
+  // Revoke any outstanding checkouts for this (user, project) while
+  // preserving other projects and all audit history.
+  let revokedCheckouts = 0;
+  for (const [hash, co] of Object.entries(tree.checkouts || {})) {
+    if (co.user_id === user_id && co.project_id === project_id) {
+      delete tree.checkouts[hash];
+      revokedCheckouts++;
+    }
+  }
+  if (p.state === 'checked-out' && p.checked_out_by === user_id) {
+    p.state = 'available';
+    delete p.checked_out_by;
+    delete p.checked_out_at;
+  }
+  // Release any held project-specific locker tool checkouts and revoke live
+  // material grants tied to this (user, project) so held tools cannot grant
+  // new material access after unassignment.
+  if (tree.locker && tree.locker.tools) {
+    const nowIso = new Date().toISOString();
+    for (const tool of Object.values(tree.locker.tools)) {
+      if (tool.checkouts && tool.checkouts[user_id]?.project_id === project_id) {
+        delete tool.checkouts[user_id];
+      }
+      if (tool.grants) {
+        for (const g of Object.values(tool.grants)) {
+          if (g.user_id === user_id && g.project_id === project_id && !g.revoked_at) {
+            g.revoked_at = nowIso;
+            g.revoke_reason = 'unassigned from project';
+          }
+        }
+      }
+    }
+  }
   saveTree(tree, root);
   signedAudit(root, { actor: actor.user_id, action: 'unassign', target: `${user_id}->${project_id}` });
+  if (revokedCheckouts > 0) {
+    signedAudit(root, { actor: actor.user_id, action: 'checkout-revoked', target: `${user_id}->${project_id}` });
+  }
   return p;
 }
 
@@ -900,7 +937,7 @@ export function markDeliverable(tree, root, token, { project_id, deliverable_id,
   const { user } = verifySession(tree, token);
   const p = tree.projects[project_id];
   if (!p) fail(`unknown project '${project_id}'`);
-  if (!isAdminFor(user, project_id) && !(user.assigned || []).includes(project_id))
+  if (!canAccessProject(tree, user, project_id))
     fail('not assigned to this project');
   const d = (p.deliverables || []).find((x) => x.id === deliverable_id);
   if (!d) fail(`unknown deliverable '${deliverable_id}'`);
@@ -928,14 +965,19 @@ export function assignProject(tree, root, adminToken, { user_id, project_id }) {
   return p;
 }
 
+// Centralized project access gate: active owner/master and in-scope project
+// admins are retained; all non-admin workers require explicit, consistent
+// project assignment (both project.assigned_users and user.assigned must agree).
+// Clearance filters content visibility only and never substitutes for assignment.
 export function canAccessProject(tree, user, projectId) {
+  if (!tree || !tree.projects || !user) return false;
   const p = tree.projects[projectId];
-  if (!p) fail(`unknown project '${projectId}'`);
+  if (!p) return false;
   if (user.status !== 'active') return false;
   if (isAdminFor(user, projectId)) return true;
-  if (p.assigned_users.includes(user.user_id)) return true;
-  return CLEARANCES.indexOf(user.clearance) >= CLEARANCES.indexOf(p.required_clearance)
-    && CLEARANCES.indexOf(user.clearance) >= CLEARANCES.indexOf('operator');
+  const inProject = Array.isArray(p.assigned_users) && p.assigned_users.includes(user.user_id);
+  const inUser = Array.isArray(user.assigned) && user.assigned.includes(projectId);
+  return inProject && inUser;
 }
 
 // ---- content visibility ----------------------------------------------------
@@ -957,6 +999,8 @@ export function effectiveTier(user) {
 export function visibleFiles(tree, user, projectId) {
   const p = tree.projects[projectId];
   if (!p) fail(`unknown project '${projectId}'`);
+  if (!canAccessProject(tree, user, projectId))
+    fail(`access denied: '${user?.user_id}' is not authorized for '${projectId}'`);
   const tierIdx = TIERS.indexOf(effectiveTier(user));
   const manifest = (p.files_manifest && p.files_manifest.files) || {};
   const allowed = [];
@@ -998,7 +1042,7 @@ export function checkout(tree, root, token, projectId, { ttlMs = 4 * 60 * 60 * 1
     }
     if (!canAccessProject(fresh, user, projectId)) {
       signedAudit(root, { actor: user.user_id, action: 'checkout-denied', target: projectId });
-      fail(`access denied: '${projectId}' not assigned and clearance insufficient`);
+      fail(`access denied: not assigned to '${projectId}'`);
     }
     const p = proj;
     // Lifecycle gate: only 'active' projects take checkouts. Proposed /
@@ -1055,6 +1099,9 @@ export function verifyCheckout(tree, coToken, at = Date.now()) {
   const co = tree.checkouts[tokenHash(String(coToken || ''))];
   if (!co) fail('no such checkout');
   if (co.expires_at && at > Date.parse(co.expires_at)) fail('checkout expired');
+  const holder = tree.users?.[co.user_id];
+  if (!holder || !canAccessProject(tree, holder, co.project_id))
+    fail(`checkout revoked: '${co.user_id}' is no longer authorized for '${co.project_id}'`);
   return co;
 }
 
@@ -1106,6 +1153,9 @@ export function checkin(tree, root, coToken, { sessionToken = null, note = null,
       if (user.user_id !== co.user_id)
         fail('checkout belongs to a different user');
     }
+    const holder = fresh.users?.[co.user_id];
+    if (!holder || !canAccessProject(fresh, holder, co.project_id))
+      fail(`checkout revoked: '${co.user_id}' is no longer authorized for '${co.project_id}'`);
     const p = fresh.projects[co.project_id];
     if (note !== null && note !== undefined) {
       // A check-in without a status note leaves context asserted, not

@@ -64,9 +64,11 @@ test('two gates: tree session does not imply project access', () => {
     const wTok = authenticate(tree, dir, { user_id: 'worker-1', password: 'w-pw' });
     const mTok = authenticate(tree, dir, { user_id: 'model-devin', password: 'm-pw' });
 
-    // viewer cannot check out an operator-clearance project
+    // viewer and unassigned operator are both denied: clearance never substitutes for assignment
     assert.throws(() => checkout(tree, dir, wTok, 'quittary'), /access denied/);
-    // operator can (clearance gate passes)
+    assert.throws(() => checkout(tree, dir, mTok, 'quittary'), /access denied/);
+    // explicit assignment grants access
+    assignProject(tree, dir, adminTok, { user_id: 'model-devin', project_id: 'quittary' });
     const co = checkout(tree, dir, mTok, 'quittary');
     assert.match(co.checkout_token, /^qtc_/);
     // second checkout by someone else refused
@@ -190,6 +192,8 @@ test('content tiers gate what a checked-out worker can see', () => {
     const adminTok = authenticate(tree, dir, { user_id: 'nate', password: APW });
     addUser(tree, { user_id: 'contractor', kind: 'model', password: 'c-pw', clearance: 'operator' });
     saveTree(tree, dir);
+    // Explicit assignment is required; clearance only filters content visibility
+    assignProject(tree, dir, adminTok, { user_id: 'contractor', project_id: 'tiered' });
     const cTok = authenticate(tree, dir, { user_id: 'contractor', password: 'c-pw' });
     const co = checkout(tree, dir, cTok, 'tiered');
     // operator sees public+internal, NOT the restricted vault file

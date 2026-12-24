@@ -282,11 +282,20 @@ that repeats a recorded failure, with an optional concern:
 enforcement gate. Nothing happens unless the client calls it, at the moments you
 or the client choose, and the host must actually stop on `pause`.
 
-Matching is **exact text, not meaning** (surrounding space and line endings
+Next-action and repeat-failure matching uses **exact text, not meaning** (surrounding space and line endings
 aside). A reworded next action reports `different-next-action`; a reworded
 failure is not recognized. Only the five most recent failures are compared.
 `no-signal` means no mechanical mismatch, not that the action is safe, within
 constraints or permitted.
+
+A separate English-language heuristic compares checkpoint summaries and the current
+next action with restrictions in the original, revised and current intent. It looks
+for possible conflicts involving cloud transfers, personal data or billing and paid
+services. Earlier proposals are not reports of completed work. Historical reports
+can still prompt review after the plan changes. This is not semantic verification:
+it can miss conflicts or flag harmless work. A saved revision is not authorization.
+When flagged, `recorded.drift` in the evaluation and `drift` in the interrupt
+contain only rule IDs and checkpoint numbers, not additional checkpoint text.
 
 | Reason | Meaning |
 | --- | --- |
@@ -294,14 +303,15 @@ constraints or permitted.
 | `missing-objective` | No objective is recorded. |
 | `missing-next-action` | No next action is recorded. |
 | `recorded-blocker` | The latest checkpoint has a blocker. |
+| `suspected-objective-drift` | Recorded steps may conflict with a stated restriction, even if the next action matches. Review the affected work with the owner. |
 | `stale-evaluation` | The saved context differs from that revision. |
 | `different-next-action` | Course Divergence: the action is not the recorded next action. A flag for review, not a verdict. |
 | `matches-recorded-failure` | The action is a recorded failed approach. |
 | `caller-reported-concern` | The caller reported a concern: `objective-drift`, `constraint-conflict`, `decision-conflict`, `repeat-failure` or `missing-permission`. It is not a confirmed finding. |
 
-The first four also appear as `issues` in an evaluation. `scope` is
+The first five also appear as `issues` in an evaluation. `scope` is
 `project-context` when the saved context itself needs attention (unchecked
-restore, missing objective or stale revision), otherwise `proposed-action`. Pause
+restore, missing objective, suspected drift or stale revision), otherwise `proposed-action`. Pause
 only the affected work; separately authorized, unaffected work can continue.
 
 ## Project intake (folder without saved context)

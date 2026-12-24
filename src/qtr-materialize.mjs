@@ -24,7 +24,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import {
-  verifySession, isTop, isAdminFor, canDo, verifyTotp, saveTree, treeAudit,
+  verifySession, isTop, isAdminFor, canDo, verifyTotp, saveTree, treeAudit, canAccessProject,
 } from './qtr-tree.mjs';
 import { sealPayload, openPayload, generateDeliveryKeypair } from './qtr-seal.mjs';
 import { writePrivateKey, loadPrivateKeyPem, resolvePassphrase } from './qtr-keys.mjs';
@@ -126,7 +126,17 @@ export function materialize(tree, root, actorToken, {
   if (!actor.delivery_pubkey)
     fail('no delivery key registered - run qtr keys --delivery and register the .pub');
 
-  // checkout is the authorization layer; reuse its full gate
+  // checkout is the authorization layer; reuse its full gate and always
+  // re-verify current project membership for org/project-scoped tools even
+  // when a prior checkout record exists.
+  const self = t.owner === actor.user_id;
+  if (!self) {
+    const targetProject = project_id || t.checkouts[actor.user_id]?.project_id;
+    if (!targetProject || !canAccessProject(tree, actor, targetProject))
+      fail(`access denied: '${actor.user_id}' is not authorized for project '${targetProject || ''}'`);
+    if (t.checkouts[actor.user_id]?.project_id && project_id && t.checkouts[actor.user_id].project_id !== project_id)
+      fail(`held checkout is for '${t.checkouts[actor.user_id].project_id}', not '${project_id}'`);
+  }
   if (!t.checkouts[actor.user_id]) checkoutTool(tree, root, actorToken, { tool_id, project_id });
   const co = t.checkouts[actor.user_id];
 
@@ -160,6 +170,8 @@ export function openGrantMaterial(tree, root, actorToken, { tool_id, deliveryPri
   const live = Object.values(t.grants || {}).find((g) =>
     g.user_id === actor.user_id && !g.revoked_at && Date.parse(g.expires_at) > Date.now());
   if (!live) fail(`no live material grant on '${tool_id}'`);
+  if (live.project_id && !canAccessProject(tree, actor, live.project_id))
+    fail(`access denied: '${actor.user_id}' is no longer authorized for project '${live.project_id}'`);
   const priv = deliveryPrivatePem
     || loadPrivateKeyPem(join(root, 'state', 'keys', 'delivery.x25519.pem'), { passphrase: keyPass });
   return openPayload(live.sealed_material, priv);

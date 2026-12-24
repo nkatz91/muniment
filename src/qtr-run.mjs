@@ -15,23 +15,23 @@
 //                recommendation -> adopt THE RECOMMENDATION (the worker
 //                has the context; the system invents no judgment). No
 //                recommendation -> park 'indeterminate' (fail closed).
-//              - review: work-product integrity green -> auto-accept
+//              - review always parks for verification and authority acceptance
 //              - soft depends stay skippable; hard depends on unfinished
 //                work park 'hard-dependency'
 // Refuses to run auto/auto-skip when any deliverable lacks requires -
 // undeclared means human-gated by default.
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   loadProjectSigningKey, signManifest, validateDeliverables,
   validateRunPolicy,
 } from './qtr-scope.mjs';
 import { loadRegistry, saveRegistry, addTask, transitionTask } from './qtr-identity.mjs';
 import { emitEvent, contentRef } from './qtr-events.mjs';
-import { verifyFiles } from './qtr-files.mjs';
+import { computeProjectRevision, computeScopeFingerprint } from './qtr-evidence.mjs';
 import {
-  verifySession, isAdminFor, isTop, canDo, treeAudit, loadTree,
+  verifySession, isAdminFor, isTop, canDo, canAccessProject, treeAudit, loadTree,
 } from './qtr-tree.mjs';
 
 function fail(message) {
@@ -52,17 +52,17 @@ function saveScope(root, manifest, signingKey) {
   return signed;
 }
 
-function gate(actor, project_id) {
-  if (!isTop(actor) && !isAdminFor(actor, project_id)
-    && !canDo(actor, 'run-policy', project_id))
-    fail('run-policy capability or project admin required');
+function gate(tree, actor, project_id) {
+  if (!canAccessProject(tree, actor, project_id)
+    || (!isTop(actor) && !isAdminFor(actor, project_id) && !canDo(actor, 'run-policy', project_id)))
+    fail('project assignment and run-policy capability or project admin required');
 }
 
 // ---- policy management ----------------------------------------------------------
 
 export function setRunPolicy(tree, root, actorToken, { project_id, mode, skip = [] }) {
   const { user: actor } = verifySession(tree, actorToken);
-  gate(actor, project_id);
+  gate(tree, actor, project_id);
   const proj = tree.projects[project_id];
   if (!proj) fail(`unknown project '${project_id}'`);
   const signed = loadScope(proj.canonical_root);
@@ -78,7 +78,7 @@ export function setRunPolicy(tree, root, actorToken, { project_id, mode, skip = 
 
 export function setDeliverables(tree, root, actorToken, { project_id, deliverables }) {
   const { user: actor } = verifySession(tree, actorToken);
-  gate(actor, project_id);
+  gate(tree, actor, project_id);
   const proj = tree.projects[project_id];
   if (!proj) fail(`unknown project '${project_id}'`);
   const signed = loadScope(proj.canonical_root);
@@ -93,17 +93,9 @@ export function setDeliverables(tree, root, actorToken, { project_id, deliverabl
 
 // ---- the pass -------------------------------------------------------------------
 
-function greenWorkProduct(canonical_root) {
-  // Spec: a review auto-accepts only if verify+probe come back green.
-  // v1 check = file-manifest integrity; no manifest -> nothing to check.
-  const mf = join(canonical_root, 'state', 'files.json');
-  if (!existsSync(mf)) return true;
-  return verifyFiles(JSON.parse(readFileSync(mf, 'utf8')), canonical_root).ok === true;
-}
-
 export function runPass(tree, root, actorToken, { project_id }) {
   const { user: actor } = verifySession(tree, actorToken);
-  gate(actor, project_id);
+  gate(tree, actor, project_id);
   const proj = tree.projects[project_id];
   if (!proj) fail(`unknown project '${project_id}'`);
   if (proj.lifecycle && proj.lifecycle !== 'active')
@@ -124,7 +116,6 @@ export function runPass(tree, root, actorToken, { project_id }) {
   const registryPath = join(pdir, 'state', 'registry.json');
   const eventsPath = join(pdir, 'state', 'events.jsonl');
   const registry = loadRegistry(registryPath);
-  const byId = Object.fromEntries(deliverables.map((d) => [d.id, d]));
   const results = [];
 
   const resolveDecision = (task, d) => {
@@ -135,7 +126,8 @@ export function runPass(tree, root, actorToken, { project_id }) {
     if (!(d.requires.decisions || []).includes(r.name)) return 'parked:undeclared-decision';
     if (!r.recommendation) return 'parked:indeterminate';
     // Adopt the worker's recommendation; attribution rides the event ref.
-    transitionTask(registry, task.task_id, 'active');
+    const resumeStatus = task.execution ? 'executing' : 'assigned';
+    transitionTask(registry, task.task_id, resumeStatus);
     emitEvent(eventsPath, {
       source: 'coordinator', kind: 'verdict', task_id: task.task_id,
       ref: contentRef({
@@ -147,25 +139,20 @@ export function runPass(tree, root, actorToken, { project_id }) {
   };
 
   const resolveReview = (task, d) => {
-    const canSkip = policy.mode === 'auto-skip' && policy.skip.includes('review');
-    if (!canSkip) return 'parked:review';
-    if (d.requires.human_input !== false) return 'parked:human-input';
-    if (!greenWorkProduct(pdir)) return 'parked:review-integrity';
-    transitionTask(registry, task.task_id, 'completed');
-    emitEvent(eventsPath, {
-      source: 'coordinator', kind: 'verdict', task_id: task.task_id,
-      ref: contentRef({ auto: true, policy_mode: policy.mode, accepted: 'review' }),
-    });
-    return 'auto-resolved:review';
+    // No automatic acceptance: review/delivered/verified work always parks for
+    // independent verification and designated authority acceptance.
+    if (task.status === 'delivered') return 'parked:verification';
+    if (task.status === 'verified') return 'parked:acceptance';
+    return 'parked:review';
   };
 
   for (const d of deliverables) {
     const done = (s) => results.push({ deliverable: d.id, outcome: s });
-    // dependency gate
+    // dependency gate: only accepted (or historic completed) dependencies satisfy hard depends
     let blockedBy = null;
     for (const dep of d.requires.depends_on || []) {
       const depTask = registry.tasks[dep.id];
-      const depDone = depTask && depTask.status === 'completed';
+      const depDone = depTask && (depTask.status === 'accepted' || depTask.status === 'completed');
       if (!depDone) {
         if (dep.strength === 'hard') { blockedBy = dep.id; break; }
         // soft dep on unfinished work stays skippable - proceed, noted
@@ -174,13 +161,19 @@ export function runPass(tree, root, actorToken, { project_id }) {
     if (blockedBy) { done(`parked:hard-dependency(${blockedBy})`); continue; }
 
     let task = registry.tasks[d.id];
+    if (task?.needs_local_assignment) { done('parked:local-assignment'); continue; }
     // Re-evaluation gate: a scope change flagged this task - it parks
     // until a human clears the flag (qtr scope eval-clear).
     if (task && task.reeval_pending) { done('parked:re-eval'); continue; }
     if (!task) {
       if (d.requires.human_input === true) { done('parked:human-input'); continue; }
       task = addTask(registry, { taskId: d.id, name: d.name });
-      transitionTask(registry, d.id, 'active');
+      transitionTask(registry, d.id, 'assigned');
+      task.assigned_at = new Date().toISOString();
+      task.assigned_by = 'coordinator';
+      task.assigned_revision = computeProjectRevision(pdir, project_id);
+      task.scope_fingerprint = computeScopeFingerprint(pdir, project_id, d.id);
+      task.tree_root = resolve(root);
       emitEvent(eventsPath, {
         source: 'coordinator', kind: 'assigned', task_id: d.id,
         ref: contentRef({ auto: true, policy_mode: policy.mode, deliverable: d.id }),
@@ -191,11 +184,21 @@ export function runPass(tree, root, actorToken, { project_id }) {
     switch (task.status) {
       case 'pending':
         if (d.requires.human_input === true) { done('parked:human-input'); break; }
-        transitionTask(registry, d.id, 'active');
+        transitionTask(registry, d.id, 'assigned');
+        task.assigned_at = new Date().toISOString();
+        task.assigned_by = 'coordinator';
+        task.assigned_revision = computeProjectRevision(pdir, project_id);
+        task.scope_fingerprint = computeScopeFingerprint(pdir, project_id, d.id);
+        task.tree_root = resolve(root);
         emitEvent(eventsPath, { source: 'coordinator', kind: 'assigned', task_id: d.id });
         done('assigned');
         break;
-      case 'active': done('in-progress'); break;
+      case 'assigned': done('assigned'); break;
+      case 'executing': done(task.execution?.finished_at ? 'awaiting-delivery' : 'executing'); break;
+      case 'delivered': done('parked:verification'); break;
+      case 'verified': done('parked:acceptance'); break;
+      case 'accepted': done('accepted'); break;
+      case 'active': done(task.execution?.receipt_id ? (task.execution.finished_at ? 'awaiting-delivery' : 'executing') : 'unconfirmed'); break;
       case 'decision': done(resolveDecision(task, d)); break;
       case 'review': done(resolveReview(task, d)); break;
       case 'blocked': done('parked:blocked'); break;
@@ -228,7 +231,7 @@ export async function runWatch(tree, root, actorToken, {
   project_id, intervalMs = 5000, maxPasses = Infinity, maxIdle = Infinity,
 } = {}) {
   const { user: actor } = verifySession(tree, actorToken);
-  gate(actor, project_id);
+  gate(tree, actor, project_id);
   const proj = tree.projects[project_id];
   if (!proj) fail(`unknown project '${project_id}'`);
   const eventsPath = join(proj.canonical_root, 'state', 'events.jsonl');
@@ -244,7 +247,7 @@ export async function runWatch(tree, root, actorToken, {
       history.push(runPass(loadTree(root), root, actorToken, { project_id }));
     } catch (e) {
       history.push({ error: e.message });
-      if (/only active projects run|no deliverables/.test(e.message)) throw e; // fatal: nothing left to watch
+      if (/only active projects run|no deliverables|project assignment/.test(e.message)) throw e; // fatal: nothing left to watch
     }
   };
   await once();

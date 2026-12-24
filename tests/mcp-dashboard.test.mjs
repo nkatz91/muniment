@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRegistry, saveRegistry } from '../src/qtr-identity.mjs';
-import { saveIntent } from '../src/qtr-continuity.mjs';
+import { saveIntent, checkpoint } from '../src/qtr-continuity.mjs';
 import { createTree, saveTree, loadTree, registerTreeProject, authenticate, addUser, totpNow } from '../src/qtr-tree.mjs';
 import { startServer } from '../src/qtr-serve.mjs';
 import { mcpBroker } from '../src/qtr-mcp-broker.mjs';
@@ -89,6 +89,24 @@ async function dashboard(t, root, owner) {
 }
 const codeIn = (reply) => reply.content[0].text.match(/[a-f0-9]{24}/)[0];
 const href = (folder) => pathToFileURL(folder).href;
+
+test('dashboard interrupt carries the same drift advisory without exposing older text', { timeout: 20000 }, async (t) => {
+  const { root, a, owner } = fixture(t);
+  saveIntent(a, 'alpha', { objective: 'Inventory', constraints: 'No billing' });
+  checkpoint(a, 'alpha', { summary: 'Enabled billing portal PRIVATE-PAST', next: 'Add headings' });
+  const action = 'Sort inventory by date';
+  checkpoint(a, 'alpha', { summary: 'Added headings', next: action });
+  const { port, manage } = await dashboard(t, root, owner);
+  const { call } = await editor(t, port);
+  const code = codeIn(await call('quittary_discover', [a]));
+  assert.ok((await manage(owner, 'approve', 'alpha', code)).ok);
+  const evaluation = JSON.parse((await call('quittary_evaluate_project', [a])).content[0].text);
+  const advice = JSON.parse((await call('quittary_interrupt', [a], { revision: evaluation.revision, action })).content[0].text);
+  assert.deepEqual(advice.reasons, ['suspected-objective-drift']);
+  assert.deepEqual([advice.status, advice.scope, advice.advisory, advice.authorized], ['pause', 'project-context', true, false]);
+  assert.deepEqual(advice.drift, [{ rule: 'no-billing-paid-services', checkpoint: 1 }]);
+  assert.doesNotMatch(JSON.stringify([evaluation, advice]), /PRIVATE-PAST/);
+});
 
 test('each call follows the editor root and the owner approval', { timeout: 20000 }, async (t) => {
   const { root, a, b, owner, operator } = fixture(t);

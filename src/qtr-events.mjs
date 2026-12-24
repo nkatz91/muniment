@@ -7,7 +7,8 @@ import { join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 
 export const EVENT_KINDS = [
-  'assigned', 'launched', 'completed', 'blocked', 'decision', 'review',
+  'assigned', 'executing', 'delivered', 'verified', 'accepted',
+  'launched', 'completed', 'blocked', 'decision', 'review',
   'verdict', 'failed',
 ];
 export const EVENT_SOURCES = [

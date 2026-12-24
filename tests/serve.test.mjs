@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { createRegistry, saveRegistry, addTask } from '../src/qtr-identity.mjs';
 import { emitEvent } from '../src/qtr-events.mjs';
 import { startServer, buildStatus } from '../src/qtr-serve.mjs';
-import { createTree, saveTree, loadTree, addUser, registerTreeProject, authenticate } from '../src/qtr-tree.mjs';
+import { createTree, saveTree, loadTree, addUser, registerTreeProject, assignProject, unassignProject, authenticate } from '../src/qtr-tree.mjs';
+import { setBudget, recordSpend } from '../src/qtr-spend.mjs';
 
 function project() {
   const dir = mkdtempSync(join(tmpdir(), 'qtr-serve-'));
@@ -624,4 +625,45 @@ test('dashboard reports only successful personal actions, not previews or shared
   saveTree(updated, root);
   assert.ok((await save()).ok);
   assert.deepEqual(events, [['checkpoint-saved'], ['traveler-created'], ['traveler-restored']]);
+});
+
+test('non-top user sees nonempty queue items only for assigned projects, not unassigned or revoked projects', async (t) => {
+  const root = project();
+  const dirA = mkdtempSync(join(tmpdir(), 'qtr-q-a-'));
+  const dirR = mkdtempSync(join(tmpdir(), 'qtr-q-r-'));
+  const dirU = mkdtempSync(join(tmpdir(), 'qtr-q-u-'));
+  const tree = createTree({ adminId: 'alice', adminPassword: 'test-alice' });
+  addUser(tree, { user_id: 'op1', password: 'op1-password', clearance: 'operator' });
+  registerTreeProject(tree, root, { project_id: 'assigned-p', canonical_root: dirA });
+  registerTreeProject(tree, root, { project_id: 'revoked-p', canonical_root: dirR });
+  registerTreeProject(tree, root, { project_id: 'unassigned-p', canonical_root: dirU });
+  const ownerTok = authenticate(tree, root, { user_id: 'alice', password: 'test-alice' });
+  assignProject(tree, root, ownerTok, { user_id: 'op1', project_id: 'assigned-p' });
+  assignProject(tree, root, ownerTok, { user_id: 'op1', project_id: 'revoked-p' });
+
+  for (const pid of ['assigned-p', 'revoked-p', 'unassigned-p']) {
+    setBudget(tree, root, ownerTok, { project_id: pid, currency: 'USD', total: 100 });
+    recordSpend(tree, root, ownerTok, { project_id: pid, kind: 'currency', amount: 25 });
+  }
+
+  const opTok = authenticate(loadTree(root), root, { user_id: 'op1', password: 'op1-password' });
+  const server = await startServer(root, { port: 0 });
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    for (const dir of [root, dirA, dirR, dirU]) rmSync(dir, { recursive: true, force: true });
+  });
+
+  const getStatus = async () => (await fetch(`http://127.0.0.1:${server.address().port}/api/status`, {
+    headers: { 'x-qtr-session': opTok },
+  })).json();
+
+  const before = await getStatus();
+  const beforeSpendIds = (before.queues?.spend || []).map((x) => x.project_id).sort();
+  assert.deepEqual(beforeSpendIds, ['assigned-p', 'revoked-p'], 'non-top user sees nonempty spend queue for assigned projects only');
+
+  unassignProject(loadTree(root), root, ownerTok, { user_id: 'op1', project_id: 'revoked-p' });
+
+  const after = await getStatus();
+  const afterSpendIds = (after.queues?.spend || []).map((x) => x.project_id).sort();
+  assert.deepEqual(afterSpendIds, ['assigned-p'], 'revoked project disappears from queue on next request while assigned project stays');
 });

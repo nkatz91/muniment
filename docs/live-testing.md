@@ -39,21 +39,31 @@ Notes:
   launch, keys on the first export/grant/anchor. A fresh seed has a
   registry and metrics, not the full state set yet.
 
-## 3. Prove the closed loop
+## 3. Prove the closed loop (disposable synthetic demo)
 
 ```
 node qtr.mjs demo
 # equivalent: node scripts/demo-loop.mjs
 ```
 
-Runs one full coordinator loop against the real tree: assign task ->
-do real work (a live isolation scan of `src/`) -> report -> review ->
-verdict -> print next action. Requires step 2 first (it calls
-`loadProject`).
+Runs a self-contained disposable synthetic demo in a temporary directory
+(cleaned up on exit; **never reads or writes your caller project** and does not
+require step 2 first):
 
-Expected output: a status view ending with `next: ...` and
-`isolation: 0 violations across N src files`. Re-running is safe - a
-completed loop just prints current status.
+1. Seeds a synthetic registry and demo tree with random disposable credentials
+   for a distinct assigned worker and reviewer.
+2. Assigns a task and runs a fixed local Node execution (`process.execPath`,
+   no shell, no project input executed) that scans the installed package `src/`
+   with `checkIsolation` and writes a real JSON artifact.
+3. Delivers the artifact with bound execution evidence, then runs an
+   independent artifact check as the distinct authenticated reviewer.
+4. **Stops at `verified`** with `next: present for authority acceptance` (no
+   auto-accept).
+
+Expected output: a status view ending with `status: verified`,
+`next: present for authority acceptance`, and
+`isolation: 0 violations across N src files`. Re-running is always safe and
+leaves the current directory untouched.
 
 ## 4. Dashboard
 
@@ -251,6 +261,20 @@ payload) and `qtr keys --holder` (Ed25519, signs the seat registration).
 - **`qtr probe <dir>` ignores `<dir>`** - see section 6.
 - **Dashboard defaults to no API token** (localhost, single-user). Set
   `QUITTARY_DASH_TOKEN` on a shared machine.
+- **Task lifecycle & CLI limits:** Tasks progress through `pending -> assigned
+  -> executing -> delivered -> verified -> accepted` (plus `blocked`,
+  `decision`, `failed` barriers). Direct `--completed` reporting and
+  auto-acceptance are refused; `qtr hand-in <task> --blocked --comment "..."`
+  records a barrier, while observed execution (`startExecution`),
+  evidence-backed delivery (`deliverTask`), independent verification
+  (`verifyDelivery`), and explicit authority acceptance (`acceptTask`) are
+  currently exposed through the `src/qtr-coordinator.mjs` module API rather
+  than dedicated CLI subcommands. Historic `active`, `review`, and `completed`
+  records remain readable without rewriting or inventing evidence.
+- **Explicit assignment + clearance:** Non-admin project access requires
+  explicit project assignment. Clearance filters content tiers and capabilities
+  and never substitutes for assignment; scoped admins retain access to their
+  administered projects, and owner/master retain workspace-wide access.
 
 ## 8. Filing feedback
 

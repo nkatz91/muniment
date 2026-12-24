@@ -9,23 +9,35 @@ export const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,60}$/;
 
 export const TASK_STATUSES = [
   'pending',
-  'active',
-  'completed',
+  'assigned',
+  'executing',
+  'delivered',
+  'verified',
+  'accepted',
   'blocked',
   'decision',
-  'review',
   'failed',
+  // Historic statuses retained for read compatibility without rewriting records
+  'active',
+  'review',
+  'completed',
 ];
 
 // Bounded transitions. Anything not listed is rejected.
 export const TRANSITIONS = new Map([
-  ['pending', new Set(['active', 'blocked', 'failed'])],
-  ['active', new Set(['completed', 'blocked', 'decision', 'review', 'failed'])],
-  ['blocked', new Set(['active', 'failed'])],
-  ['decision', new Set(['active', 'blocked', 'failed'])],
-  ['review', new Set(['completed', 'failed', 'blocked', 'decision', 'active'])],
-  ['completed', new Set()],
+  ['pending', new Set(['assigned', 'active', 'blocked', 'failed'])],
+  ['assigned', new Set(['executing', 'blocked', 'decision', 'failed'])],
+  ['executing', new Set(['delivered', 'assigned', 'blocked', 'decision', 'failed'])],
+  ['delivered', new Set(['verified', 'assigned', 'blocked', 'decision', 'failed'])],
+  ['verified', new Set(['accepted', 'assigned', 'blocked', 'decision', 'failed'])],
+  ['accepted', new Set()],
+  ['blocked', new Set(['assigned', 'executing', 'active', 'failed'])],
+  ['decision', new Set(['assigned', 'executing', 'active', 'blocked', 'failed'])],
   ['failed', new Set()],
+  // Historic statuses kept bounded and readable (no direct active -> delivered shortcut)
+  ['active', new Set(['completed', 'assigned', 'blocked', 'decision', 'review', 'failed'])],
+  ['review', new Set(['verified', 'completed', 'assigned', 'failed', 'blocked', 'decision', 'active'])],
+  ['completed', new Set()],
 ]);
 
 function fail(message) {

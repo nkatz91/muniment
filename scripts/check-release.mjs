@@ -3,7 +3,7 @@
 // deployed assets on the QA hostname only, plus the latest npm version.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,7 +76,7 @@ function verifyPackage(dir) {
       `Private or runtime data in package: ${file}`);
   }
   for (const file of ['qtr.mjs', 'LICENSE', 'dist/LICENSE', 'scripts/init-state.mjs',
-    'scripts/cold-start.mjs', 'docs/continuity.md', 'docs/mcp.md', 'docs/agent-hooks.md',
+    'scripts/cold-start.mjs', 'scripts/demo-loop.mjs', 'docs/continuity.md', 'docs/mcp.md', 'docs/agent-hooks.md',
     'docs/traveler-format.md', 'docs/first-days.md', ...['src', 'dist'].flatMap((folder) =>
       readdirSync(join(repo, folder)).filter((name) => name.endsWith('.mjs')).map((name) => `${folder}/${name}`))]) {
     assert.ok(normalize(read(dir, file)) === normalize(read(repo, file)), `Stale package file: ${file}`);
@@ -133,6 +133,14 @@ function verifyPackage(dir) {
     const after = JSON.parse(run('qtr.mjs', ['resume', '--json'], restored));
     assert.deepEqual(after.memory.history.slice(0, 3), before.memory.history);
     assert.equal(after.memory.history.at(-1).next, 'Reproduce retry');
+    const demoCaller = join(sandbox, 'empty-caller');
+    mkdirSync(demoCaller, { recursive: true });
+    const demoOut = run('qtr.mjs', ['demo'], demoCaller);
+    assert.match(demoOut, /\bstatus:\s*verified\b/);
+    assert.match(demoOut, /next:.*present for authority acceptance/i);
+    assert.doesNotMatch(demoOut, /\bstatus:\s*accepted\b/i);
+    assert.deepEqual(readdirSync(demoCaller), [], 'qtr demo must not write any state into caller project');
+    console.log('OK packed CLI demo: disposable verified run with no caller state written');
     console.log(`OK ${pkg.name}@${pkg.version}: receive, probe, resume, append, reopen`);
   } finally {
     rmSync(sandbox, { recursive: true, force: true });

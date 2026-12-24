@@ -233,6 +233,49 @@ export function scanForSecrets(text) {
   return findings;
 }
 
+// Preserve status history and evidence references, never live assignments,
+// machine paths, process output or authority from the sending tree. File
+// contents retain their full SHA-256 in the signed file manifest.
+function portableLifecycle(registry, launcher, filesManifest) {
+  for (const thread of Object.values(launcher.threads)) {
+    if (thread.actor_id || thread.tree_root) {
+      delete thread.actor_id;
+      delete thread.tree_root;
+      thread.context_scope = 'unverified';
+      thread.transferred = true;
+    }
+  }
+  for (const task of Object.values(registry.tasks)) {
+    const receipts = [...(task.evidence_history || []), task];
+    for (const entry of receipts) {
+      const { execution, delivery, verification, acceptance } = entry;
+      if (execution || delivery || verification || acceptance) {
+        const rel = delivery?.artifact?.replaceAll('/', '\\');
+        const artifact = rel && delivery.sha256 && filesManifest.files[rel]?.sha256 === delivery.sha256 ? rel : null;
+        entry.receipt_summary = {
+          started_at: execution?.started_at ?? null,
+          finished_at: execution?.finished_at ?? null,
+          delivered_at: delivery?.delivered_at ?? null,
+          artifact,
+          artifact_ref: /^[a-f0-9]{64}$/.test(delivery?.sha256) ? delivery.sha256.slice(0, 16) : (delivery?.ref ?? null),
+          verified_at: verification?.verified_at ?? null,
+          accepted_at: acceptance?.accepted_at ?? null,
+        };
+        delete entry.execution;
+        delete entry.delivery;
+        delete entry.verification;
+        delete entry.acceptance;
+      }
+    }
+    if (task.tree_root || task.assigned_worker || task.assigned_revision || task.receipt_summary) {
+      delete task.tree_root;
+      delete task.assigned_worker;
+      delete task.assigned_by;
+      if (!['accepted', 'completed', 'failed'].includes(task.status)) task.needs_local_assignment = true;
+    }
+  }
+}
+
 // Export a bundle. Options:
 //   includeContent - embed actual file payloads (pick-up-and-drop-in)
 //   allowedPaths   - restrict embedded content to these manifest paths
@@ -472,6 +515,7 @@ export function exportBundle(root, {
     }
   }
 
+  portableLifecycle(registry, launcher, filesManifest);
   const sections = { registry, scope, launcher, events, audit: auditEntries, files: filesManifest, description, acl, contents, contents_skipped: skipped, grant: license };
   if (continuity) sections.continuity = continuity;
   const checksums = Object.fromEntries(

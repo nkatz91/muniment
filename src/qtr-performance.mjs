@@ -21,7 +21,7 @@ import { readAudit } from './qtr-audit.mjs';
 import { replay } from './qtr-events.mjs';
 import { trustScore } from './qtr-trust.mjs';
 import {
-  verifySession, isTop, isAdminFor, canDo, treeAudit, saveTree,
+  verifySession, isTop, isAdminFor, canDo, treeAudit, saveTree, canAccessProject,
 } from './qtr-tree.mjs';
 
 function fail(message) {
@@ -172,7 +172,7 @@ export function heartbeat(tree, root, actorToken, { project_id, task_id = null }
   if (!p) fail(`unknown project '${project_id}'`);
   if (p.lifecycle && p.lifecycle !== 'active')
     fail(`project '${project_id}' is ${p.lifecycle}`);
-  if (!actor.assigned.includes(project_id) && !isAdminFor(actor, project_id) && !isTop(actor))
+  if (!canAccessProject(tree, actor, project_id))
     fail(`not a member of '${project_id}'`);
   const rec = { user_id: actor.user_id, project_id, task_id, at: new Date().toISOString() };
   mkdirSync(join(p.canonical_root, 'state'), { recursive: true });

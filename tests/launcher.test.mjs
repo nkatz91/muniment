@@ -64,11 +64,17 @@ test('launchThread verifies identity and emits launched event', () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('launch pack carries identity prompt and current state', () => {
+test('launch pack carries identity prompt and current state for standalone root, and minimal output when unverified', () => {
   const { dir, launcher } = setup();
   try {
-    const pack = buildLaunchPack(launcher, 'quittary');
+    const unverified = buildLaunchPack(launcher, 'quittary');
+    assert.deepEqual(unverified, {
+      project_id: 'quittary',
+      context_scope: 'unverified',
+    });
+    const pack = buildLaunchPack(launcher, 'quittary', { standaloneRoot: dir });
     assert.equal(pack.project_id, 'quittary');
+    assert.equal(pack.context_scope, 'owner');
     assert.equal(pack.identity_prompt, 'You are working on quittary');
     assert.ok(pack.current);
   } finally { rmSync(dir, { recursive: true, force: true }); }
