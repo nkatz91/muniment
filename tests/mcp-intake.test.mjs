@@ -200,6 +200,19 @@ test('bad citations, extra claims, secrets and stale or foreign evidence are ref
   };
   const incomplete = invoke(openIntake(root), 'quittary_review_intake', { assessment: assess(fingerprint, bad.missing) });
   assert.match(incomplete.error, /Expected exactly: fingerprint, product, audience, status, findings, idea, implementation, recommendation, reconsider_if, constraints, questions\./);
+  const actions = 'continue, change-course, restart, stop, undetermined';
+  assert.ok(begin(root).guide.includes(actions));
+  for (const action of ['revise', 'repair']) {
+    const failed = invoke(openIntake(root), 'quittary_review_intake', {
+      assessment: assess(fingerprint, (a) => { a.recommendation.action = action; }),
+    });
+    assert.equal(failed.isError, true);
+    assert.equal(failed.error, `Check input.assessment.recommendation.action. Choose one of: ${actions}.`);
+  }
+  const invalidReconsider = invoke(openIntake(root), 'quittary_review_intake', {
+    assessment: assess(fingerprint, (a) => { a.reconsider_if = [a.product]; }),
+  });
+  assert.equal(invalidReconsider.error, 'Check input.assessment.reconsider_if. Expected one nonblank string of at most 500 characters.');
   const before = snapshot(root);
   for (const [name, change] of Object.entries(bad)) {
     const result = invoke(adapter, 'quittary_review_intake', { assessment: assess(fingerprint, change) });
