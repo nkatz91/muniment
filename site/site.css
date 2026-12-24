@@ -232,3 +232,19 @@ footer nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:12px}
 }
 @media(forced-colors:active){.ticket>*{border-inline:1px solid}.switch button[aria-pressed=true]{border:3px solid}.command,.steps li{border:1px solid}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* Support: keep the address usable even without a configured mail app. */
+.contact{background:#f8f3e4;color:#1c2b25}
+.contact h1,.contact h3{color:#15372f}
+.contact .eyebrow{color:#845312}
+.contact .envelope{margin:30px 0 20px;background:var(--paper);border:1px solid #d8ceb0;border-top:4px solid #15372f;box-shadow:5px 6px 0 #ebdfbe}
+.recipient,.compose{padding:clamp(18px,4vw,32px)}
+.recipient{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
+.recipient>div{min-width:0}
+#address{font:clamp(20px,3vw,29px)/1.25 var(--display);color:#15372f;user-select:all;overflow-wrap:anywhere}
+#copy-result{margin:0;padding:0 clamp(18px,4vw,32px) 16px;color:#15372f}
+#copy-result:empty{padding:0}
+.compose{border-top:2px dashed #d8ceb0}
+.compose h3{font-size:24px}
+.compose .btn{gap:8px;flex-grow:1}
+.compose p:last-child{margin-bottom:0}

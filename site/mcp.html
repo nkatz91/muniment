@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect your AI assistant with MCP - Quittary</title>
+<meta name="description" content="Connect a compatible AI assistant to one saved project. Check that it can resume your work without the previous chat.">
+<link rel="canonical" href="https://quittary.dev/mcp">
+<meta property="og:url" content="https://quittary.dev/mcp">
+<meta property="og:title" content="Connect your AI assistant with MCP - Quittary">
+<meta property="og:description" content="Connect a compatible AI assistant to one saved project. Check that it can resume your work without the previous chat.">
+<meta property="og:type" content="website">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+<a class="brand" href="/travelers"><svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h11l6 6v13H6z"/><path d="M17 3v6h6"/><circle cx="13.5" cy="15.5" r="4"/><path d="M16 18l5 6"/></svg><span>Quittary&trade;</span></a>
+<nav aria-label="Site"><a href="/howto">How it works</a><a href="/travelers#support">Support</a><a href="/travelers#download">Get started</a></nav>
+</header>
+<main id="main" class="narrow">
+<p class="eyebrow">Quittary Local &middot; v0.3.0</p>
+<h1>Pick up a project in a fresh chat</h1>
+<p class="lead">The Model Context Protocol (MCP) lets a compatible assistant ask Quittary where you left off. Your assistant starts Quittary on your computer. You don&rsquo;t connect it to this website.</p>
+<section aria-labelledby="connect">
+<h2 id="connect">Connect one project</h2>
+<ol>
+<li>Use Node.js 22 or newer with npm. Choose a Quittary project with a saved checkpoint. For a first test, <a href="/howto">try an example</a> without private data.</li>
+<li>In your assistant&rsquo;s MCP settings, add a local server using standard input and output (stdio). Use <code>npx</code> as the command. Add these arguments in order, replacing the last one with the full path to the project folder. Keep the path as one argument, even if it contains spaces.</li>
+</ol>
+<pre tabindex="0" aria-label="MCP arguments, one per line"><code>--yes
+quittary@0.3.0
+mcp
+--project
+/absolute/path/to/project</code></pre>
+<p>The first run may download Quittary from npm. Project mode is read-only, but your assistant can share the results with its AI provider. Connect only a folder you trust and are allowed to share.</p>
+<a href="https://github.com/quittary/quittary/blob/v0.3.0/docs/mcp.md">Configuration examples and privacy details <span aria-hidden="true">&rarr;</span></a>
+</section>
+<section aria-labelledby="check">
+<h2 id="check">Check the handoff</h2>
+<p>Open a new chat in the connected project and ask:</p>
+<blockquote>Use <code>quittary_resume</code>. What was my last checkpoint, and what should I do next? Don&rsquo;t change any files.</blockquote>
+<p>Check that your assistant actually called <code>quittary_resume</code> and that the answer matches the checkpoint you saved. If the tool can&rsquo;t find your project, check the folder path and confirm you saved a checkpoint there.</p>
+</section>
+<section aria-labelledby="report">
+<h2 id="report">Did it work?</h2>
+<p>Quittary doesn&rsquo;t notify us when you use MCP. If you tried the handoff, you can tell us by email. Choose how to open an email draft on the next page. Nothing is sent until you send it, and we&rsquo;ll see your email address. Please leave out project details, paths, keys and chat transcripts.</p>
+<div class="row"><a class="btn gold" href="/contact?topic=mcp-worked">My handoff worked</a><a class="btn" href="/contact?topic=mcp-help">I need help</a></div>
+</section>
+</main>
+<footer>
+<nav aria-label="More"><a href="/howto">Guide</a><a href="/about">About</a><a href="/verify">Verify a file</a><a href="/recover">Recover a license</a><a href="/terms">Terms</a><a href="/accessibility">Accessibility</a><a href="/privacy">Privacy</a><a href="/refund">Refunds</a><a href="/contact">support@quittary.dev</a><a href="https://github.com/quittary/quittary">Source</a></nav>
+<p>Quittary is operated by Nathan Katz. Source-available under BUSL-1.1; recipient tools under Apache-2.0.</p>
+</footer>
+</body>
+</html>

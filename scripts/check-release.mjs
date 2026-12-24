@@ -1,6 +1,6 @@
 // Acceptance check for the distribution customers get, not the source CLI.
-// Local: pass an extracted npm package directory. --public is an explicit,
-// read-only check of the live website and latest npm version after release.
+// Pass an extracted package directory for a local check. --public checks the
+// deployed assets on the QA hostname only, plus the latest npm version.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -13,10 +13,11 @@ const read = (root, path) => readFileSync(join(root, path), 'utf8');
 const release = JSON.parse(read(repo, 'package.json'));
 const assets = join(repo, 'site');
 const origin = 'https://quittary.com';
+const qaOrigin = 'https://quittary.io';
 const productPath = '/travelers';
 const installerPaths = ['/quittary-setup.bat', '/quittary-setup.sh'];
 const share = '/handoff.png';
-const routes = [productPath, '/', '/about', '/howto', '/terms', '/privacy', '/refund',
+const routes = [productPath, '/', '/about', '/accessibility', '/howto', '/contact', '/contact.js', '/mcp', '/terms', '/privacy', '/refund',
   '/recover', '/success', '/pickup', '/verify', '/site.css', '/checkout.js', '/order.js',
   '/catalog.js', '/demo.js', '/pickup.js', '/verify.js', '/favicon.svg', '/sitemap.xml', ...installerPaths];
 const artifact = process.argv[2];
@@ -29,7 +30,10 @@ function assetName(route) {
 
 async function checkRoute(base, route) {
   const url = base + route;
-  const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) });
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'Quittary-Release-Check/1.0' },
+    redirect: 'error', signal: AbortSignal.timeout(15000),
+  });
   assert.equal(res.status, 200, `GET ${url}`);
   if (installerPaths.includes(route)) {
     assert.match(res.headers.get('content-disposition') || '', /^attachment\b/i, url);
@@ -47,10 +51,7 @@ async function checkRoute(base, route) {
 }
 
 async function verifyPublic() {
-  const checks = [
-    ...[...routes, share].map((route) => () => checkRoute(origin, route)),
-    ...['/verify', '/pickup', ...installerPaths].map((route) => () => checkRoute('https://quittary.dev', route)),
-  ];
+  const checks = [...routes, share].map((route) => () => checkRoute(qaOrigin, route));
   const failures = [];
   try {
     const latest = await fetch('https://registry.npmjs.org/quittary/latest', {
