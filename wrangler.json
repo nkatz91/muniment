@@ -11,5 +11,13 @@
   },
   "kv_namespaces": [
     { "binding": "LICENSES", "id": "dbeefd0cff3c4e05afaa6d4b52f69078" }
-  ]
+  ],
+  "previews": {
+    "vars": {
+      "PRO_CHECKOUT": "disabled"
+    },
+    "kv_namespaces": [
+      { "binding": "LICENSES", "id": "bcafac2abb2548baa4cd8a936d3807dd" }
+    ]
+  }
 }
