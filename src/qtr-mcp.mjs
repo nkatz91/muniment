@@ -32,7 +32,7 @@ const interruptSchema = {
     concern: { type: 'string', enum: concerns, description: 'Optional conflict noticed by the caller. This is a report, not a confirmed finding.' },
   },
 };
-const projectTools = [
+export const projectTools = [
   ['quittary_resume', 'Read the selected project goal, original intent if revised, constraints, latest checkpoint, blocker and next step.'],
   ['quittary_decisions', 'Read up to five recent active decisions with reasons and five failed approaches, newest first.'],
   ['quittary_evaluate_project', 'Evaluate the current saved project before planning. Compare the original and current goal, reported work, blockers, decisions, failures and next action. Returns a revision for quittary_interrupt. Not independent verification.'],
@@ -53,10 +53,13 @@ const unavailable = 'Cannot read this project. Check its folder, identity and sa
 // dashboard tree, markdown, drafts or project files.
 // root is the physical folder; selected is the path the person named, which
 // may be a link to it. A registry may record either, and nothing else.
-function loadProject(root, selected, pin) {
+// enrolledId comes only from the dashboard, for an enrolled folder that may
+// not hold any saved record yet.
+function loadProject(root, selected, pin, enrolledId) {
   const dir = join(root, 'state');
-  if (fold(realpathSync(root)) !== fold(root) || fold(realpathSync(selected)) !== fold(root)
-      || !stat(dir)?.isDirectory()) throw new Error(unavailable);
+  if (fold(realpathSync(root)) !== fold(root) || fold(realpathSync(selected)) !== fold(root)) throw new Error(unavailable);
+  if (enrolledId && !stat(dir)) return { id: validateSlug(enrolledId), registered: false, memory: undefined, pending: false };
+  if (!stat(dir)?.isDirectory()) throw new Error(unavailable);
   const read = (name) => {
     const path = join(dir, name);
     const s = stat(path);
@@ -69,7 +72,7 @@ function loadProject(root, selected, pin) {
   const registered = reg !== undefined;
   if (registered && (validateRegistry(reg).length || !isAbsolute(reg.project.canonical_root)
       || ![fold(selected), fold(root)].includes(fold(resolve(reg.project.canonical_root))))) throw new Error(unavailable);
-  const id = validateSlug(registered ? reg.project.project_id : memory?.project_id);
+  const id = validateSlug(registered ? reg.project.project_id : memory === undefined ? enrolledId : memory?.project_id);
   if (pin && (pin.id !== id || pin.registered !== registered)) throw new Error(unavailable);
   if (memory !== undefined) validateContinuity(memory, id);
   return { id, registered, memory, pending: !!stat(join(dir, 'pending-files.json')) };
@@ -77,7 +80,7 @@ function loadProject(root, selected, pin) {
 
 const heading = (label, count) => (count ? `${label} (showing ${Math.min(count, RECENT)} of ${count}):` : `${label}: none recorded.`);
 
-const result = (text, isError = false) => ({ content: [{ type: 'text', text }], isError });
+export const result = (text, isError = false) => ({ content: [{ type: 'text', text }], isError });
 
 const catalogNotice = 'No project connected. Tools are listed for inspection only. Do not fall back to another server. Ask the owner to connect the intended workspace separately.';
 
@@ -160,7 +163,7 @@ function evaluateProject({ id, memory: m, pending }) {
 }
 
 // Mechanical comparison only: it stops nothing and grants nothing.
-function interrupt(evaluation, args) {
+export function interrupt(evaluation, args) {
   const { revision, action, concern } = args;
   if (!Object.hasOwn(args, 'revision') || !Object.hasOwn(args, 'action')
       || Object.keys(args).some((k) => !Object.hasOwn(interruptSchema.properties, k))
@@ -207,13 +210,25 @@ function projectCall(state, name, args) {
   return name === 'quittary_interrupt' ? interrupt(evaluation, args) : result(JSON.stringify(evaluation));
 }
 
+// Dashboard supplies the verified enrollment. No project selector comes from tool arguments.
+export function readEnrolledContext(root, id, name) {
+  if (!['quittary_discover', 'quittary_resume', 'quittary_decisions', 'quittary_evaluate_project'].includes(name)) throw new Error(unavailable);
+  const state = loadProject(root, root, undefined, id);
+  if (state.id !== id) throw new Error(unavailable);
+  if (name === 'quittary_discover') {
+    return result(JSON.stringify({ status: 'registered', saved_context: !!state.memory, pending_restore: state.pending, scanned: false }));
+  }
+  return projectCall(state, name, {});
+}
+
 const error = (id, code, message, data) => ({ jsonrpc: '2.0', id, error: { code, message, ...(data && { data }) } });
 
 // One JSON-RPC session. Handshake clients (legacy) and per-request protocol
 // metadata (modern) are both accepted. Errors never echo request values,
 // apart from the protocol version the spec asks for.
-function session({ tools, call, instructions: guidance = instructions }) {
+function session({ tools, call, instructions: guidance = instructions, requestRoots }) {
   let phase = 'new';
+  let supportsRoots = false;
   return (req) => {
     if (!object(req) || req.jsonrpc !== '2.0' || typeof req.method !== 'string' || !req.method) {
       return error(null, -32600, 'Invalid request');
@@ -241,6 +256,7 @@ function session({ tools, call, instructions: guidance = instructions }) {
     if (!current && method === 'initialize') {
       if (phase !== 'new' || typeof p.protocolVersion !== 'string' || !object(p.capabilities)
           || typeof p.clientInfo?.name !== 'string' || typeof p.clientInfo?.version !== 'string') return invalid();
+      supportsRoots = object(p.capabilities.roots);
       phase = 'starting';
       const protocolVersion = legacy.includes(p.protocolVersion) ? p.protocolVersion : legacy[0];
       return ok({ protocolVersion, capabilities, serverInfo: info, instructions: guidance });
@@ -251,6 +267,10 @@ function session({ tools, call, instructions: guidance = instructions }) {
     const tool = tools.find((t) => t.name === p.name);
     if (!tool || (p.arguments !== undefined && !object(p.arguments))
         || (!Object.keys(tool.inputSchema.properties).length && Object.keys(p.arguments ?? {}).length)) return invalid();
+    if (requestRoots) {
+      if (current || !supportsRoots) return ok(result('A trusted workspace client with MCP Roots is required. No project data returned.', true));
+      return requestRoots({ id, name: tool.name, args: p.arguments ?? {} });
+    }
     try { return ok(call(tool.name, p.arguments ?? {})); } catch { return ok(result(unavailable, true)); }
   };
 }
@@ -284,25 +304,31 @@ export async function serveTools(adapter, input = process.stdin, output = proces
     if (!end) return {};
     let request;
     try { request = JSON.parse(decoder.decode(frame.subarray(0, end))); } catch { return { reply: error(null, -32700, 'Parse error') }; }
+    if (adapter.handleFrame) {
+      const handled = adapter.handleFrame(request);
+      if (handled) return handled;
+    }
     const reply = dispatch(request);
     const resumed = request?.method === 'tools/call' && request.params?.name === 'quittary_resume'
       && reply?.result?.isError === false;
     return { reply, resumed };
   };
-  for await (const chunk of input) {
-    let start = 0;
-    while (start < chunk.length) {
-      const newline = chunk.indexOf(10, start);
-      const end = newline < 0 ? chunk.length : newline;
-      if (length + end - start <= frame.length) chunk.copy(frame, length, start, end);
-      length += end - start;
-      if (newline < 0) break;
-      const { reply, resumed } = answer();
-      length = 0;
-      start = newline + 1;
-      if (reply && !output.write(`${JSON.stringify(reply)}\n`)) await once(output, 'drain');
-      if (resumed) adapter.onResume?.();
-      if (reply?.result?.[divergence]) adapter.onDivergence?.();
+  try {
+    for await (const chunk of input) {
+      let start = 0;
+      while (start < chunk.length) {
+        const newline = chunk.indexOf(10, start);
+        const end = newline < 0 ? chunk.length : newline;
+        if (length + end - start <= frame.length) chunk.copy(frame, length, start, end);
+        length += end - start;
+        if (newline < 0) break;
+        const { reply, resumed } = answer();
+        length = 0;
+        start = newline + 1;
+        if (reply && !output.write(`${JSON.stringify(reply)}\n`)) await once(output, 'drain');
+        if (resumed) adapter.onResume?.();
+        if (reply?.result?.[divergence]) adapter.onDivergence?.();
+      }
     }
-  }
+  } finally { adapter.close?.(); }
 }

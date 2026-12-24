@@ -42,6 +42,7 @@ import { MANAGE_CLIENT } from './qtr-dash-manage.mjs';
 import { dashboardSecurity } from './qtr-dashboard-security.mjs';
 import { SECURITY_CLIENT } from './qtr-dash-security.mjs';
 import { reportEvent } from './qtr-analytics.mjs';
+import { mcpBroker } from './qtr-mcp-broker.mjs';
 import { materialGrants } from './qtr-materialize.mjs';
 
 // Admin-panel actions map to capabilities: master/owner hold all caps
@@ -423,6 +424,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = 
   // Auth throttling: per-user failure counting with a lockout window.
   // localhost-only doesn't mean trusted - any local process can POST.
   const security = dashboardSecurity(root);
+  const mcp = mcpBroker(root);
   const authFails = new Map(); // user_id -> {count, lockedUntil}
   const verified = new Map(); // project_id -> last manifest check
   const AUTH_MAX_FAILS = 5, AUTH_LOCK_MS = 60_000;
@@ -433,6 +435,26 @@ export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = 
         res.writeHead(401); res.end('unauthorized');
         return;
       }
+    }
+    if (url.pathname === '/api/mcp/read' || url.pathname === '/api/admin/mcp') {
+      const admin = url.pathname === '/api/admin/mcp';
+      const authority = '127.0.0.1:' + server.address().port;
+      res.setHeader('cache-control', 'no-store');
+      res.setHeader('content-type', 'application/json');
+      // The browser route needs this origin; the MCP route refuses any browser.
+      if (host !== '127.0.0.1' || req.socket.remoteAddress !== '127.0.0.1' || req.method !== 'POST'
+          || req.headers.host !== authority || req.headers['content-type'] !== 'application/json'
+          || (admin ? req.headers.origin !== 'http://' + authority
+            : req.headers.origin !== undefined || req.headers['x-qtr-mcp'] !== '1')) {
+        res.writeHead(403); res.end('{}');
+        return;
+      }
+      readBody(req, 4096)
+        .then((body) => res.end(JSON.stringify(admin ? mcp.manage(req.headers['x-qtr-session'], body) : mcp.read(body))))
+        .catch(() => res.end(JSON.stringify(admin
+          ? { error: 'Could not update the workspace connection. Check owner access, active folder, sign-in and authenticator.' }
+          : { isError: true, content: [{ type: 'text', text: 'Read unavailable. Check the workspace and owner approval.' }] })));
+      return;
     }
     if (url.pathname === '/api/owner-recovery') {
       res.setHeader('content-type', 'application/json');

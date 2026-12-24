@@ -218,6 +218,7 @@ export async function dlFile(f) {
 
 // A reload drops every draft, cached page and in-flight response at once.
 export function signout() {
+  if (TOK) void request('/api/admin/mcp', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'signout' }) });
   sessionStorage.removeItem('QTR_tok');
   TOK = null;
   clearSecurity();

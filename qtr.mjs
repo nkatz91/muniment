@@ -15,6 +15,7 @@
 //   node qtr.mjs hook [--capture-draft]      editor hook: one JSON event on stdin
 //   node qtr.mjs mcp                              stdio tool catalog; no project access
 //   node qtr.mjs mcp --list-tools                 print the catalog as JSON and exit
+//   node qtr.mjs mcp --dashboard <port>           request read-only access from the local dashboard
 //   node qtr.mjs mcp --project <absolute-folder>   read-only MCP over stdio
 //   node qtr.mjs mcp --intake <absolute-folder> [--approved-baseline <sha256>]   project intake over MCP
 //   node qtr.mjs baseline preview <absolute-folder> <request.json>   owner review of a proposal
@@ -896,7 +897,12 @@ switch (cmd) {
     const { serveCatalog, toolCatalog, serveMcp, serveTools } = await import('./src/qtr-mcp.mjs');
     if (!args.length) { await serveCatalog(); break; }
     if (args.length === 1 && args[0] === '--list-tools') { out(toolCatalog()); break; }
-    const usage = 'usage: qtr mcp [--list-tools | --project <absolute-folder> | --intake <absolute-folder> [--approved-baseline <sha256>]]';
+    if (args.length === 2 && args[0] === '--dashboard' && /^[1-9]\d{0,4}$/.test(args[1]) && Number(args[1]) <= 65535) {
+      const { serveDashboardMcp } = await import('./src/qtr-mcp-client.mjs');
+      await serveDashboardMcp(Number(args[1]));
+      break;
+    }
+    const usage = 'usage: qtr mcp [--list-tools | --dashboard <port> | --project <absolute-folder> | --intake <absolute-folder> [--approved-baseline <sha256>]]';
     const [mode, folder, option, approved] = args;
     const project = mode === '--project' && args.length === 2;
     const intake = mode === '--intake'
@@ -1192,6 +1198,7 @@ switch (cmd) {
   analytics [status|once|on|off]       optional usage reporting (off by default)
   mcp                                  stdio tool catalog; no project access
   mcp --list-tools                     print the catalog as JSON and exit
+  mcp --dashboard <port>               request read-only access from the local dashboard
   mcp --project <absolute-folder>      read-only MCP over stdio (docs/mcp.md)
   mcp --intake <absolute-folder> [--approved-baseline <sha256>]  project intake over MCP
   baseline preview <absolute-folder> <request.json>  review a proposed first record

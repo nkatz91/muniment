@@ -94,6 +94,9 @@ something just as useful, even when that person was me a week later.
 prints the four tool descriptions and exits without opening a project.
 `node qtr.mjs mcp` offers the same catalog over stdio. Listing tools grants
 no access. [Connect without sharing a project](docs/mcp.md).
+`mcp --dashboard <port>` requests read access through the local dashboard. It
+needs a trusted client with MCP Roots and your approval, and is not offered in
+0.3.1.
 
 For explicit access to one saved project with the released version, use
 Node.js 22+ and a **workspace-only** MCP configuration, never a global entry:

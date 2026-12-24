@@ -34,6 +34,58 @@ global entry. The first `npx` run may download the package from npm.
 npx --yes quittary@0.3.1 mcp --project /absolute/path/to/project
 ```
 
+## Switching projects: your steps
+
+Before handing off, the assistant should name the workspace you are leaving,
+the exact folder to open next, and anything still running. It should say
+which steps you need to take, not ask the next assistant to switch for you.
+
+1. Save your work. Check for running tasks before closing the old project
+   window. If a task must stay running, leave it in its own window.
+2. Open the destination folder in a separate window or switch to its existing
+   window. Check the folder in the window title and the chat's workspace
+   selector. Changing editor tabs alone is not enough.
+3. Start a new chat there. In the client's tool list, check the expected
+   connection and tools **before** asking for any project data. If the wrong
+   project is connected or you cannot tell, stop. Do not use a resume call
+   to find out which project a server can read.
+
+Closing a window does not revoke a global connection or erase an old chat.
+
+## Dashboard-mediated reads (unreleased)
+
+For a trusted client that supports the MCP initialize handshake and Roots,
+start the dashboard on 127.0.0.1. Configure one workspace-independent stdio
+command: `node /trusted/quittary/qtr.mjs mcp --dashboard 4173` (use your
+actual dashboard port). No project, password or session token in settings.
+This mode does not support LAN dashboards, a separate dashboard API token,
+per-request-only protocol clients, multi-root folders or workspace aliases.
+
+1. Open one enrolled folder. Ask for `quittary_discover` and check the
+   connection code in the intended client. This is not a project scan.
+2. In the same project's personal dashboard, the owner opens **Connect an
+   agent**, compares the matching request with the editor code and allows
+   read access. No code retyping is needed. Use **Check requests** to
+   refresh. Requests expire after two minutes. Never confirm an unsolicited
+   code. Use a fresh authenticator code if enrolled.
+3. Retry in that window. Each call asks for the current root again. The
+   dashboard checks its enrollment, current owner session and approval,
+   then reads the existing record. No scan, baseline, file listing, implicit
+   enrollment or fallback to another project. Missing context needs a separate
+   owner decision. Access ends after at most ten minutes, on dashboard restart
+   or when revoked. Stop access before switching; do not rely on closing a tab.
+
+The editor must report exactly one folder, and that folder itself must be the
+registered one. A worktree or subfolder is not paired with another folder's
+saved record. Use **Stop access** to revoke an approval; closing the editor or
+a tab does not.
+
+Roots describe a workspace, not an authenticated identity. Use a trusted
+client and local service. A compromised host or another program with filesystem
+access is outside this boundary. The approval is for that client connection,
+not one conversation. This mode logs approval, revocation and authorized reads
+locally without tool arguments or returned text. It sends no usage reports.
+
 ## One wave
 
 **Hello? Is anybody there?** Quittary is private by default. If you'd like to
