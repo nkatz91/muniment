@@ -13,6 +13,9 @@
 //   node qtr.mjs resume [--json]             print the brief a fresh agent resumes from
 //   node qtr.mjs travel <out.qtb.json> [--key-pass <pw>] [--context-only] [--encrypt]   your own working traveler
 //   node qtr.mjs hook [--capture-draft]      editor hook: one JSON event on stdin
+//   node qtr.mjs mcp --project <absolute-folder>   read-only MCP over stdio
+//   node qtr.mjs mcp --intake <absolute-folder> [--approved-baseline <sha256>]   project intake over MCP
+//   node qtr.mjs baseline preview <absolute-folder> <request.json>   owner review of a proposal
 //   node qtr.mjs export <out.qtb.json> [--content]
 //   node qtr.mjs grant <licensee-id> [--rights a,b] [--ttl <ms>] [--delivery-pub <pem>]
 //   node qtr.mjs send <outdir> --licensee <id> [--content] [--delivery-pub <pem>]
@@ -32,8 +35,9 @@
 
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, isAbsolute } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { reportEvent } from './src/qtr-analytics.mjs';
 
 // PKG is where this file's code lives; ROOT is the project being worked
 // on. Under npm -g they differ: the project is the dir you invoked qtr
@@ -50,8 +54,9 @@ function resolveProjectRoot() {
     dir = up;
   }
 }
-const ROOT = resolveProjectRoot();
 const [, , cmd, ...args] = process.argv;
+// Do not search project ancestors for explicit folders or user preferences.
+const ROOT = ['mcp', 'baseline', 'analytics'].includes(cmd) ? null : resolveProjectRoot();
 const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const has = (name) => args.includes(name);
 const out = (v) => console.log(JSON.stringify(v, null, 2));
@@ -368,10 +373,22 @@ switch (cmd) {
   }
   case 'locker': {
     // qtr locker list|declare|approve|request|decide|checkout|return -u u -p pw
+    const sub = args[0];
+    if (sub === 'recommend') {
+      // qtr locker recommend <request.json> - read-only matching exercise.
+      // The file supplies {deliverable, inventory, approvedAgents, allowedEngines}.
+      // No tree, credential, assignment or worker launch is involved.
+      const A = await import('./src/qtr-assignment.mjs');
+      const file = args[1] || flag('--file') || fail('usage: qtr locker recommend <request.json>');
+      const { readFileSync, statSync } = await import('node:fs');
+      const path = resolve(file);
+      if (statSync(path).size > 256 * 1024) fail('recommendation request is limited to 256 KiB');
+      out(A.recommendAssignment(JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))));
+      break;
+    }
     const L = await import('./src/qtr-locker-gov.mjs');
     const t = await treeModules();
     const tree = t.loadTree(ROOT);
-    const sub = args[0];
     const token = await authenticateUser(tree, ROOT);
     if (sub === 'list' || sub === 'ls') {
       out(L.listLocker(tree, ROOT, token, { project_id: flag('--project') || null }));
@@ -453,7 +470,7 @@ switch (cmd) {
         tool_id: args[1] || fail('usage: qtr locker open <tool-id>'),
         keyPass: flag('--key-pass'),
       }) });
-    } else fail('usage: qtr locker <list|declare|approve|refuse-tool|request|decide|checkout|return|seal|register-key|materialize|revoke|grants|open>');
+    } else fail('usage: qtr locker <recommend|list|declare|approve|refuse-tool|request|decide|checkout|return|seal|register-key|materialize|revoke|grants|open>');
     break;
   }
   case 'comment': {
@@ -631,7 +648,16 @@ switch (cmd) {
     // qtr plan scan <dir> | qtr plan submit <dir> --project <id> --summary "..." -u u -p pw
     const P = await import('./src/qtr-plan.mjs');
     const sub = args[0];
-    const dir = args[1] ? resolve(args[1]) : fail('usage: qtr plan <scan|submit> <dir> [--backend <url> --model <m>]');
+    const dir = args[1] ? resolve(args[1]) : fail('usage: qtr plan <scan|submit|intake> <dir> [--backend <url> --model <m>]');
+    if (sub === 'intake') {
+      const { prepareIntake, intakeMessage, askLocal, reviewIntake } = await import('./src/qtr-intake.mjs');
+      const packet = prepareIntake(dir);
+      if (has('--ask-local') && has('--reply')) fail('Choose either --ask-local or --reply');
+      if (!has('--ask-local') && !has('--reply')) { console.log(intakeMessage(packet)); break; }
+      const result = has('--ask-local') ? await askLocal(packet) : reviewIntake(packet, (await import('node:fs')).readFileSync(resolve(flag('--reply') || fail('--reply requires a file')), 'utf8'));
+      if (prepareIntake(dir).fingerprint !== packet.fingerprint) fail('Sources changed. Prepare the intake again.');
+      out(result); break;
+    }
     // deterministic by default; --backend/--model or QUITTARY_PLAN_BACKEND/
     // QUITTARY_PLAN_MODEL plug in a chat-completions-compatible endpoint
     const pOpts = { project_id: flag('--project') || basename(dir),
@@ -653,7 +679,7 @@ switch (cmd) {
         deliverables: draft.deliverables,
         docs: [{ name: 'plan-draft.json', text: JSON.stringify(draft, null, 2) }],
       }));
-    } else fail('usage: qtr plan <scan|submit> <dir>');
+    } else fail('usage: qtr plan <scan|submit|intake> <dir>');
     break;
   }
   case 'verify-suspect': {
@@ -736,7 +762,13 @@ switch (cmd) {
   case 'demo': run('scripts/demo-loop.mjs', args); break;
   case 'serve': run('src/qtr-serve.mjs', args); break;
   case 'launch': run('src/qtr-launch.mjs', args); break;
-  case 'receive': run('dist/qtr-receive.mjs', args); break;
+  case 'receive': {
+    // Use the same standalone receiver; importing it returns only a success flag.
+    process.argv.splice(2, 1);
+    const { restoredWorkingTraveler } = await import('./dist/qtr-receive.mjs');
+    if (restoredWorkingTraveler) reportEvent('traveler-restored');
+    break;
+  }
   case 'sink': run('dist/qtr-sink.mjs', args); break;
   case 'verify': run('dist/qtr-verify.mjs', args); break;
   case 'probe': run('dist/qtr-probe.mjs', args); break;
@@ -804,6 +836,7 @@ switch (cmd) {
       'summary', 'next', 'decision', 'reason', 'supersedes', 'failed', 'blocker', 'evidence', 'files', 'environment',
     ]));
     out({ checkpoint: memory.history.at(-1), agent_brief: 'state/CONTINUE.md' });
+    reportEvent('checkpoint-saved');
     break;
   }
 
@@ -848,6 +881,46 @@ switch (cmd) {
     writeFileSync(pubPath, bundle.signer.public_pem, { flag: 'wx' });
     out({ bundle: bundlePath, signer_pub: pubPath, key_id: bundle.signer.key_id, encrypted: encrypt,
       ...(contextOnly ? { context_only: true, note: 'project files not included - transfer them separately' } : {}) });
+    reportEvent('traveler-created');
+    break;
+  }
+
+  case 'analytics': {
+    const { analyticsCommand } = await import('./src/qtr-analytics.mjs');
+    await analyticsCommand(args);
+    break;
+  }
+  case 'mcp': {
+    const usage = 'usage: qtr mcp --project <absolute-folder> | mcp --intake <absolute-folder> [--approved-baseline <sha256>]';
+    const [mode, folder, option, approved] = args;
+    const project = mode === '--project' && args.length === 2;
+    const intake = mode === '--intake'
+      && (args.length === 2 || (args.length === 4 && option === '--approved-baseline' && /^[a-f0-9]{64}$/.test(approved)));
+    if ((!project && !intake) || !isAbsolute(folder)) fail(usage);
+    const { serveMcp, serveTools } = await import('./src/qtr-mcp.mjs');
+    if (project) await serveMcp(folder);
+    else {
+      const { openIntake } = await import('./src/qtr-assessment.mjs');
+      await serveTools(openIntake(folder, approved));
+    }
+    break;
+  }
+
+  case 'baseline': {
+    // The owner's own look at a proposal before authorizing it. Writes nothing.
+    const [sub, folder, file] = args;
+    if (args.length !== 3 || sub !== 'preview' || !isAbsolute(folder))
+      fail('usage: qtr baseline preview <absolute-folder> <request.json>');
+    const { lstatSync, readFileSync } = await import('node:fs');
+    const info = lstatSync(resolve(file), { throwIfNoEntry: false });
+    if (!info?.isFile() || info.nlink !== 1 || info.size > 64 * 1024) fail('the request must be a plain JSON file of at most 64 KiB');
+    let request;
+    try { request = JSON.parse(readFileSync(resolve(file), 'utf8').replace(/^\uFEFF/, '')); } catch { fail('the request file is not JSON'); }
+    const { openIntake } = await import('./src/qtr-assessment.mjs');
+    const result = openIntake(folder).call('quittary_propose_baseline', request);
+    const payload = JSON.parse(result.content[0].text);
+    if (result.isError) fail(payload.error);
+    out(payload);
     break;
   }
 
@@ -1112,6 +1185,10 @@ switch (cmd) {
   activate <serial> | reverify          record or re-check a purchase (optional for local use)
   intent --objective text [--constraints text] | checkpoint --summary text --next text [...]
   resume [--json] | travel <out.qtb.json> [--key-pass pw] [--context-only] [--encrypt]
+  analytics [status|once|on|off]       optional usage reporting (off by default)
+  mcp --project <absolute-folder>      read-only MCP over stdio (docs/mcp.md)
+  mcp --intake <absolute-folder> [--approved-baseline <sha256>]  project intake over MCP
+  baseline preview <absolute-folder> <request.json>  review a proposed first record
   hook [--capture-draft]               opt-in editor hook (docs/agent-hooks.md)
   export <out.qtb.json> [--content] [--files a,b] [--exclude a,b]
   grant <licensee-id> [--rights a,b] [--ttl ms] [--delivery-pub pem]

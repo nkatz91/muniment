@@ -75,9 +75,14 @@ export function renderManage(s, force) {
     const k = o.locker;
     paint($('locker'), '<div class="card"><h2>Tools</h2>' + (k.tools.map((t) => {
       const state = t.status === 'active' ? (t.holders.length ? 'in use' : 'caged') : t.status;
+      const mine = t.declared_by === s.viewer_id;
+      const solo = s.security?.eligible && s.security.enrolled && s.security.mode === 'individual';
+      const decision = mine && !solo ? '<span class="msg">Another approver required. See Security.</span>'
+        : (mine ? '<label>Fresh authenticator code<input data-nodirty inputmode="numeric" autocomplete="one-time-code" aria-label="Fresh authenticator code for ' + esc(t.tool_id) + '"></label>' : '')
+        + '<button type="button" class="btn small" data-lkapp="' + esc(t.tool_id) + '">' + (mine ? 'Confirm as owner' : 'Approve') + '</button>';
       return '<div class="item"><span class="grow"><b>' + esc(t.tool_id) + '</b> <span class="msg">' + esc(t.capability) + ' · ' + esc(t.owner) + '</span>'
         + t.holders.map((h) => '<span class="msg" style="display:block">Held by ' + esc(h.user_id) + (h.project_id ? ' on ' + esc(h.project_id) : '') + ' since ' + esc(h.at.slice(5, 16).replace('T', ' ')) + 'Z</span>').join('')
-        + '</span><span class="chip">' + esc(state) + '</span>' + (state === 'pending-approval' && o.is_top ? '<button type="button" class="btn small" data-lkapp="' + esc(t.tool_id) + '">Approve</button>' : '') + '</div>';
+        + '</span><span class="chip">' + esc(state) + '</span>' + (state === 'pending-approval' && o.is_top ? decision : '') + '</div>';
     }).join('') || '<p class="msg">No tools declared.</p>') + '</div>'
       + (k.requests && k.requests.length ? '<div class="card"><h2>Requests</h2>' + k.requests.map((r) => '<div class="item"><span class="chip">' + esc(r.status) + '</span><span class="grow">' + esc(r.request_id) + ' · ' + esc(r.kind) + ' · ' + esc(r.tool_id || r.capability || '') + ' on ' + esc(r.project_id || '-') + '</span></div>').join('') + '</div>' : '')
       + (k.grants && k.grants.length ? '<div class="card"><h2>Live material grants</h2>' + k.grants.map((g) => '<div class="item"><span class="grow">' + esc(g.tool_id) + ' to <b>' + esc(g.user_id) + '</b>' + (g.project_id ? ' on ' + esc(g.project_id) : '') + '</span><span class="mono">expires ' + esc(g.expires_at) + '</span></div>').join('') + '</div>' : ''), force);
@@ -173,7 +178,11 @@ export function wireManage() {
   $('locker').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-lkapp]');
     if (!b) return;
-    const r = await api('/api/admin/locker-decide', { tool_id: b.dataset.lkapp, approve: true });
+    const field = b.closest('.item').querySelector('input');
+    if (field && !window.confirm('Approve your organization-wide tool ' + b.dataset.lkapp + ' as sole owner?')) return;
+    const payload = { tool_id: b.dataset.lkapp, approve: true };
+    if (field) { payload.confirm_self = true; payload.action_code = field.value.trim(); field.value = ''; }
+    const r = await api('/api/admin/locker-decide', payload);
     report('lkmsg', r, !r.error, 'Approved ' + b.dataset.lkapp + '.');
   });
   $('lkform').onsubmit = async (e) => {

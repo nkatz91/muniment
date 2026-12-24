@@ -139,6 +139,22 @@ function releaseTreeLock(root) {
   rmSync(lock, { force: true });
 }
 
+// Finish synchronous read/check/write operations under one lock, including
+// login: two dashboard processes can serve the same local workspace.
+function withFreshTree(root, operation) {
+  acquireTreeLock(root);
+  try { return operation(loadTree(root)); }
+  finally { releaseTreeLock(root); }
+}
+
+export function withAccountLock(root, token, operation) {
+  return withFreshTree(root, (tree) => operation(tree, verifySession(tree, token).user));
+}
+
+export function dashboardLogin(root, credentials) {
+  return withFreshTree(root, (tree) => authenticate(tree, root, credentials));
+}
+
 export function createTree({ adminId, adminPassword }) {
   validateSlugId(adminId, 'admin_id');
   const tree = {
@@ -341,6 +357,21 @@ export function enroll2fa(tree, userId) {
   return { secret: enc, uri: `otpauth://totp/quittary:${userId}?secret=${enc}&issuer=quittary`, recovery };
 }
 
+export function verifyAccountPassword(user, password) {
+  return user.kind === 'human' && !!user.password && typeof password === 'string'
+    && verifyPassword(password, user.password);
+}
+
+// A login recovery code must not authorize a sensitive action.
+export function consumeActionCode(user, code) {
+  if (user.kind !== 'human' || user.two_factor?.kind !== 'totp' || typeof code !== 'string' || !/^\d{6}$/.test(code))
+    fail('Enter a fresh six-digit authenticator code.');
+  const factor = user.two_factor;
+  const step = verifyTotp(factor.secret_b32, code, Date.now(), factor.last_counter ?? null);
+  if (step === null) fail('Invalid or used code. Wait for the next authenticator code.');
+  factor.last_counter = step;
+}
+
 // Consume a second factor: TOTP (replay-guarded) or a one-time recovery
 // code (qtr-xxxx-xxxx). Returns the accepted counter or 'recovery', null
 // on failure. Marks recovery codes used - each authenticates exactly once.
@@ -364,6 +395,7 @@ export function clear2fa(tree, userId) {
   const u = tree.users[userId];
   if (!u) fail(`unknown user '${userId}'`);
   delete u.two_factor;
+  if (userId === tree.admin_id && tree.locker?.approval_mode === 'individual') tree.locker.approval_mode = 'independent';
   delete u.recovery_codes;
   return { user_id: userId, two_factor: 'cleared' };
 }
@@ -387,6 +419,7 @@ export function addUser(tree, { user_id, kind = 'human', password, public_key = 
   if (password) u.password = hashPassword(password);
   if (public_key) u.public_key = public_key;
   tree.users[user_id] = u;
+  if (isTop(u) && user_id !== tree.admin_id && tree.locker?.approval_mode === 'individual') tree.locker.approval_mode = 'independent';
   return u;
 }
 
@@ -398,6 +431,44 @@ export function setUserPassword(tree, { user_id, password }) {
     fail('password must be at least 8 characters');
   u.password = hashPassword(password);
   return { user_id, updated: true };
+}
+
+// Local recovery proves access to the interactive workspace console, not just
+// the HTTP port. A code stays in this server's memory only, for one owner.
+export function ownerRecovery(root, now = Date.now) {
+  let pending = null;
+  function issue() {
+    pending = null;
+    const tree = loadTree(root);
+    const owner = tree.users[tree.admin_id];
+    if (owner?.clearance !== 'owner' || owner.status !== 'active' || !owner.password) fail('no active owner');
+    const code = randomBytes(16).toString('hex');
+    pending = { digest: tokenHash(code), id: tree.admin_id, salt: owner.password.salt,
+      expires: now() + 5 * 60_000, attempts: 5 };
+    return code;
+  }
+  function redeem(code, password) {
+    const grant = pending;
+    if (!grant || now() >= grant.expires) { pending = null; return false; }
+    if (--grant.attempts === 0) pending = null;
+    if (typeof code !== 'string' || !timingSafeEqual(Buffer.from(grant.digest), Buffer.from(tokenHash(code)))) return false;
+    pending = null;
+    if (typeof password !== 'string' || password.length < 8 || password.length > 256) return false;
+    acquireTreeLock(root);
+    try {
+      const tree = loadTree(root);
+      const u = tree.users[tree.admin_id];
+      if (tree.admin_id !== grant.id || u?.clearance !== 'owner' || u.status !== 'active' || u.password?.salt !== grant.salt) return false;
+      setUserPassword(tree, { user_id: grant.id, password });
+      for (const [key, session] of Object.entries(tree.sessions)) {
+        if (session.user_id === grant.id) delete tree.sessions[key];
+      }
+      saveTree(tree, root);
+      signedAudit(root, { actor: grant.id, action: 'owner-password-reset' });
+      return grant.id;
+    } finally { releaseTreeLock(root); }
+  }
+  return { issue, redeem };
 }
 
 // ---- capability grants -----------------------------------------------------
@@ -478,6 +549,7 @@ export function grantMaster(tree, root, actorToken, { user_id, acknowledge_maste
   const u = tree.users[user_id];
   if (!u) fail(`unknown user '${user_id}'`);
   u.clearance = 'master';
+  if (tree.locker?.approval_mode === 'individual') tree.locker.approval_mode = 'independent';
   saveTree(tree, root);
   signedAudit(root, { actor: actor.user_id, action: 'grant-master', target: user_id });
   return u;

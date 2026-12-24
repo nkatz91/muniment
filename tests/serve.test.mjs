@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { Script } from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { createRegistry, saveRegistry, addTask } from '../src/qtr-identity.mjs';
 import { emitEvent } from '../src/qtr-events.mjs';
 import { startServer, buildStatus } from '../src/qtr-serve.mjs';
+import { createTree, saveTree, loadTree, addUser, registerTreeProject, authenticate } from '../src/qtr-tree.mjs';
 
 function project() {
   const dir = mkdtempSync(join(tmpdir(), 'qtr-serve-'));
@@ -418,4 +419,209 @@ test('example, names, enrollment objective and the operator instruction', async 
     if (server) await new Promise((r) => server.close(r));
     for (const d of [dir, extra, restored]) rmSync(d, { recursive: true, force: true });
   }
+});
+
+test('intake over the dashboard: owner only, read-only, and refused when sources change', async () => {
+  const dir = project();
+  const loose = mkdtempSync(join(tmpdir(), 'qtr-serve-intake-'));
+  const enrolled = mkdtempSync(join(tmpdir(), 'qtr-serve-intake-'));
+  let server;
+  // Never reach a model configured on this machine.
+  const prev = process.env.QUITTARY_PLAN_MODEL;
+  delete process.env.QUITTARY_PLAN_MODEL;
+  try {
+    const { createTree, saveTree, loadTree, addUser, registerTreeProject } = await import('../src/qtr-tree.mjs');
+    const tree = createTree({ adminId: 'owner-fake', adminPassword: 'pw-owner' });
+    addUser(tree, { user_id: 'admin-fake', password: 'pw-admin', clearance: 'admin' });
+    saveTree(tree, dir);
+    writeFileSync(join(enrolled, 'README.md'), 'Goal: count labels.\n');
+    writeFileSync(join(loose, 'README.md'), 'Goal: print labels.\n');
+    registerTreeProject(loadTree(dir), dir, { project_id: 'labels', canonical_root: enrolled });
+    server = await startServer(dir, { port: 0 });
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const post = async (p, b, tok) => {
+      const res = await fetch(`${base}${p}`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-qtr-session': tok || '' }, body: JSON.stringify(b),
+      });
+      return { ...(await res.json()), cache: res.headers.get('cache-control') };
+    };
+    const login = async (user_id, password) => (await post('/api/auth', { user_id, password })).token;
+    const owner = await login('owner-fake', 'pw-owner');
+    const admin = await login('admin-fake', 'pw-admin');
+    assert.match((await (await fetch(base + '/api/admin/intake', { headers: { 'x-qtr-session': owner } })).json()).error, /POST required/);
+    const intake = (b, tok = owner) => post('/api/admin/intake', b, tok);
+    const snapshot = () => [readFileSync(join(dir, 'state', 'tree.json'), 'utf8'),
+      readFileSync(join(dir, 'state', 'audit.jsonl'), 'utf8'),
+      readdirSync(enrolled, { recursive: true }).join(), readdirSync(loose, { recursive: true }).join()].join('|');
+    const before = snapshot();
+
+    for (const tok of ['', admin]) assert.ok((await intake({ action: 'preview', project_id: 'labels' }, tok)).error);
+    assert.match((await intake({ action: 'preview', project_id: 'labels', path: loose })).error, /either/);
+    assert.match((await intake({ action: 'preview' })).error, /either/);
+    assert.match((await intake({ action: 'preview', project_id: 'labels', backend: 'http://127.0.0.1:1' })).error, /unexpected/);
+    assert.match((await intake({ action: 'preview', path: '\\\\server\\share' })).error, /full path/);
+    assert.match((await intake({ action: 'preview', path: 'relative/folder' })).error, /full path/);
+    assert.match((await intake({ action: 'preview', project_id: 'nope' })).error, /unknown project/);
+    assert.match((await intake({ action: 'preview', path: loose, extra: 'x'.repeat(200000) })).error, /too large/);
+
+    const byId = await intake({ action: 'preview', project_id: 'labels' });
+    assert.match(byId.message, /count labels/);
+    assert.equal(byId.cache, 'no-store');
+    assert.equal(byId.local_model, null);
+    assert.equal((await intake({ action: 'preview', path: enrolled })).fingerprint, byId.fingerprint);
+    const byPath = await intake({ action: 'preview', path: loose });
+    assert.match(byPath.message, /print labels/);
+    const answer = (fingerprint) => JSON.stringify({
+      fingerprint, objective: 'Print labels', status: 'Planned', constraints: [], questions: [], sources: ['README.md'], deliverables: [],
+    });
+    const review = (extra) => intake({ action: 'review', path: loose, fingerprint: byPath.fingerprint, reply: answer(byPath.fingerprint), ...extra });
+    assert.equal((await review()).draft.requires_human_signoff, true);
+    assert.match((await review({ fingerprint: 'stale' })).error, /changed/);
+    assert.match((await intake({ action: 'ask', path: loose, fingerprint: byPath.fingerprint })).error, /no local model/);
+    assert.equal(snapshot(), before, 'intake writes nothing and enrolls nothing');
+    writeFileSync(join(loose, 'README.md'), 'Goal: something else.\n');
+    assert.match((await review()).error, /changed/);
+  } finally {
+    if (server) await new Promise((r) => server.close(r));
+    for (const d of [dir, loose, enrolled]) rmSync(d, { recursive: true, force: true });
+    if (prev !== undefined) process.env.QUITTARY_PLAN_MODEL = prev;
+  }
+});
+
+test('home shows decisions, reviews and ready human steps to those allowed to read memory', async () => {
+  const dir = project();
+  const work = mkdtempSync(join(tmpdir(), 'qtr-serve-board-'));
+  let server;
+  try {
+    const { createTree, saveTree, loadTree, addUser, registerTreeProject, authenticate, assignProject } = await import('../src/qtr-tree.mjs');
+    const { loadRegistry, transitionTask } = await import('../src/qtr-identity.mjs');
+    const { createScopeManifest, ensureProjectKeys, signManifest } = await import('../src/qtr-scope.mjs');
+    const tree = createTree({ adminId: 'owner-fake', adminPassword: 'pw-owner' });
+    addUser(tree, { user_id: 'viewer-fake', password: 'pw-view', clearance: 'viewer' });
+    saveTree(tree, dir);
+    const registry = createRegistry({ projectId: 'route', name: 'Route', root: work });
+    addTask(registry, { taskId: 'pick-format', name: 'Pick a format', note: 'SECRET-NOTE' });
+    const registryPath = join(work, 'state', 'registry.json');
+    saveRegistry(registry, registryPath);
+    const keys = ensureProjectKeys(work, 'route');
+    const human = (id, name, depends_on = []) => ({ id, name, requires: { human_input: true, depends_on } });
+    writeFileSync(join(work, 'state', 'scope.json'), JSON.stringify(signManifest(createScopeManifest({
+      project_id: 'route',
+      deliverables: [
+        human('sign-off', 'Owner sign-off'),
+        { id: 'build', name: 'Build', requires: { human_input: false } },
+        human('ship', 'Ship it', [{ id: 'build', strength: 'hard' }]),
+      ],
+    }), keys.privatePem, keys.key_id)));
+    registerTreeProject(loadTree(dir), dir, { project_id: 'route', canonical_root: work });
+    const admin = authenticate(loadTree(dir), dir, { user_id: 'owner-fake', password: 'pw-owner' });
+    assignProject(loadTree(dir), dir, admin, { user_id: 'viewer-fake', project_id: 'route' });
+
+    server = await startServer(dir, { port: 0 });
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const login = async (user_id, password) => (await (await fetch(`${base}/api/auth`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user_id, password }),
+    })).json()).token;
+    const owner = await login('owner-fake', 'pw-owner');
+    const viewer = await login('viewer-fake', 'pw-view');
+    const status = async (tok) => (await fetch(`${base}/api/status`, { headers: { 'x-qtr-session': tok } })).text();
+    const resume = async () => JSON.parse(await status(owner)).tree.projects.find((p) => p.project_id === 'route').resume;
+    const move = (to) => {
+      const current = loadRegistry(registryPath);
+      transitionTask(current, 'pick-format', to);
+      saveRegistry(current, registryPath);
+    };
+
+    assert.deepEqual((await resume()).attention, ['Human input: Owner sign-off']);
+    assert.ok(Number.isFinite(Date.parse((await resume()).task_at)));
+    move('active');
+    move('decision');
+    const decision = await status(owner);
+    assert.doesNotMatch(decision, /SECRET-NOTE|PRIVATE KEY/);
+    assert.deepEqual((await resume()).attention, ['Decision needed: Pick a format', 'Human input: Owner sign-off']);
+    move('active');
+    move('review');
+    assert.deepEqual((await resume()).attention, ['Review needed: Pick a format', 'Human input: Owner sign-off']);
+    move('completed');
+    assert.deepEqual((await resume()).attention, ['Human input: Owner sign-off']);
+
+    const theirs = await status(viewer);
+    assert.match(theirs, /"route"/);
+    assert.doesNotMatch(theirs, /attention|task_at|Owner sign-off|Pick a format/);
+
+    writeFileSync(join(work, 'state', 'scope.json'), '{broken');
+    assert.deepEqual((await resume()).attention, []);
+  } finally {
+    if (server) await new Promise((r) => server.close(r));
+    for (const d of [dir, work]) rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test('a shared project does not share the owner dashboard with its scoped admin', async (t) => {
+  const root = project();
+  const tree = createTree({ adminId: 'alice', adminPassword: 'test-alice' });
+  addUser(tree, { user_id: 'bob', password: 'test-bob', clearance: 'admin' });
+  tree.users.bob.admin_scope = ['shared'];
+  addUser(tree, { user_id: 'other', password: 'test-other' });
+  tree.users.other.status = 'locked';
+  saveTree(tree, root);
+  for (const id of ['shared', 'private-other']) {
+    const dir = join(root, id);
+    mkdirSync(dir);
+    registerTreeProject(tree, root, { project_id: id, canonical_root: dir });
+  }
+  const owner = authenticate(tree, root, { user_id: 'alice', password: 'test-alice' });
+  const scoped = authenticate(tree, root, { user_id: 'bob', password: 'test-bob' });
+  const server = await startServer(root, { port: 0 });
+  t.after(async () => { await new Promise((resolve) => server.close(resolve)); rmSync(root, { recursive: true, force: true }); });
+  const get = (token, path = '/api/status') => fetch('http://127.0.0.1:' + server.address().port + path, { headers: { 'x-qtr-session': token } });
+  const s = await (await get(scoped)).json();
+  assert.deepEqual(s.tree.projects.map((p) => p.project_id), ['shared']);
+  assert.deepEqual(s.tree.users.map((u) => u.user_id), ['bob']);
+  assert.equal(s.queues.roster, null);
+  assert.equal(s.operator.access, null);
+  assert.equal(s.operator.locker, null);
+  assert.deepEqual(s.tasks, []);
+  assert.equal(JSON.stringify(s).includes('private-other'), false);
+  assert.equal(s.operator.alerts.some((a) => a.text.includes('other')), false);
+  assert.equal((await get(scoped, '/api/project?id=shared')).status, 200);
+  assert.equal((await get(scoped, '/api/project?id=private-other')).status, 403);
+  const adminPost = async (token, name) => (await fetch('http://127.0.0.1:' + server.address().port + '/api/admin/' + name, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-qtr-session': token }, body: '{}',
+  })).json();
+  for (const name of ['users', 'discover']) assert.deepEqual(await adminPost(scoped, name), { error: 'owner or master access required' });
+  assert.equal((await adminPost(owner, 'users')).projects.length, 2);
+  assert.equal((await (await get(owner)).json()).tree.projects.length, 2);
+});
+
+test('dashboard reports only successful personal actions, not previews or shared work', async (t) => {
+  const root = project(), work = mkdtempSync(join(tmpdir(), 'qtr-personal-')), events = [];
+  const tree = createTree({ adminId: 'alice', adminPassword: 'test-alice' });
+  registerTreeProject(tree, root, { project_id: 'fixture', canonical_root: work });
+  const token = authenticate(tree, root, { user_id: 'alice', password: 'test-alice' });
+  const server = await startServer(root, { port: 0, onUsage: (...args) => events.push(args) });
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    for (const dir of [root, work]) rmSync(dir, { recursive: true, force: true });
+  });
+  const post = async (name, body) => (await fetch('http://127.0.0.1:' + server.address().port + '/api/admin/' + name, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-qtr-session': token },
+    body: JSON.stringify({ project_id: 'fixture', ...body }),
+  })).json();
+  assert.ok((await post('continuity', { kind: 'intent', fields: { objective: 'test' } })).ok);
+  const save = () => post('continuity', { kind: 'checkpoint', fields: { summary: 'fixture', next: 'review' } });
+  assert.ok((await save()).ok);
+  const trip = await post('travel', {});
+  assert.ok(trip.bundle_text, trip.error);
+  const request = { bundle_text: trip.bundle_text, target_dir: join(root, 'restored') };
+  const preview = await post('import', { ...request, confirmed: false });
+  assert.equal(preview.requires_pinning, true);
+  assert.deepEqual(events, [['checkpoint-saved'], ['traveler-created']]);
+  const done = await post('import', { ...request, confirmed: true, pin_key_id: trip.key_id, pin_pubkey: trip.signer_pub });
+  assert.ok(done.staged, done.error);
+  const updated = loadTree(root);
+  addUser(updated, { user_id: 'second', password: 'fixture-only' });
+  saveTree(updated, root);
+  assert.ok((await save()).ok);
+  assert.deepEqual(events, [['checkpoint-saved'], ['traveler-created'], ['traveler-restored']]);
 });

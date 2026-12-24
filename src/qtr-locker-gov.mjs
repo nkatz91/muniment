@@ -4,7 +4,7 @@
 // writelock. qtr-locker.mjs stays pure: declarations + machine probes.
 //
 // Ownership scopes: a tool is owned by its declarant (locker-add) or by
-// the organization (locker-add-org). Org tools are four-eyes - they land
+// the organization (locker-add-org). Org tools are four-eyes by default - they land
 // 'pending-approval' until master/owner activates them. Taking a tool
 // out is a standing authorization (locker-use) plus a live checkout
 // record; secret MATERIALIZATION (decrypt, 2FA) remains the later gate.
@@ -15,7 +15,7 @@ import { randomBytes } from 'node:crypto';
 import { CAPABILITIES } from './qtr-locker.mjs';
 import { SLUG_PATTERN } from './qtr-identity.mjs';
 import {
-  verifySession, canDo, isTop, isAdminFor, saveTree, treeAudit,
+  verifySession, canDo, isTop, isAdminFor, saveTree, treeAudit, consumeActionCode,
 } from './qtr-tree.mjs';
 
 function fail(message) {
@@ -73,16 +73,26 @@ export function declareLockerTool(tree, root, actorToken, { tool_id, capability,
   return locker.tools[tool_id];
 }
 
-// Four-eyes: master/owner activates (approve) or refuses a pending org
-// tool. The declarant cannot approve their own declaration.
-export function decideLockerTool(tree, root, actorToken, { tool_id, approve = false, reason = '' }) {
+// No downgrade based on headcount: owners must explicitly opt in, and a
+// second privileged account (even locked) rules out individual approval.
+export function individualOwner(tree, actor) {
+  return actor.kind === 'human' && actor.clearance === 'owner' && actor.user_id === tree.admin_id
+    && !Object.values(tree.users).some((u) => u.user_id !== tree.admin_id && isTop(u) && u.status !== 'removed');
+}
+
+export function decideLockerTool(tree, root, actorToken, { tool_id, approve = false, reason = '', confirm_self = false, action_code }) {
   const { user: actor } = verifySession(tree, actorToken);
-  if (!isTop(actor)) fail('master/owner clearance required to approve org tools');
+  if (!isTop(actor) || actor.kind !== 'human') fail('human master/owner clearance required to approve org tools');
   const t = lockerOf(tree).tools[tool_id];
   if (!t) fail(`no tool '${tool_id}'`);
   if (t.status !== 'pending-approval') fail(`tool '${tool_id}' is not pending approval`);
-  if (t.declared_by === actor.user_id)
-    fail('declarant cannot approve their own org tool - four-eyes required');
+  const self = t.declared_by === actor.user_id;
+  if (self) {
+    if (tree.locker.approval_mode !== 'individual' || !individualOwner(tree, actor) || confirm_self !== true)
+      fail('declarant cannot approve their own org tool - four-eyes required');
+    consumeActionCode(actor, action_code);
+    t.approval_mode = 'individual';
+  }
   t.status = approve ? 'active' : 'refused';
   t.approved_by = actor.user_id;
   t.decided_at = new Date().toISOString();
@@ -90,7 +100,7 @@ export function decideLockerTool(tree, root, actorToken, { tool_id, approve = fa
   saveTree(tree, root);
   treeAudit(root, {
     actor: actor.user_id,
-    action: approve ? 'tool-approved' : 'tool-refused',
+    action: approve ? (self ? 'tool-approved-individual' : 'tool-approved') : 'tool-refused',
     target: tool_id,
   });
   return t;

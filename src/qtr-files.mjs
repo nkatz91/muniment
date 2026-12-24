@@ -61,6 +61,9 @@ export function hashFile(path) {
   } finally { closeSync(fd); }
 }
 
+// Local reporting permissions and results never travel with a project.
+const SETTINGS_NAME_RE = /^(?:mcp-resume-once-v1|usage-ongoing-v1|usage-last-v1-.*)$/i;
+
 export function scanProjectFiles(root, { exclude = [], policy = [] } = {}) {
   const files = {};
   const skip = new Set([...ALWAYS_EXCLUDE, ...exclude]);
@@ -69,7 +72,7 @@ export function scanProjectFiles(root, { exclude = [], policy = [] } = {}) {
     for (const ent of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, ent.name);
       const rel = relative(root, full).replaceAll('/', '\\');
-      if (skip.has(ent.name) || skip.has(rel) || SECRET_NAME_RE.test(ent.name)) continue;
+      if (skip.has(ent.name) || skip.has(rel) || SECRET_NAME_RE.test(ent.name) || SETTINGS_NAME_RE.test(ent.name)) continue;
       // Symlinks/junctions can point OUTSIDE the project root - never
       // follow them (a junction's rel path still looks in-project).
       if (ent.isSymbolicLink()) continue;

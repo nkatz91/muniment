@@ -144,44 +144,62 @@ export function createScopeManifest(fields = {}) {
 
 // ---- run policy / deliverables -------------------------------------------------
 export const RUN_POLICY_MODES = ['barrier', 'auto', 'auto-skip'];
+export const COMPLEXITY_LEVELS = ['low', 'medium', 'high'];
 export const SKIPPABLE_BARRIERS = ['decision', 'review'];
 // The never-list is hard-coded, not policy: checkout expiry, 2FA, suspect
 // quarantine, disclosure cap, seat caps can never be skipped by any mode.
 export const NEVER_BARRIERS = ['checkout', '2fa', 'suspect', 'disclosure', 'seat'];
 
+export function validateDeliverable(d) {
+  if (!d || typeof d.id !== 'string' || !SLUG_PATTERN.test(d.id))
+    fail(`bad deliverable id '${d && d.id}'`);
+  if (typeof d.name !== 'string' || !d.name.trim())
+    fail(`deliverable '${d.id}' needs a name`);
+  // requires is OPTIONAL - its absence means the deliverable is
+  // human-gated (the runner refuses auto/auto-skip when any are missing).
+  const r = d.requires;
+  if (r === undefined) return true;
+  if (!r || typeof r !== 'object') fail(`deliverable '${d.id}' has a malformed requires block`);
+  for (const k of ['decisions', 'tools', 'questions']) {
+    if (r[k] !== undefined && !Array.isArray(r[k])) fail(`${d.id}.requires.${k} must be an array`);
+  }
+  if (r.complexity !== undefined && !COMPLEXITY_LEVELS.includes(r.complexity))
+    fail(`${d.id}.requires.complexity must be low, medium or high`);
+  if (r.skills !== undefined) {
+    if (!Array.isArray(r.skills) || r.skills.length > 24) fail(`${d.id}.requires.skills must be a list of at most 24 slugs`);
+    const seenSkills = new Set();
+    for (const skill of r.skills) {
+      if (typeof skill !== 'string' || !SLUG_PATTERN.test(skill)) fail(`${d.id}.requires.skills has invalid skill '${skill}'`);
+      if (seenSkills.has(skill)) fail(`${d.id}.requires.skills duplicates '${skill}'`);
+      seenSkills.add(skill);
+    }
+  }
+  // questions: named open questions the deliverable needs answered -
+  // routed to the project's admin queue like locker requests.
+  if (Array.isArray(r.questions)) {
+    for (const q of r.questions) {
+      if (!q || typeof q !== 'object' || !SLUG_PATTERN.test(q.id || '') || typeof q.text !== 'string')
+        fail(`${d.id}.requires.questions entries need {id, text}`);
+    }
+  }
+  if (r.depends_on !== undefined) {
+    if (!Array.isArray(r.depends_on)) fail(`${d.id}.requires.depends_on must be an array`);
+    for (const dep of r.depends_on) {
+      if (!dep || !SLUG_PATTERN.test(dep.id)) fail(`bad depends_on id in '${d.id}'`);
+      if (dep.id === d.id) fail(`deliverable '${d.id}' cannot depend on itself`);
+      if (!['hard', 'soft'].includes(dep.strength)) fail(`depends_on '${dep.id}' needs strength hard|soft`);
+    }
+  }
+  return true;
+}
+
 export function validateDeliverables(deliverables) {
   if (!Array.isArray(deliverables)) fail('deliverables must be an array');
   const ids = new Set();
   for (const d of deliverables) {
-    if (!d || typeof d.id !== 'string' || !SLUG_PATTERN.test(d.id))
-      fail(`bad deliverable id '${d && d.id}'`);
+    validateDeliverable(d);
     if (ids.has(d.id)) fail(`duplicate deliverable '${d.id}'`);
     ids.add(d.id);
-    if (typeof d.name !== 'string' || !d.name.trim())
-      fail(`deliverable '${d.id}' needs a name`);
-    // requires is OPTIONAL - its absence means the deliverable is
-    // human-gated (the runner refuses auto/auto-skip when any are missing).
-    const r = d.requires;
-    if (r === undefined) continue;
-    if (!r || typeof r !== 'object') fail(`deliverable '${d.id}' has a malformed requires block`);
-    for (const k of ['decisions', 'tools', 'questions']) {
-      if (r[k] !== undefined && !Array.isArray(r[k])) fail(`${d.id}.requires.${k} must be an array`);
-    }
-    // questions: named open questions the deliverable needs answered -
-    // routed to the project's admin queue like locker requests.
-    if (Array.isArray(r.questions)) {
-      for (const q of r.questions) {
-        if (!q || typeof q !== 'object' || !SLUG_PATTERN.test(q.id || '') || typeof q.text !== 'string')
-          fail(`${d.id}.requires.questions entries need {id, text}`);
-      }
-    }
-    if (r.depends_on !== undefined) {
-      if (!Array.isArray(r.depends_on)) fail(`${d.id}.requires.depends_on must be an array`);
-      for (const dep of r.depends_on) {
-        if (!dep || !SLUG_PATTERN.test(dep.id)) fail(`bad depends_on id in '${d.id}'`);
-        if (!['hard', 'soft'].includes(dep.strength)) fail(`depends_on '${dep.id}' needs strength hard|soft`);
-      }
-    }
   }
   // dependency refs must exist (after all ids collected)
   for (const d of deliverables) {

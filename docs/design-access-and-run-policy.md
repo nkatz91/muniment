@@ -287,7 +287,7 @@ Every locker tool gains `owner: '<user_id>' | 'org'`:
   are takeable by anyone holding `locker-use` on the matching project.
 - Admin implies both. `manage-access` holders can grant `locker-add` but
   NOT `locker-add-org` scoped wider than their own scope.
-- **Org-scope additions are four-eyes** (owner decision): a
+- **Org-scope additions use independent review by default** (see the explicit Individual exception in admin-tree.md): a
   `locker-add-org` declaration lands `pending-approval` and only a
   **master or owner** activates it. Org tools affect every project —
   the blast radius earns the second signature.

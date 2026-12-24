@@ -79,6 +79,44 @@ passphrase (`--key-pass`).
 All of this is free for one person's own projects, commercial work included.
 Licensed client deliveries and portfolio reporting are Pro features.
 
+## Read project with an agent (intake)
+
+For a new folder or an existing project, with or without a brief. It is optional and read-only: the result is
+a draft, never a saved objective, scope, assignment or approval.
+
+1. Dashboard, as owner or master: **Add project** (enter the folder) or a project
+   page, then **Read project with an agent**.
+2. **Preview sources** and read the full text that would be sent.
+3. **Copy for my agent** and paste its answer into **Review draft**, or use
+   **Ask local model**.
+4. Read the draft. Download it, or **Use objective** to fill an empty field that
+   you then save yourself.
+
+From a terminal:
+
+```powershell
+qtr plan intake <folder>                        # print the instructions and excerpts
+qtr plan intake <folder> --reply answer.json    # check an agent's answer
+qtr plan intake <folder> --ask-local            # ask the configured local model
+```
+
+**What is read:** `state/CONTINUE.md`, `DECISIONS.md`, `CHARTER.md`,
+`README.md`, `AGENTS.md`, `SPEC.md`, `package.json` (name, version,
+description and script names) and Markdown files directly in `docs/`. At most
+12 files, the first 2400 characters of each, 24000 in total, plus an excerpt you
+paste. No code is read or run, so the draft knows only what these say; long or
+older decisions may be cut off.
+
+The CLI reads only the folder you name and does not consult the dashboard
+roster. Check the preview before sharing, especially if `docs/` is a separate
+project.
+
+**Privacy:** links, files over 128 KiB, sensitive-looking names and files the
+secret scanner flags are left out. Screening is best effort: read the preview.
+Nothing is sent until you act. A local model needs `QUITTARY_PLAN_BACKEND`
+(a `127.0.0.1`, `[::1]` or `localhost` address) and `QUITTARY_PLAN_MODEL`; that
+service may itself forward data. Nothing is deployed or executed.
+
 ## Context only
 
 For projects with large files, or files you move another way (git, a drive):

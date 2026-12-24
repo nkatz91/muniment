@@ -1,7 +1,7 @@
 // qtr-dash-project.mjs - browser code for one project's page: status, the
 // continuity sheet, project steps, brief editor, files and records.
-/* global $, esc, api, request, clean, load, go, humanize, slugFrom, isOwner, PAGE, NAVSEQ, KEPT,
-   continuityPanel, wireContinuity, refreshContinuity, deliveryPanel, wireDelivery */
+/* global intakePanel, wireIntake, $, esc, api, request, clean, load, go, humanize, slugFrom, isOwner, PAGE, NAVSEQ, KEPT,
+   continuityPanel, wireContinuity, refreshContinuity, deliveryPanel, wireDelivery, progressSummary, projectList, STATUS */
 /* eslint-disable no-global-assign */
 
 export function needsText(needs) {
@@ -183,9 +183,11 @@ export function projectHtml(pid, d) {
     + (p.example ? '<div class="notice plain"><div><b>This is a sample, not customer work.</b> Open Traveler history: the first decision, to use the ticket ID alone, was replaced when a second printer reused a number. An agent that only read the code would not know why.'
       + (isOwner() ? '<div class="row"><button type="button" class="btn small" id="hidesample">Hide sample</button></div>' : '') + '</div></div>' : '')
     + (d.folder_available === false ? '<div class="notice bad" role="alert"><div>The project folder is unavailable on this computer.</div></div>' : verifyNotice(d.verify))
+    + '<div id="project-summary">' + progressSummary(projectList().find((item) => item.project_id === pid), STATUS.queues) + '</div>'
     + (shared ? '<div class="card sheet"><p class="eyebrow">Instruction from the owner</p><p class="nextstep pre">' + esc(shared.text) + '</p><p class="msg">Shared ' + esc(String(shared.at).slice(0, 10)) + '. No other working context is shared with you.</p></div>' : '')
     + (d.continuation ? '<div id="contslot"></div>'
       : '<div class="card sheet"><p class="eyebrow">Next step</p><p class="nextstep">' + esc(next || 'No next step recorded.') + '</p></div>')
+    + (owner && d.folder_available !== false ? intakePanel('existing') : '')
     + stepsHtml(d) + recordsHtml(d);
 }
 
@@ -203,6 +205,7 @@ export async function openProject(pid) {
       delivery: root.querySelector('#delivery [data-dirty]') ? root.querySelector('#delivery') : null,
       file: root.querySelector('#pview [data-dirty]') ? root.querySelector('#pview') : null,
       team: root.querySelector('#teambrief [data-dirty]') ? root.querySelector('#teambrief') : null,
+      intake: root.querySelector('#intake-existing[data-used]'),
     });
   }
   const keep = KEPT.get(pid) || {};
@@ -223,6 +226,7 @@ export async function openProject(pid) {
   if (keep.delivery && $('delivery')) $('delivery').replaceWith(keep.delivery);
   if (keep.file) $('pview').replaceWith(keep.file);
   if (keep.team && $('teambrief')) $('teambrief').replaceWith(keep.team);
+  if (keep.intake && $('intake-existing')) $('intake-existing').replaceWith(keep.intake);
   root.querySelectorAll(':scope > details').forEach((x, i) => { if (unfolded[i]) x.open = true; });
   wireProject(pid, d, keep);
 }
@@ -232,6 +236,7 @@ export function wireProject(pid, d, keep) {
   const seq = NAVSEQ;
   const here = () => PAGE === 'project' && root.dataset.pid === pid;
   const say = (text) => { if (here() && $('pmsg')) $('pmsg').textContent = text || ''; };
+  wireIntake('existing', pid);
   const done = async (r, ok, failed) => {
     if (!ok) { say(r.error || failed); return false; }
     await load(true);

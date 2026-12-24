@@ -75,6 +75,7 @@ export function continuityPanel(c) {
     + '<p class="msg">Signed by default. Anyone with the file can read it unless you encrypt it. Share the passphrase separately; it cannot be recovered. This protects your own working record. Client deliveries can optionally be sealed to a recipient key.</p>'
     + '<div id="tlockbox" hidden><label for="tlock">Transfer passphrase (12 or more characters, not your key passphrase)</label><input id="tlock" type="password" autocomplete="new-password">'
     + '<label for="tlock2">Repeat the transfer passphrase</label><input id="tlock2" type="password" autocomplete="new-password"></div>'
+    + (typeof STATUS !== 'undefined' && STATUS?.security?.enrolled ? '<label for="travel-code">Fresh authenticator code to create this Traveler</label><input id="travel-code" data-nodirty autocomplete="one-time-code" inputmode="numeric">' : '')
     + '<div class="row"><button type="button" class="btn dark" id="tgo">Create working traveler</button><span id="tmsg" class="msg" role="status"></span></div>'
     + '<div id="tout"></div></details>'
     + '<details><summary>Connect an agent</summary><p class="msg">Optional. In a trusted project, your editor can run <code>qtr hook</code> when a session starts to point the agent at this brief. Adding <code>qtr hook --capture-draft</code> on stop keeps its last reply here as a draft for you to review. Quittary never edits editor settings; see <code>docs/agent-hooks.md</code>.</p></details>'
@@ -167,7 +168,9 @@ export function wireContinuity(pid, continuation) {
     el('tpass').removeAttribute('data-dirty');
     const passphrase = encrypt ? el('tlock').value : undefined;
     for (const field of ['tlock', 'tlock2']) { el(field).value = ''; el(field).removeAttribute('data-dirty'); }
-    const r = await api('/api/admin/travel', { project_id: pid, key_pass: keyPass, context_only: el('tctx').checked, encrypt, traveler_passphrase: passphrase });
+    const action_code = el('travel-code')?.value.trim();
+    if (el('travel-code')) el('travel-code').value = '';
+    const r = await api('/api/admin/travel', { project_id: pid, key_pass: keyPass, context_only: el('tctx').checked, encrypt, traveler_passphrase: passphrase, action_code });
     el('tgo').disabled = false;
     if (!r.bundle_text) { el('tmsg').textContent = r.error || 'failed'; return; }
     el('tmsg').textContent = (r.encrypted ? 'Ready and encrypted.' : 'Ready.') + (r.context_only ? ' Project files are NOT included - transfer them separately.' : '');
@@ -293,6 +296,7 @@ export async function impbundle() {
     + '<p class="eyebrow" style="margin-top:8px">Signer fingerprint</p><p class="mono">' + esc(r.signer_key_id || '?') + '</p></div></div>'
     + (r.requires_pinning ? '<div class="notice"><div>You have not trusted this signer yet. Compare the fingerprint with the sender, then choose their signer .pem above.</div></div>' : '')
     + '<label for="impdir">Restore into a new or empty folder (blank = ./restored)</label><input id="impdir">'
+    + (typeof STATUS !== 'undefined' && STATUS?.security?.enrolled ? '<label for="import-code">Fresh authenticator code to restore into this folder</label><input id="import-code" data-nodirty autocomplete="one-time-code" inputmode="numeric">' : '')
     + '<div class="row"><button type="button" class="btn dark" id="impgo">Fingerprint matches - import</button><span id="impres" class="msg bad" role="alert"></span></div>';
   el('impgo').onclick = async () => {
     const res = el('impres');
@@ -304,6 +308,7 @@ export async function impbundle() {
       if (!pem) { res.textContent = 'choose the signer .pem file first'; return; }
       Object.assign(body, { pin_key_id: r.signer_key_id, pin_pubkey: await pem.text() });
     }
+    if (el('import-code')) { body.action_code = el('import-code').value.trim(); el('import-code').value = ''; }
     confirm.disabled = true;
     const done = await api('/api/admin/import', body);
     confirm.disabled = false;
@@ -326,7 +331,7 @@ export function showImport(done) {
     + '<p class="msg">Files restored ' + esc(rec.files_restored) + ' · audit chain ' + (done.audit_chain_ok ? 'intact' : 'BROKEN') + '</p>'
     + (missing.length ? '<div class="notice"><div>Missing files (' + missing.length + '):<div class="pre mono">' + esc(missing.slice(0, 50).join('\n')) + '</div></div></div>' : '')
     + (tools.length ? '<div class="notice"><div>Missing tools: ' + esc(tools.join(', ')) + '</div></div>' : '')
-    + (done.brief ? '<p class="msg">Agent brief: ' + esc(rec.agent_brief) + '</p><div class="row"><button type="button" class="btn gold" id="impcopy">Copy agent brief</button><span id="impcopymsg" class="msg" role="status"></span></div><textarea id="impfallback" rows="8" readonly hidden></textarea>' : '');
+    + (done.brief ? '<p class="msg">Agent brief: ' + esc(rec.agent_brief) + '</p><div class="row"><button type="button" class="btn gold" id="impcopy">Copy agent brief</button><span id="impcopymsg" class="msg" role="status"></span></div><textarea id="impfallback" aria-label="Imported agent brief to copy" rows="8" readonly hidden></textarea>' : '');
   if (done.brief && !rec.context_only && STATUS.can_enroll) {
     const stage = document.getElementById('impstage');
     if (projectList().some((p) => p.project_id === done.project_id)) {

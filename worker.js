@@ -4,6 +4,7 @@
 // Everything else falls through to static assets.
 
 import { PRO_PRICES } from "./site/catalog.js";
+import { reportEvents, reportingBase } from "./src/qtr-report-events.mjs";
 
 export default {
   async fetch(request, env) {
@@ -17,6 +18,15 @@ export default {
 };
 
 async function route(request, env, url) {
+    // Count accepted POSTs using Cloudflare's existing request analytics.
+    // No application log, KV entry, cookie or request-body parsing.
+    if (url.pathname.startsWith('/api/analytics/')) {
+      const accepted = reportEvents.some((event) => url.href === reportingBase + event)
+        && request.method === 'POST' && request.headers.get('X-Quittary-Wave') === '1'
+        && (!request.body || request.headers.get('content-length') === '0')
+        && !request.headers.has('cookie') && !request.headers.has('authorization');
+      return new Response(null, { status: accepted ? 204 : 400 });
+    }
     if (url.pathname === "/travelers" && ["GET", "HEAD"].includes(request.method)) {
       url.pathname = "/";
       return env.ASSETS.fetch(new Request(url, request));

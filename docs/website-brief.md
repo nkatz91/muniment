@@ -1,4 +1,16 @@
-# Website brief — Quittary marketing + sales site
+# Website brief — Quittary Local
+
+Lead with the working Traveler: keep your goal, decisions and next step
+when a chat ends or you change tools. Let people try a handoff before
+setup. Show what ships now separately from prototypes and planned work.
+Local is free for individual use on your own projects. Support is optional,
+not a license purchase. Preserve existing purchase and recovery paths.
+
+The current site is in `site/`; see `research/traveler-launch.md` for the
+outreach experiment. The earlier brief below is historical, not instructions
+to change the stack, reopen checkout or restore the old prices.
+
+## Archived brief — Quittary marketing + sales site
 
 This file is the single source of truth for the Devin Cloud session that
 builds the product website. Read `SECURITY.md`, `README.md`, and

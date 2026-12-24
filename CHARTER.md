@@ -25,6 +25,16 @@ Form factor: local web dashboard served by a zero-dependency Node server
 (browser UI first; a packaged desktop shell is a possible later wrap, not a
 starting dependency).
 
+## Accessibility by design
+
+Build for independent use, whether or not a law requires it. Include access
+in the standard experience, not as a paid extra. Aim for WCAG 2.2 AA on
+web surfaces, including localhost. Require keyboard and assistive-technology
+paths for essential tasks, plain language, visible focus and alternatives to
+pointer precision, speech, color, motion and biometrics. Allow password managers
+and paste. Test complete workflows with people who use these tools; a clean
+scanner report is not a conformance claim. See [release checks](docs/release.md).
+
 ## Boundaries
 
 - Project root: `C:\Games\vodka-run\Quittary`. All writes stay inside it.

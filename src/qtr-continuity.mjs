@@ -5,9 +5,10 @@
 
 import {
   readFileSync, writeFileSync, renameSync, mkdirSync, existsSync,
-  openSync, writeSync, closeSync, rmSync, realpathSync, lstatSync,
+  openSync, writeSync, closeSync, rmSync, realpathSync, lstatSync, linkSync,
 } from 'node:fs';
 import { join, resolve, relative, isAbsolute, sep } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { SLUG_PATTERN, loadRegistry } from './qtr-identity.mjs';
 import { hashFile } from './qtr-files.mjs';
 
@@ -37,7 +38,7 @@ function list(v, label, each) {
   v.forEach((x) => each(x, label));
 }
 
-function activeDecisions(history) {
+export function activeDecisions(history) {
   const superseded = new Set(history.map((h) => h.supersedes));
   return history.filter((h) => h.decision && !superseded.has(h.id));
 }
@@ -278,6 +279,42 @@ function update(root, projectId, mutate, project = null) {
     const named = registry || (project?.name ? { project: { name: project.name }, tasks: {} } : null);
     writeAtomic(join(dir, 'CONTINUE.md'), localBrief(root, memory, named));
     return memory;
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
+// The first record of a folder that has none: intent and a proposed next step,
+// with no checkpoint. linkSync publishes it whole and never replaces a file.
+export function createBaseline(root, { project_id, objective, constraints, next }) {
+  if (typeof project_id !== 'string' || !SLUG_PATTERN.test(project_id)) fail(`invalid project_id '${project_id}'`);
+  text(objective, 'objective', { required: true });
+  text(next, 'next', { required: true });
+  const record = validateContinuity({
+    schema: CONTINUITY_SCHEMA, project_id, objective, constraints,
+    intent_history: [], history: [], brief: projectBrief({ next_steps: [next] }),
+  }, project_id);
+  const dir = join(root, 'state');
+  const info = lstatSync(dir, { throwIfNoEntry: false });
+  if (info && !info.isDirectory()) fail('state is not a real folder');
+  if (!info) mkdirSync(dir);
+  const path = join(dir, 'continuity.json');
+  const lock = `${path}.writelock`;
+  let fd;
+  try {
+    fd = openSync(lock, 'wx');
+  } catch { fail('locked: a writer is active or a lock was left behind'); }
+  try {
+    try { writeSync(fd, `${process.pid}\n`); } finally { closeSync(fd); }
+    const temp = `${path}.tmp-${randomUUID()}`;
+    const handle = openSync(temp, 'wx', 0o600);
+    try {
+      try { writeFileSync(handle, JSON.stringify(record, null, 2) + '\n', 'utf8'); } finally { closeSync(handle); }
+      linkSync(temp, path);
+    } finally {
+      rmSync(temp, { force: true });
+    }
+    return record;
   } finally {
     rmSync(lock, { force: true });
   }

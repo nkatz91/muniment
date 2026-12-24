@@ -85,6 +85,19 @@ test('self tool needs locker-add; org tool needs locker-add-org and lands pendin
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a model cannot sign off an organization tool as a human reviewer', () => {
+  const { dir, tree, oTok } = setup();
+  try {
+    const t = tree();
+    addUser(t, { user_id: 'agent', kind: 'model', password: APW, clearance: 'master' });
+    saveTree(t, dir);
+    const agent = authenticate(tree(), dir, { user_id: 'agent', password: APW });
+    declareLockerTool(tree(), dir, oTok, { tool_id: 'org-browser', capability: 'browser', org: true });
+    assert.throws(() => decideLockerTool(tree(), dir, agent, { tool_id: 'org-browser', approve: true }), /human master/);
+    assert.equal(tree().locker.tools['org-browser'].status, 'pending-approval');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('master cannot approve their own org declaration - four-eyes', () => {
   const { dir, tree, oTok, wTok, lTok } = setup();
   try {

@@ -228,7 +228,15 @@ test('dashboard: owner-only draft, encrypted travel and in-memory import', async
   assert.equal(preview.requires_pinning, true);
   assert.ok((await bring({ confirmed: true, traveler_passphrase: PASS, ...pin, pin_key_id: '0'.repeat(16) })).error);
   assert.ok(!existsSync(join(org, 'state', 'trusted-keys.json')));
-  const done = await bring({ confirmed: true, traveler_passphrase: PASS, ...pin });
+  const factors = await import('../src/qtr-tree.mjs');
+  const latest = loadTree(org);
+  const enrollment = factors.enroll2fa(latest, 'owner-fake');
+  factors.saveTree(latest, org);
+  assert.ok((await post('/api/admin/travel', { project_id: 'client' }, owner)).error);
+  assert.ok((await bring({ confirmed: true, traveler_passphrase: PASS, ...pin })).error);
+  assert.ok(!existsSync(join(org, 'state', 'trusted-keys.json')));
+  const action_code = factors.totpNow(enrollment.secret);
+  const done = await bring({ confirmed: true, traveler_passphrase: PASS, ...pin, action_code });
   assert.equal(done.staged, true, done.error);
   assert.equal(readFileSync(join(target, 'main.js'), 'utf8'), 'export const m = 1;\n');
   assert.ok(!existsSync(join(org, 'state', 'imports')), 'inbound travelers are never saved');

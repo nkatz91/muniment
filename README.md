@@ -35,14 +35,14 @@ Use a lowercase local username such as `alex` and a password of at least eight
 characters during setup. Two-factor sign-in is optional. Set up once:
 
 ```text
-npx quittary@0.3.0 init
+npx quittary@0.3.1 init
 ```
 
 Then open the dashboard from the same folder. Ctrl+C stops it; to come back
 later, run only this command:
 
 ```text
-npx quittary@0.3.0 serve --open
+npx quittary@0.3.1 serve --open
 ```
 
 In the dashboard, choose **Try an example**, then **Copy agent brief**. Review
@@ -54,14 +54,14 @@ don't initialize it again. To try a separate CLI example in the folder you
 just initialized, stop the dashboard first:
 
 ```text
-npx quittary@0.3.0 intent --objective "Ship the parser" --constraints "no paid APIs"
-npx quittary@0.3.0 checkpoint --summary "Tokenizer passes" --next "Handle nested blocks"
-npx quittary@0.3.0 resume
-npx quittary@0.3.0 travel parser.qtb.json
+npx quittary@0.3.1 intent --objective "Ship the parser" --constraints "no paid APIs"
+npx quittary@0.3.1 checkpoint --summary "Tokenizer passes" --next "Handle nested blocks"
+npx quittary@0.3.1 resume
+npx quittary@0.3.1 travel parser.qtb.json
 ```
 
 From a source checkout, use `node <path-to-this-clone>/qtr.mjs` instead of
-`npx quittary@0.3.0` (shown as `qtr` below).
+`npx quittary@0.3.1` (shown as `qtr` below).
 
 Walkthrough and limits: [docs/continuity.md](docs/continuity.md). The working
 traveler is private: **signed by default, readable by anyone holding it unless
@@ -80,11 +80,28 @@ something just as useful, even when that person was me a week later.
 - **[v0.3.0 · MCP](https://github.com/quittary/quittary/releases/tag/v0.3.0)** — A compatible assistant can read the goal, constraints, decisions, failed attempts and next step for one saved project. [Set up MCP](https://quittary.dev/mcp).
 - **[v0.2.0 · Working Travelers](https://github.com/quittary/quittary/releases/tag/v0.2.0)** — Move your project record between computers, with optional files and encryption.
 
+
 ## Roadmap
 
 - **Prototype:** draft a recovery plan from selected documents for you to review.
 - **Planned:** brainstorming, planning costs and dependencies, and flagging
   changes in scope for human review.
+
+## Connect an assistant with MCP
+
+Give a compatible assistant the saved goal, next step and reasons behind
+past decisions. Start the local stdio server from your **MCP client**, using
+an absolute project folder and Node.js 22+:
+
+```text
+npx --yes quittary@0.3.1 mcp --project /absolute/path/to/project
+```
+
+Use `--intake` instead of `--project` to review screened documents in a
+folder without saved context. Both modes are read-only by default. Your
+client may send the results to its provider. An advisory pause flags a
+possible change of course; it does not stop a process or grant permission.
+[Setup, tools and privacy](https://quittary.dev/mcp).
 
 ## Support and licensing
 
@@ -101,10 +118,17 @@ project identity, a bounded task lifecycle, a structured event log, launched
 threads and a dashboard that answers what is happening, what is blocked, and
 what should happen next.
 
-No cloud account. No background telemetry. No dependencies beyond Node 22+.
+No cloud account. Usage reporting is off by default. No dependencies beyond
+Node 22+.
+[Optional usage reporting](docs/mcp.md#one-wave) can send a single MCP
+resume report or one empty request per supported event until you opt out.
+Neither mode sends project contents. CLI and MCP preferences apply across
+projects for the current operating system account. Dashboard reporting is
+limited to the sole human owner of a single-person workspace.
 Network use happens only when you ask for it: installing, activating or
 re-checking a purchase, publishing an anchor or grant to a registry, hosting a
-client delivery for pickup, and the optional planner backend.
+client delivery for pickup, the optional planner backend or usage reporting you
+explicitly opted in to.
 
 More: [first days](docs/first-days.md) · [editor hooks](docs/agent-hooks.md) ·
 [traveler format](docs/traveler-format.md).
@@ -202,6 +226,7 @@ node qtr.mjs tree grant <id> --cap invite-users --project a -u nate -p <pw>
 node qtr.mjs tree master <id> --acknowledge-master -u nate -p <pw>
 node qtr.mjs tree remove <id> -u nate -p <pw>     # tombstone, audit survives
 node qtr.mjs locker list|declare|request|decide|checkout -u u -p <pw>
+node qtr.mjs locker recommend request.json        # read-only agent/engine match
 node qtr.mjs comment add|moderate|queue ...       # hand-in moderation queue
 node qtr.mjs changelog view|download|retention|sweep -u u -p <pw>
 node qtr.mjs perf report <user>|team -u u -p <pw> # manager-only

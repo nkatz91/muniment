@@ -13,6 +13,14 @@ controls. Requirements, translated:
 
 ## Entities
 
+### Share a project, not a dashboard
+
+Each person signs in separately. Sharing a project adds it to the recipient's
+own view; it does not share the sender's session, private working memory,
+account settings or other projects. A project admin sees their assigned and
+administered projects. The owner and explicitly granted master role retain
+workspace-wide visibility. An invitation never grants analytics consent.
+
 ### The tree
 One admin root owns a forest of projects. `state/tree.json` holds:
 - `admin_id` - the head admin user
@@ -104,8 +112,20 @@ project refuses a second checkout (first-come lock; admin can force).
 ### Power tools locker (interface v2 - governed + materializing)
 Declarations are **owned**: `owner: '<user_id>' | 'org'`. Self-adds need
 `locker-add`; org declarations need `locker-add-org` and land
-`pending-approval` - only master/owner activates them, and the declarant
-cannot self-approve (four-eyes is structural). Taking out needs
+`pending-approval` - only a human master/owner activates them, and the
+declarant cannot self-approve by default.
+
+The local dashboard's **Security** page offers an opt-in Individual
+setting. It permits only the original human owner, with no other master
+or owner, to confirm their own declaration with a fresh authenticator
+code. Removing the owner's two-factor sign-in or adding or promoting
+another privileged user returns the workspace to independent mode; it
+does not switch back by itself. The boundary is partial: tool requests
+are not affected, and the authenticator step covers only dashboard tool
+self-approval, working Traveler creation and confirmed imports. Other
+export tools and the CLI have separate policies.
+
+Taking out needs
 `locker-use` + live project assignment. Requests (`tool-requested` /
 `new-tool-requested`) route to the requesting project's admins; a
 requester never decides their own request.
@@ -128,13 +148,34 @@ project from non-admin eyes. `qtr tree projects` groups by state.
 
 ### Deliverables, run policy, spend (v2)
 The signed scope manifest carries `deliverables[]` - each with
-`requires: {decisions, tools, human_input, depends_on, questions}` -
+`requires: {decisions, tools, human_input, depends_on, questions}` and
+optional assignment metadata `complexity` (`low|medium|high`) plus `skills[]` -
 and `run_policy` (`barrier` | `auto` | `auto-skip`, `skip[]`, and a
 hard-coded `never` list no policy can override). `qtr run` is a bounded
 coordinator pass; `--watch` is the daemon (pass on event-stream change,
 fresh tree per pass, fatal stop when the project leaves active).
 Undeclared deliverables refuse auto modes; undeclared decision names
 and missing recommendations park `indeterminate` - fail closed.
+
+`qtr locker recommend <request.json>` is the first read-only matching pass:
+the caller supplies one deliverable, explicit approved/allowed lists, and a
+non-secret `power-tools/1` inventory of agent/engine skills, complexity
+ceilings, capabilities, exact tool ids, compatibility, availability and
+relative cost tiers. Capabilities such as `shell` are broad abilities; any
+other `requires.tools` entry is an exact tool id satisfied only by the same
+id in `agent.tools`. `compatible_engines` is an explicit per-agent engine-id
+allowlist - when absent or empty the agent is compatible with no engine, even
+if it is cheaper or otherwise adequate. The result carries the deliverable's
+top-level `acceptance` string as its own top-level advisory evidence
+requirement (`null` when omitted), so missing proof is visible rather than
+invented. Unresolved questions, decisions and hard dependencies produce
+`blocked` with `recommendation: null`, exact top-level `holds`, and a
+non-authorizing advisory `candidate`; soft dependencies may remain
+recommended while their hold stays visible. Otherwise it returns an advisory
+pairing, alternatives and rejection reasons, including incompatible pairs.
+It never assigns work, launches or executes a worker, invokes a real model,
+claims real model execution, or treats owner-declared metadata as measured
+performance.
 
 Spend is a per-project ledger (`state/spend.json`, travels with the
 traveler): three currencies - money (`currency`), tool-use units,

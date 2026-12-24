@@ -725,13 +725,14 @@ export function importBundleText(text, targetRoot, {
   // the pinning store written moments ago and self-authorize future
   // bundles.
   const FORBIDDEN_SEGMENT = new Set(['state', '.git', 'node_modules']);
+  const SETTINGS_SEGMENT = /^(?:mcp-resume-once-v1|usage-ongoing-v1|usage-last-v1-.*)$/i;
   const resolvedTarget = resolve(targetRoot);
   const manifest = (body.sections.files && body.sections.files.files) || {};
   const prepared = [], bad = [];
   if (contents) {
     for (const [rel, entry] of Object.entries(contents)) {
       const segments = String(rel).split(/[\\/]/).filter(Boolean);
-      if (!segments.length || segments.some((s) => FORBIDDEN_SEGMENT.has(s.toLowerCase()))) {
+      if (!segments.length || segments.some((s) => FORBIDDEN_SEGMENT.has(s.toLowerCase()) || SETTINGS_SEGMENT.test(s))) {
         bad.push(`${rel}: forbidden target path`); continue;
       }
       if (!entry || typeof entry.b64 !== 'string' || typeof entry.sha256 !== 'string') {

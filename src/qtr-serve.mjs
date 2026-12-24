@@ -4,9 +4,10 @@
 // (users, checkout, intent, enroll) mutate tree/audit state.
 
 import { createServer } from 'node:http';
+import { createInterface } from 'node:readline';
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, realpathSync, mkdirSync, statSync } from 'node:fs';
-import { join, sep, resolve, dirname, basename } from 'node:path';
+import { readFileSync, writeFileSync, existsSync, realpathSync, mkdirSync, statSync, lstatSync } from 'node:fs';
+import { join, sep, resolve, dirname, basename, isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
 import { loadProject, statusView } from './qtr-coordinator.mjs';
 import { loadLauncher, masterView } from './qtr-launcher.mjs';
@@ -14,8 +15,8 @@ import { verifyAudit, readAudit, appendAudit } from './qtr-audit.mjs';
 import { summarizeMetrics } from './qtr-metrics.mjs';
 import { replay } from './qtr-events.mjs';
 import {
-  loadTree, saveTree, addUser, authenticate, verifySession,
-  registerTreeProject, assignProject, checkout, checkin, lockUser,
+  loadTree, saveTree, addUser, dashboardLogin, verifySession,
+  registerTreeProject, assignProject, checkout, checkin, lockUser, ownerRecovery, withAccountLock,
   isTop, isAdminFor, canDo, roster,
   setProjectBrief, markDeliverable, grantMaster, MASTER_WARNING, setLifecycle,
 } from './qtr-tree.mjs';
@@ -23,12 +24,14 @@ import { pinSignerKey, exportBundle, scanForSecrets, importBundleText } from './
 import { lockTraveler } from './qtr-travel-lock.mjs';
 import { readDraft, consumeDraft } from './qtr-hook.mjs';
 import { createExample } from './qtr-example.mjs';
-import { lockerOf, declareLockerTool, decideLockerTool } from './qtr-locker-gov.mjs';
+import { prepareIntake, intakeMessage, askLocal, reviewIntake } from './qtr-intake.mjs';
+import { INTAKE_CLIENT } from './qtr-dash-intake.mjs';
+import { lockerOf, declareLockerTool, decideLockerTool, individualOwner } from './qtr-locker-gov.mjs';
 import { moderationQueue } from './qtr-comments.mjs';
 import { listScopeRequests } from './qtr-scopecr.mjs';
 import { spendReport, setBudget, recordSpend } from './qtr-spend.mjs';
 import { subscriptionStatus, reverifySubscription, activatePurchase, maskSerial, issueGrant } from './qtr-license.mjs';
-import { loadLicensorKeys } from './qtr-scope.mjs';
+import { loadLicensorKeys, verifyManifest } from './qtr-scope.mjs';
 import { loadRegistry, saveRegistry } from './qtr-identity.mjs';
 import { readContinuity, saveIntent, checkpoint, syncBrief, nextStep, localBrief, samePath } from './qtr-continuity.mjs';
 import { DASH_CLIENT } from './qtr-dash-continuity.mjs';
@@ -36,6 +39,9 @@ import { DASH_STYLE } from './qtr-dash-style.mjs';
 import { ICONS, ART, SIGNIN_HTML, SHELL_HTML, WORKSPACE_CLIENT } from './qtr-dash-workspace.mjs';
 import { PROJECT_CLIENT } from './qtr-dash-project.mjs';
 import { MANAGE_CLIENT } from './qtr-dash-manage.mjs';
+import { dashboardSecurity } from './qtr-dashboard-security.mjs';
+import { SECURITY_CLIENT } from './qtr-dash-security.mjs';
+import { reportEvent } from './qtr-analytics.mjs';
 import { materialGrants } from './qtr-materialize.mjs';
 
 // Admin-panel actions map to capabilities: master/owner hold all caps
@@ -63,12 +69,14 @@ ${SHELL_HTML}
 const ICONS = ${JSON.stringify(ICONS)};
 const ART = ${JSON.stringify(ART)};
 let TOK = sessionStorage.getItem('QTR_tok') || null;
-let STATUS = null, PAGE = null, NAVSEQ = 0, LOADSEQ = 0, LOADING = 0, COPYSEQ = 0, FORCE = false, SHOWN = null, RETURN = null;
+let STATUS = null, PAGE = null, NAVSEQ = 0, LOADSEQ = 0, LOADING = 0, FORCE = false, SHOWN = null, RETURN = null;
 const KEPT = new Map();
 ${WORKSPACE_CLIENT}
+${SECURITY_CLIENT}
 ${PROJECT_CLIENT}
 ${MANAGE_CLIENT}
 ${DASH_CLIENT}
+${INTAKE_CLIENT}
 boot();
 </script>
 </body></html>`;
@@ -109,7 +117,7 @@ function buildQueues(root, tree, token, user) {
   // Org-wide roster (seats, lockouts, tombstones, cap status) is admin
   // information - a viewer sees queues they're entitled to, never the
   // whole org's headcount.
-  const q = { roster: isAdminish(user) ? roster(tree, root) : null,
+  const q = { roster: isTop(user) ? roster(tree, root) : null,
             subscription: subscriptionStatus(root) };
   try {
     q.moderation_pending = moderationQueue(tree, root, token).map((c) => ({
@@ -159,9 +167,9 @@ function buildQueues(root, tree, token, user) {
 // /api/audit. Read-only - actions stay on the CLI where the ceremony lives.
 function buildOperatorView(root, tree, user, s, queues, verified) {
   const v = { alerts: [], activity: null, access: null, locker: null, is_top: isTop(user) };
-  const adminish = isAdminish(user);
-  if (!s.audit_ok) v.alerts.push({ level: 'bad', text: `audit chain BROKEN at seq ${s.first_bad}` });
-  if (s.dropped > 0) v.alerts.push({ level: 'warn', text: `${s.dropped} event(s) dropped by log cap` });
+  const org = isTop(user);
+  if (org && !s.audit_ok) v.alerts.push({ level: 'bad', text: `audit chain BROKEN at seq ${s.first_bad}` });
+  if (org && s.dropped > 0) v.alerts.push({ level: 'warn', text: `${s.dropped} event(s) dropped by log cap` });
   const suspect = s.projects.reduce((n, p) => n + (p.threads.suspect || 0), 0);
   if (suspect) v.alerts.push({ level: 'bad', text: `${suspect} suspect thread(s) open` });
   if (queues) {
@@ -174,9 +182,9 @@ function buildOperatorView(root, tree, user, s, queues, verified) {
     if (queues.tool_requests) v.alerts.push(...queues.tool_requests.map((r) => ({ level: 'warn', text: `tool request ${r.request_id} pending on '${r.project_id}'` })));
     if (queues.pending_org_tools) v.alerts.push(...queues.pending_org_tools.map((t) => ({ level: 'warn', text: `org tool '${t.tool_id}' awaiting approval` })));
   }
-  const locked = Object.values(tree.users).filter((u) => u.status === 'locked');
-  if (locked.length) v.alerts.push({ level: 'warn', text: `${locked.length} user(s) locked: ${locked.map((u) => u.user_id).join(', ')}` });
-  if (adminish) {
+  if (org) {
+    const locked = Object.values(tree.users).filter((u) => u.status === 'locked');
+    if (locked.length) v.alerts.push({ level: 'warn', text: `${locked.length} user(s) locked: ${locked.map((u) => u.user_id).join(', ')}` });
     const now = Date.now();
     // Context-trust alerts: drifted manifests and stale checkpoints are
     // "lost context wearing the costume of saved context" - surface them.
@@ -223,10 +231,9 @@ function buildOperatorView(root, tree, user, s, queues, verified) {
   return v;
 }
 
-// Project entitlement: org admins see everything; everyone else sees only
-// projects they're assigned to (project admins included).
+// Project administrators only see their own scope and explicit assignments.
 function entitledTo(user, pid) {
-  return isAdminish(user) || isAdminFor(user, pid) || (user.assigned || []).includes(pid);
+  return isAdminFor(user, pid) || (user.assigned || []).includes(pid);
 }
 
 // Effective content tier: clearance-derived base, raised by any per-user
@@ -285,16 +292,65 @@ function latestCheckpointAt(p) {
   catch { return null; }
 }
 
+// Latest task movement and what waits on a person: names only, never notes.
+function taskSignals(registry, root) {
+  const attention = [];
+  let task_at = null;
+  for (const t of Object.values(registry?.tasks || {})) {
+    const at = (Array.isArray(t.history) && t.history.at(-1)?.ts) || t.created_at;
+    if (typeof at === 'string' && Number.isFinite(Date.parse(at)) && (!task_at || Date.parse(at) > Date.parse(task_at))) task_at = at;
+    if (['completed', 'failed'].includes(t.status)) continue;
+    const reason = t.reeval_pending ? 'Scope review' : t.status === 'decision' ? 'Decision needed' : t.status === 'review' ? 'Review needed' : '';
+    if (reason) attention.push(`${reason}: ${t.name || t.task_id}`);
+  }
+  if (registry) attention.push(...humanSteps(registry, root));
+  return { task_at, attention };
+}
+
+// Ready human steps of the signed route. A step behind an unfinished hard
+// prerequisite is not actionable yet. Reads only the public scope and key.
+function humanSteps(registry, root) {
+  const pid = registry.project.project_id;
+  const state = join(root, 'state');
+  const keys = join(state, 'keys');
+  const plain = (path) => {
+    const info = lstatSync(path, { throwIfNoEntry: false });
+    return info?.isFile() && info.size <= 1024 * 1024 ? readFileSync(path, 'utf8') : null;
+  };
+  try {
+    if (![state, keys].every((dir) => lstatSync(dir, { throwIfNoEntry: false })?.isDirectory())) return [];
+    const scope = plain(join(state, 'scope.json'));
+    const pub = plain(join(keys, `${pid}.ed25519.pub`));
+    if (!scope || !pub) return [];
+    const signed = JSON.parse(scope);
+    if (signed.manifest?.project_id !== pid || !verifyManifest(signed, pub).ok) return [];
+    const task = (id) => (Object.hasOwn(registry.tasks, id) ? registry.tasks[id] : null);
+    return (signed.manifest.deliverables || []).filter((d) => {
+      const t = task(d.id);
+      return d.requires?.human_input === true && !(t && (t.status !== 'pending' || t.reeval_pending))
+        && !(d.requires.depends_on || []).some((dep) => dep.strength === 'hard' && task(dep.id)?.status !== 'completed');
+    }).map((d) => `Human input: ${d.name}`);
+  } catch { return []; } // An unreadable scope must not erase the checkpoint.
+}
+
 // Home needs the viewer's own projects, plus where each one left off for
 // those allowed to read its memory. Never the memory itself or its location.
 function shapeForViewer(s, tree, user) {
   s.viewer_id = user.user_id;
+  s.security = {
+    human: user.kind === 'human', enrolled: !!user.two_factor,
+    owner: user.kind === 'human' && user.clearance === 'owner' && tree.admin_id === user.user_id,
+    eligible: individualOwner(tree, user), mode: tree.locker?.approval_mode === 'individual' ? 'individual' : 'independent',
+  };
   s.can_enroll = canDo(user, 'create-project');
   const mine = (id) => Object.hasOwn(tree.projects, id) && entitledTo(user, id);
   s.tree.projects = s.tree.projects.filter((p) => entitledTo(user, p.project_id));
-  s.projects = s.projects.filter((p) => isAdminish(user) || mine(p.project_id));
-  s.threads = s.threads.filter((t) => isAdminish(user) || mine(t.project_id));
-  if (!isAdminish(user)) s.tree.users = s.tree.users.filter((u) => u.user_id === user.user_id);
+  s.projects = s.projects.filter((p) => isTop(user) || mine(p.project_id));
+  s.threads = s.threads.filter((t) => isTop(user) || mine(t.project_id));
+  if (!isTop(user)) {
+    s.tree.users = s.tree.users.filter((u) => u.user_id === user.user_id);
+    for (const key of ['audit_ok', 'audit_checked', 'first_bad', 'metrics_total', 'dropped']) delete s[key];
+  }
   for (const item of s.tree.projects) {
     const p = tree.projects[item.project_id];
     item.lifecycle = p.lifecycle;
@@ -303,12 +359,13 @@ function shapeForViewer(s, tree, user) {
     if (!existsSync(p.canonical_root)) item.unavailable = true;
     if (!ownsContext(user, p.project_id)) continue;
     try {
-      const { projectRoot } = enrolledProject(tree, p.project_id);
+      const { projectRoot, registry } = enrolledProject(tree, p.project_id);
       const memory = readContinuity(projectRoot, p.project_id, p);
       const recent = memory.history.at(-1);
       item.resume = {
         next: nextStep(memory), summary: recent?.summary || '', at: recent?.at || null,
         blocker: recent?.blocker || '', has_brief: !!(memory.objective || recent),
+        ...taskSignals(registry, projectRoot),
       };
     } catch { item.unavailable = true; }
   }
@@ -316,6 +373,12 @@ function shapeForViewer(s, tree, user) {
 
 // Full working memory is for the owner/master who administers the project.
 const ownsContext = (user, pid) => isTop(user) && isAdminFor(user, pid);
+
+// Reporting follows the computer account, so only a one-person dashboard reports.
+export function soloReportingOwner(tree, user) {
+  return user?.kind === 'human' && user.status === 'active' && user.clearance === 'owner' && tree.admin_id === user.user_id
+    && Object.values(tree.users).every((u) => u.kind === 'model' || u.user_id === user.user_id);
+}
 
 const maskPurchase = (e) => (String(e.action).startsWith('purchase-') ? { ...e, target: maskSerial(e.target) } : e);
 
@@ -340,21 +403,26 @@ function continuationOf(tree, pid) {
   } catch (e) { return { error: e.message }; }
 }
 
-async function readBody(req) {
+async function readBody(req, limit = Infinity) {
   const chunks = [];
-  for await (const c of req) chunks.push(c);
+  let size = 0;
+  // An oversized body is drained, not kept, so the refusal still reaches the client.
+  for await (const c of req) if ((size += c.length) <= limit) chunks.push(c);
+  if (size > limit) throw new Error('request too large');
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); }
   catch { return {}; }
 }
 
-export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
+export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = null, onUsage = reportEvent } = {}) {
   // Optional API token: set QUITTARY_DASH_TOKEN to require the x-qtr-token
   // header on every request. Header-only: query-string tokens leak into
   // browser history and proxy logs. Off by default for single-user
   // localhost use; on for any shared-account machine.
   const token = process.env.QUITTARY_DASH_TOKEN || null;
+  const localRecovery = host === '127.0.0.1' ? recovery : null;
   // Auth throttling: per-user failure counting with a lockout window.
   // localhost-only doesn't mean trusted - any local process can POST.
+  const security = dashboardSecurity(root);
   const authFails = new Map(); // user_id -> {count, lockedUntil}
   const verified = new Map(); // project_id -> last manifest check
   const AUTH_MAX_FAILS = 5, AUTH_LOCK_MS = 60_000;
@@ -366,6 +434,26 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
         return;
       }
     }
+    if (url.pathname === '/api/owner-recovery') {
+      res.setHeader('content-type', 'application/json');
+      res.setHeader('cache-control', 'no-store');
+      const authority = '127.0.0.1:' + server.address().port;
+      if (!localRecovery || req.method !== 'POST' || req.socket.remoteAddress !== '127.0.0.1'
+          || req.headers.host !== authority || req.headers.origin !== 'http://' + authority
+          || req.headers['content-type'] !== 'application/json') {
+        res.writeHead(403); res.end(JSON.stringify({ error: 'Use the local Quittary window to recover this workspace.' }));
+        return;
+      }
+      readBody(req, 4096).then((body) => {
+        const id = localRecovery.redeem(body.code, body.password);
+        if (!id) { res.writeHead(400); res.end(JSON.stringify({ error: 'Invalid or expired code. Type recover in the dashboard terminal for a new one.' })); return; }
+        authFails.delete(id);
+        res.end(JSON.stringify({ user_id: id }));
+      }).catch(() => {
+        res.writeHead(400); res.end(JSON.stringify({ error: 'Could not confirm the reset. Check the workspace and try signing in.' }));
+      });
+      return;
+    }
     // --- admin/auth surface -------------------------------------------------
     // Write endpoints require a session token (x-qtr-session header).
     // Admin-only endpoints additionally require clearance 'admin'.
@@ -373,10 +461,19 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
         || url.pathname === '/api/checkout' || url.pathname === '/api/checkin'
         || url.pathname === '/api/deliverable' || url.pathname === '/api/file-write') {
       res.setHeader('content-type', 'application/json');
+      let completedEvent;
       const handle = async () => {
-        const body = await readBody(req);
+        if (url.pathname === '/api/admin/security') {
+          res.setHeader('cache-control', 'no-store');
+          const authority = '127.0.0.1:' + server.address().port;
+          if (req.method !== 'POST' || host !== '127.0.0.1' || req.headers.host !== authority
+              || req.headers.origin !== 'http://' + authority || req.headers['content-type'] !== 'application/json')
+            return { error: 'Open the local dashboard at its 127.0.0.1 address.' };
+        }
+        const body = await readBody(req, url.pathname === '/api/admin/intake' ? 128 * 1024 : url.pathname === '/api/admin/security' ? 4096 : Infinity);
         const tree = loadTree(root);
         const session = () => verifySession(tree, req.headers['x-qtr-session']);
+        const account = (operation) => withAccountLock(root, req.headers['x-qtr-session'], operation);
         switch (url.pathname) {
           case '/api/auth': {
             const key = String(body.user_id || '?');
@@ -384,18 +481,22 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
             if (rec && rec.lockedUntil > Date.now())
               return { error: 'too many attempts - try again later' };
             try {
-              const tok = authenticate(tree, root, { user_id: body.user_id, password: body.password, second_factor: body.second_factor });
+              const tok = dashboardLogin(root, { user_id: body.user_id, password: body.password, second_factor: body.second_factor });
               authFails.delete(key);
               return { token: tok };
             } catch (e) {
+              if (e.code === 'EEXIST' || e.message.startsWith('qtr-tree: locked:'))
+                return { error: 'Workspace busy. Try signing in again in a moment.' };
               const n = (rec ? rec.count : 0) + 1;
               authFails.set(key, { count: n, lockedUntil: n >= AUTH_MAX_FAILS ? Date.now() + AUTH_LOCK_MS : 0 });
               throw e;
             }
           }
+          case '/api/admin/security':
+            return account((fresh, actor) => security.update(fresh, actor, req.headers['x-qtr-session'], body));
           case '/api/admin/users': {
             const { user } = session();
-            if (!isAdminish(user)) return { error: 'admin required' };
+            if (!isTop(user)) return { error: 'owner or master access required' };
             return treeStatus(root);
           }
           case '/api/admin/add-user': {
@@ -412,8 +513,9 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
           }
           case '/api/admin/grant-master': {
             // The acknowledge gate is server-side, not a UI checkbox.
-            return grantMaster(tree, root, req.headers['x-qtr-session'], {
+            const promoted = grantMaster(tree, root, req.headers['x-qtr-session'], {
               user_id: body.user_id, acknowledge_master: body.acknowledge === true });
+            return { user_id: promoted.user_id, clearance: promoted.clearance };
           }
           case '/api/admin/continuity': {
             const { user } = session();
@@ -427,6 +529,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
             let warning;
             try { syncBrief(projectRoot, p); } catch (e) { warning = `project brief not refreshed: ${e.message}`; }
             appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: `continuity-${body.kind}`, target: pid, signingKey: loadProjectSigningKey(root) });
+            if (body.kind === 'checkpoint' && soloReportingOwner(tree, user)) completedEvent = 'checkpoint-saved';
             return { ok: true, warning };
           }
           case '/api/admin/example': {
@@ -492,11 +595,16 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
             const passphrase = body.encrypt === true ? body.traveler_passphrase : null;
             if (body.encrypt === true && (typeof passphrase !== 'string' || passphrase.length < 12))
               return { error: 'the transfer passphrase needs at least 12 characters' };
+            account((fresh, actor) => {
+              if (actor.clearance !== user.clearance || actor.user_id !== user.user_id) throw new Error('Account changed; please retry.');
+              security.traveler(fresh, actor, body.action_code);
+            });
             // Returned in the response only: /api/download serves any session.
             const { text, bundle, findings } = exportBundle(projectRoot, {
               working: true, project: p, enrolledRoots, keyPass: body.key_pass || undefined, contextOnly });
             if (findings.length) return { error: `refusing to export: ${findings.join('; ')}` };
             appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: 'traveler-created', target: pid, signingKey: loadProjectSigningKey(root) });
+            if (soloReportingOwner(tree, user)) completedEvent = 'traveler-created';
             return {
               bundle_text: passphrase ? lockTraveler(text, passphrase) : text, encrypted: !!passphrase,
               signer_pub: bundle.signer.public_pem, key_id: bundle.signer.key_id, context_only: contextOnly,
@@ -552,6 +660,10 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
             if (preview.working && !isTop(user)) return { error: 'owner or master access required to open a working traveler' };
             let r = preview;
             if (body.confirmed === true) {
+              account((fresh, actor) => {
+                if (actor.clearance !== user.clearance || actor.user_id !== user.user_id) throw new Error('Account changed; please retry.');
+                security.traveler(fresh, actor, body.action_code);
+              });
               // Trust is written only for the signer of a traveler that opened and verified.
               if (body.pin_key_id && body.pin_pubkey) {
                 if (preview.signer_key_id !== body.pin_key_id)
@@ -563,6 +675,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
             if (r.staged && r.recovery.agent_brief)
               r.brief = readFileSync(join(r.target, 'state', 'CONTINUE.md'), 'utf8');
             appendAudit(join(root, 'state', 'audit.jsonl'), { actor: user.user_id, action: r.staged ? 'bundle-imported' : 'bundle-staged', target: r.project_id || 'inbound', signingKey: loadProjectSigningKey(root) });
+            if (r.staged && r.recovery.agent_brief && r.audit_chain_ok && soloReportingOwner(tree, user)) completedEvent = 'traveler-restored';
             return r;
           }
           case '/api/admin/ship': {
@@ -669,7 +782,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
             const g = adminGate(user, 'remove-users'); if (g) return { error: g };
             const r = lockUser(tree, body.user_id, body.locked !== false);
             saveTree(tree, root);
-            return r;
+            return { user_id: r.user_id, status: r.status };
           }
           case '/api/admin/assign': {
             return assignProject(tree, root, req.headers['x-qtr-session'], body);
@@ -707,8 +820,12 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
             return { ok: true, at: r.at };
           }
           case '/api/admin/locker-decide': {
-            return decideLockerTool(tree, root, req.headers['x-qtr-session'], {
-              tool_id: body.tool_id, approve: body.approve === true, reason: body.reason || '' });
+            return account((fresh, actor) => {
+              const decide = () => decideLockerTool(fresh, root, req.headers['x-qtr-session'], {
+                tool_id: body.tool_id, approve: body.approve === true, reason: body.reason || '',
+                confirm_self: body.confirm_self === true, action_code: body.action_code });
+              return body.confirm_self === true ? security.limited(actor, decide) : decide();
+            });
           }
           case '/api/admin/intent': {
             const { user } = session();
@@ -719,8 +836,50 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
           }
           case '/api/admin/discover': {
             const { user } = session();
-            if (!isAdminish(user)) return { error: 'admin required' };
+            if (!isTop(user)) return { error: 'owner or master access required' };
             return discover(body.path || '');
+          }
+          case '/api/admin/intake': {
+            // Read-only: previews documents and checks a reply. Writes nothing.
+            res.setHeader('Cache-Control', 'no-store');
+            if (req.method !== 'POST') return { error: 'POST required' };
+            const { user } = session();
+            if (!isTop(user)) return { error: 'owner or master access required' };
+            const allowed = ['action', 'project_id', 'path', 'extra', 'fingerprint', 'reply'];
+            if (!body || Object.keys(body).some((k) => !allowed.includes(k))) return { error: 'unexpected field in request' };
+            if (!['preview', 'ask', 'review'].includes(body.action)) return { error: 'action must be preview, ask or review' };
+            if ((body.project_id === undefined) === (body.path === undefined)) return { error: 'choose either a project or a folder' };
+            let pid = body.project_id;
+            let dir;
+            if (pid === undefined) {
+              const g = adminGate(user, 'create-project'); if (g) return { error: g };
+              // No network shares or device paths, before anything touches them.
+              const local = (p) => typeof p === 'string' && isAbsolute(p) && !/^[\\/]{2}/.test(p);
+              if (!local(body.path)) return { error: 'enter the full path of a folder on this computer' };
+              if (!existsSync(body.path)) return { error: 'that folder does not exist on this computer' };
+              dir = realpathSync(body.path);
+              if (!local(dir)) return { error: 'enter the full path of a folder on this computer' };
+              pid = Object.values(tree.projects).find((x) => samePath(x.canonical_root, dir))?.project_id;
+            }
+            let excludeRoots = Object.values(tree.projects).map((x) => x.canonical_root);
+            if (pid !== undefined) {
+              if (typeof pid !== 'string' || !ownsContext(user, pid)) return { error: 'owner or master access required' };
+              ({ projectRoot: dir, enrolledRoots: excludeRoots } = enrolledProject(tree, pid));
+            }
+            const snapshot = () => prepareIntake(dir, { extra: body.extra, excludeRoots });
+            const packet = snapshot();
+            if (body.action === 'preview') {
+              return { sources: packet.sources, fingerprint: packet.fingerprint, omitted: packet.omitted,
+                local_model: packet.local_model, message: intakeMessage(packet) };
+            }
+            const changed = { error: 'the sources changed - preview again' };
+            if (body.fingerprint !== packet.fingerprint) return changed;
+            const draft = body.action === 'ask' ? await askLocal(packet) : reviewIntake(packet, body.reply);
+            // The model may take a while: the session and the sources must still hold.
+            if (!isTop(verifySession(loadTree(root), req.headers['x-qtr-session']).user))
+              return { error: 'owner or master access required' };
+            if (snapshot().fingerprint !== packet.fingerprint) return changed;
+            return { draft };
           }
           case '/api/admin/enroll': {
             const { user } = session();
@@ -796,7 +955,10 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
         }
       };
       handle()
-        .then((r) => res.end(JSON.stringify(r)))
+        .then((r) => {
+          res.end(JSON.stringify(r));
+          if (completedEvent && !r.error) onUsage(completedEvent);
+        })
         .catch((e) => { res.writeHead(400); res.end(JSON.stringify({ error: e.message })); });
       return;
     }
@@ -816,14 +978,18 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
         const s = buildStatus(root);
         s.viewer_clearance = user.clearance;
         const orgProject = loadProject(root).registry.project.project_id;
-        if (!isAdminish(user) && !(Object.hasOwn(tree.projects, orgProject) && entitledTo(user, orgProject))) {
+        if (!isTop(user) && !(Object.hasOwn(tree.projects, orgProject) && entitledTo(user, orgProject))) {
           s.tasks = [];
           s.lines = [];
           s.next = '';
         }
         shapeForViewer(s, tree, user);
         s.queues = buildQueues(root, tree, req.headers['x-qtr-session'], user);
-        if (!isAdminish(user)) s.queues.spend = s.queues.spend.filter((x) => entitledTo(user, x.project_id));
+        if (!isTop(user)) {
+          for (const key of ['spend', 'moderation_pending', 'scope_pending', 'tool_requests']) {
+            if (Array.isArray(s.queues[key])) s.queues[key] = s.queues[key].filter((item) => entitledTo(user, item.project_id));
+          }
+        }
         const plan = s.queues.subscription;
         s.queues.subscription = isTop(user) ? { ...plan, serial: maskSerial(plan.serial) } : null;
         s.operator = buildOperatorView(root, tree, user, s, s.queues, verified);
@@ -872,12 +1038,12 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
             // A check-in note is the owner's working context.
             last_checkpoint: (ownsContext(user, pid) && p.last_checkpoint) || null,
             require_2fa: !!p.require_2fa,
-            canonical_root: isAdminish(user) ? p.canonical_root : null,
+            canonical_root: isAdminFor(user, pid) ? p.canonical_root : null,
           },
           verify,
           folder_available: existsSync(p.canonical_root),
           can_checkout: !p.checked_out_by, can_checkin: myCheckout,
-          can_brief: isAdminFor(user, pid), is_admin: isAdminish(user),
+          can_brief: isAdminFor(user, pid), is_admin: isAdminFor(user, pid),
           can_edit: myCheckout || isAdminFor(user, pid),
           tasks: Object.values(registry.tasks).filter((t) => t.project_id === pid)
             .map((t) => ({ task_id: t.task_id, name: t.name, status: t.status })),
@@ -927,7 +1093,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1' } = {}) {
     }
     if (url.pathname === '/') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(HTML);
+      res.end(localRecovery ? HTML.replace('id="forgot" hidden', 'id="forgot"') : HTML);
     } else if (url.pathname === '/api/download' && req.method === 'GET') {
       // Export downloads: session-gated, confined to state/exports.
       const t2 = loadTree(root);
@@ -974,14 +1140,29 @@ if (process.argv[1] && process.argv[1].endsWith('qtr-serve.mjs')) {
   if (host && host !== '127.0.0.1' && !process.env.QUITTARY_DASH_TOKEN)
     console.warn('warning: serving off-localhost without QUITTARY_DASH_TOKEN - set it');
   const launch = process.argv.includes('--open');
-  startServer(root, { port, host }).catch((err) => {
+  const recovery = (!host || host === '127.0.0.1') && process.stdin.isTTY && process.stdout.isTTY
+    ? ownerRecovery(root) : null;
+  startServer(root, { port, host, recovery }).catch((err) => {
     // The launcher needs its own loopback listener, never a different app on the same port.
     if (!launch || (host && host !== '127.0.0.1') || err.code !== 'EADDRINUSE') throw err;
     console.log(`Port ${port ?? 4173} is busy. Opening this workspace on a free local port instead.`);
-    return startServer(root, { port: 0, host: '127.0.0.1' });
+    return startServer(root, { port: 0, host: '127.0.0.1', recovery });
   }).then((s) => {
     const a = s.address();
     console.log(`quittary dashboard: http://${a.address}:${a.port}`);
+    if (recovery) {
+      console.log('Forgot your owner password? Type recover here and press Enter.');
+      const terminal = createInterface({ input: process.stdin, output: process.stdout });
+      terminal.on('line', (line) => {
+        if (line.trim().toLowerCase() !== 'recover') return;
+        try {
+          const code = recovery.issue();
+          console.log(`Owner reset for http://127.0.0.1:${a.port} only. Expires in 5 minutes. Never share this code.\n${code}`);
+        } catch { console.log('No active workspace owner is available for recovery.'); }
+      });
+      terminal.on('SIGINT', () => { terminal.close(); s.close(); });
+      s.once('close', () => terminal.close());
+    }
     if (launch && process.env.QUITTARY_NO_OPEN !== '1' && a.address === '127.0.0.1')
       openBrowser(`http://127.0.0.1:${a.port}`);
   });

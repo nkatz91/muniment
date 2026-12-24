@@ -2,8 +2,11 @@
 // travelers, activity and add-project pages. The markup is built here; the
 // browser functions are inlined by qtr-serve.mjs from their own source, so
 // they use page globals (ICONS, ART, TOK, STATUS, PAGE, NAVSEQ, KEPT).
-/* global ICONS, ART, TOK, STATUS, PAGE, NAVSEQ, KEPT, LOADSEQ, LOADING, FORCE, COPYSEQ, SHOWN, RETURN, openProject, actionLabel, renderManage, renderQueues, copyText */
+/* global wireIntake, ICONS, ART, TOK, STATUS, PAGE, NAVSEQ, KEPT, LOADSEQ, LOADING, FORCE, SHOWN, RETURN, openProject, actionLabel, renderManage, renderQueues, renderSecurity, wireSecurity, clearSecurity */
 /* eslint-disable no-global-assign */
+
+import { intakePanel } from './qtr-dash-intake.mjs';
+import { SECURITY_HTML } from './qtr-dash-security.mjs';
 
 const icon = (paths) => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24">${paths}</svg>`;
 export const ICONS = {
@@ -42,15 +45,53 @@ const fold = (id, title) => `<details class="card"><summary>${title}</summary><d
 export const SIGNIN_HTML = `<div id="signin" class="signin" hidden><main class="signin-box">
 <div class="signin-art"><div class="brand">${LOGO}<span>Quittary</span></div>${ART.replace('id="qDots"', 'id="qDotsSignin"').replace('url(#qDots)', 'url(#qDotsSignin)')}</div>
 <form id="loginform">
+<h1>Sign in</h1>
 <label for="lu">Username</label><input id="lu" autocomplete="username" required>
 <label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required>
 <label for="lf">Authentication code <span class="msg">(only if two-factor is on)</span></label><input id="lf" autocomplete="one-time-code">
 <button type="submit" class="btn gold">Sign in</button>
 <p id="lmsg" class="msg bad" role="alert"></p>
+<p id="loginstatus" class="msg" role="status"></p>
+<button type="button" class="btn" id="forgot" hidden>Forgot password?</button>
 </form>
-<form id="setupbox" hidden><h2 style="margin-top:12px">Set up this folder</h2>
+<div class="feedback-invite">
+<p><b>New here?</b> How was your first experience with Quittary? <b>Returning?</b> What brought you back?</p>
+<button type="button" class="link" data-feedback aria-haspopup="dialog">Share feedback</button>
+</div>
+<form id="ownerreset" hidden autocomplete="off">
+<h1>Reset owner password</h1>
+<p class="msg">Switch to the Quittary Dashboard terminal for this page. Type <b>recover</b> and press Enter. Paste the code below within five minutes. You can request another code if you need more time. Never share it.</p>
+<label for="rcode">One-time reset code</label><input id="rcode" type="password" required autocomplete="off" maxlength="64">
+<label for="rpass">New password</label><input id="rpass" type="password" aria-describedby="resethelp" autocomplete="new-password" minlength="8" maxlength="256" required>
+<label for="rconfirm">Confirm new password</label><input id="rconfirm" type="password" autocomplete="new-password" minlength="8" maxlength="256" required>
+<p id="resethelp" class="msg">Use at least 8 characters. This signs the owner out on all devices. Two-factor authentication stays on if enabled.</p>
+<p id="rmsg" class="msg bad" role="alert"></p>
+<button type="submit" class="btn gold">Reset password</button>
+<button type="button" class="btn" id="cancelreset">Back to sign in</button>
+</form>
+<form id="setupbox" hidden><h1 style="margin-top:12px">Set up this folder</h1>
 <p class="lead">No administrator exists yet. Run <code>qtr init</code> in this workspace from an interactive terminal and complete the administrator prompts, then reload. If you used the installer, restart it.</p></form>
-</main></div>`;
+</main></div>
+<dialog id="feedback" class="feedback-box" aria-labelledby="feedback-title" aria-describedby="feedback-intro" data-nodirty>
+<p class="eyebrow">Quittary &middot; Optional</p>
+<h2 id="feedback-title">How did it go?</h2>
+<p id="feedback-intro">What worked, what got in your way, or what brought you back? If a Traveler helped, we&rsquo;d love to hear how.</p>
+<label for="feedback-note">Your comment (up to 500 characters)</label>
+<textarea id="feedback-note" rows="5" maxlength="500" autofocus autocomplete="off" spellcheck="false" aria-describedby="feedback-privacy"></textarea>
+<p class="msg" id="feedback-privacy">Leave out passwords, codes and private project details. Quittary doesn&rsquo;t save this comment. Closing this box clears it.</p>
+<p>Send feedback to <b>support@quittary.dev</b>. We&rsquo;ll see your email address if you send it. We won&rsquo;t publish your story without permission.</p>
+<div class="row">
+<button type="button" class="btn gold" id="feedback-copy">Copy comment</button>
+<button type="button" class="btn" id="feedback-draft">Draft in default mail app</button>
+</div>
+<p class="msg" id="feedback-status" role="status"></p>
+<p class="msg" id="feedback-webmail">Using webmail? Copy your comment, then paste it into a new draft. These buttons open a new tab with only the address and subject filled in.</p>
+<div class="row">
+<button type="button" class="btn" id="feedback-gmail" aria-describedby="feedback-webmail">Gmail <span aria-hidden="true">&nearr;</span></button>
+<button type="button" class="btn" id="feedback-outlook" aria-describedby="feedback-webmail">Outlook.com <span aria-hidden="true">&nearr;</span></button>
+<button type="button" class="link" id="feedback-close">Close and clear</button>
+</div>
+</dialog>`;
 
 export const SHELL_HTML = `<div id="shell" class="shell" hidden>
 <a class="skip" href="#main">Skip to content</a>
@@ -58,7 +99,7 @@ export const SHELL_HTML = `<div id="shell" class="shell" hidden>
 <div class="brand">${LOGO}<span>Quittary</span></div>
 <button type="button" class="iconbtn menu-toggle" id="menubtn" aria-expanded="false" aria-controls="railnav" aria-label="Menu">${ICONS.menu}</button>
 <div id="railnav">
-<nav aria-label="Workspace">${[['home', 'Home', 'home'], ['projects', 'Projects', 'folder'], ['travelers', 'Travelers', 'ticket'], ['activity', 'Activity', 'clock']].map(navButton).join('')}</nav>
+<nav aria-label="Workspace">${[['home', 'Home', 'home'], ['projects', 'Projects', 'folder'], ['travelers', 'Travelers', 'ticket'], ['activity', 'Activity', 'clock'], ['security', 'Security', 'settings']].map(navButton).join('')}</nav>
 <div class="manage"><button type="button" class="navbtn" id="managebtn" aria-expanded="false" aria-controls="managenav"><span>Manage</span>${ICONS.chevron}</button>
 <nav id="managenav" aria-label="Manage" hidden>${[['usage', 'Usage', 'chart'], ['access', 'People &amp; access', 'people'], ['locker', 'Tools and permissions', 'box'], ['admin', 'Administration', 'settings']].map(navButton).join('')}</nav></div>
 <p class="keyhint"><kbd>Ctrl</kbd> <kbd>K</kbd> find a project</p>
@@ -68,8 +109,9 @@ export const SHELL_HTML = `<div id="shell" class="shell" hidden>
 <main class="workspace" id="main" tabindex="-1">
 <div id="offline" class="notice bad" role="alert" hidden><div></div></div>
 ${view('home', `${head('<span id="today"></span>', 'Your workspace', `<div class="actions"><button type="button" class="btn outline" id="h-open">${ICONS.upload} Open traveler</button><button type="button" class="btn dark" data-add>${ICONS.plus} Add project</button></div>`)}
-<div id="homealerts"></div><div id="hero"></div><p id="heromsg" class="msg" role="status"></p><textarea id="herofallback" rows="8" readonly hidden aria-label="Agent brief to copy"></textarea>
-<div id="recent"></div>`)}
+<div id="homealerts"></div><div id="hero"></div><p id="heromsg" class="msg" role="status"></p>
+<div id="recent"></div>
+<button type="button" class="link" data-feedback aria-haspopup="dialog">Share feedback about Quittary</button>`)}
 ${view('projects', `${head('Everything enrolled', 'Projects', `<div class="actions"><button type="button" class="btn dark" data-add>${ICONS.plus} Add project</button></div>`)}
 <div data-nodirty><label for="psearch">Find a project (Ctrl or Cmd + K). Enter opens the first match.</label><input id="psearch" type="search" autocomplete="off" placeholder="Name, goal or status"></div>
 <p><button type="button" class="link" data-example>Try an example</button> <span id="examplemsg" class="msg bad" role="alert"></span></p>
@@ -84,7 +126,8 @@ ${view('travelers', `${head('Move work between machines', 'Travelers')}
 <div class="card" id="createcard"><h2>Create a traveler</h2><p class="lead">Pick the project. You will review its brief before creating the file.</p>
 <div id="tpick"><div data-nodirty><label for="tproject">Project</label><select id="tproject"></select></div>
 <div class="row"><button type="button" class="btn dark" id="tnext">Continue to project</button></div></div>
-<div id="tempty" hidden><p class="msg">There is no project to pack yet.</p><div class="row"><button type="button" class="btn dark" data-add>Add project</button></div></div></div>`)}
+<div id="tempty" hidden><p class="msg">There is no project to pack yet.</p><div class="row"><button type="button" class="btn dark" data-add>Add project</button></div></div></div>
+<button type="button" class="link" data-feedback aria-haspopup="dialog">Tell us how your Traveler handoff went</button>`)}
 ${view('activity', `${head('Signed audit trail', 'Activity')}
 <div id="allalerts"></div><div class="list" id="activity"></div>
 <div class="section-head"><h2>Records</h2></div>
@@ -98,6 +141,7 @@ ${view('usage', `${head('Plan, people and spend', 'Usage')}<p id="usagemsg" clas
 <textarea id="repfallback" rows="10" readonly hidden aria-label="Portfolio report to copy"></textarea></div>
 <div id="usage"></div>`)}
 ${view('access', `${head('Who is in what', 'People &amp; access')}<div id="access"></div>`)}
+${SECURITY_HTML}
 ${view('locker', `${head('Which tools exist and who holds them', 'Tools and permissions')}
 <form class="card" id="lkform"><h2>Declare a tool</h2><div class="form-grid"><div><label for="lktool">Tool id</label><input id="lktool" placeholder="shell, browser" required></div>
 <div><label for="lkcap">Capability</label><input id="lkcap" placeholder="shell, network-read" required></div></div>
@@ -121,6 +165,7 @@ ${view('add', `${head('Enroll a local folder', 'Add project')}
 <label for="a-name">Name (optional)</label><input id="a-name" maxlength="100" autocomplete="off">
 <label for="a-goal">Objective (optional) - what done looks like</label><input id="a-goal" maxlength="500">
 <div class="row"><button type="submit" class="btn gold">Add project</button><span id="a-msg" class="msg bad" role="alert"></span></div></form>
+${intakePanel('new')}
 <form class="card" id="scanform"><h2>Not sure where it is?</h2><label for="dpath">Folder to scan for projects</label><input id="dpath" required placeholder="C:\\Projects">
 <div class="row"><button type="submit" class="btn">Scan folder</button></div><div id="dresults"></div></form>`)}
 <section id="root" class="view" hidden></section>
@@ -175,6 +220,7 @@ export async function dlFile(f) {
 export function signout() {
   sessionStorage.removeItem('QTR_tok');
   TOK = null;
+  clearSecurity();
   location.reload();
 }
 
@@ -209,66 +255,112 @@ export function title(p) {
 }
 
 export function touched(p) {
-  return (p.resume && p.resume.at) || p.last_checkin_at || p.registered_at || '';
+  return [p.resume?.at, p.resume?.task_at, p.last_checkin_at].filter((t) => Number.isFinite(Date.parse(t))).sort((a, b) => Date.parse(b) - Date.parse(a))[0]
+    || (Number.isFinite(Date.parse(p.registered_at)) ? p.registered_at : '');
 }
 
 export function byRecent(list) {
-  return [...list].sort((a, b) => String(touched(b)).localeCompare(String(touched(a))));
+  return [...list].sort((a, b) => (Date.parse(touched(b)) || 0) - (Date.parse(touched(a)) || 0) || a.project_id.localeCompare(b.project_id));
 }
 
-// The project to continue: latest checkpoint first, then check-in, then newest.
-export function featured() {
-  const open = projectList().filter((p) => !['archived', 'canceled', 'finished'].includes(p.lifecycle));
-  const rank = (p) => (p.resume && p.resume.at ? 2 : p.last_checkin_at ? 1 : 0);
-  // Real work always outranks the sample.
-  return open.sort((a, b) => !!a.example - !!b.example || rank(b) - rank(a) || String(touched(b)).localeCompare(String(touched(a))))[0] || null;
+export function closedProject(p) {
+  return ['archived', 'canceled', 'finished'].includes(p.lifecycle);
 }
 
-export function projectRow(p) {
-  const steps = p.deliverables || [];
-  const done = steps.filter((d) => d.done).length;
+// Only what waits on a person. A recorded blocker alone may not.
+export function cardReasons(p, queues) {
+  if (closedProject(p)) return [];
+  const reasons = [...(p.resume?.attention || [])];
+  for (const [key, label] of [['scope_pending', 'Scope change pending'], ['tool_requests', 'Tool request pending'], ['moderation_pending', 'Comment awaiting review']]) {
+    for (const r of queues?.[key] || []) if (r.project_id === p.project_id) reasons.push(label);
+  }
+  return reasons;
+}
+
+export function boardGroups(list, queues) {
+  const groups = ['Needs your input', 'Other projects', 'Examples', 'Closed projects'].map((label) => ({ label, items: [] }));
+  for (const p of byRecent(list)) {
+    const reasons = cardReasons(p, queues);
+    const i = closedProject(p) ? 3 : p.example ? 2 : reasons.length ? 0 : 1;
+    groups[i].items.push({ p, reasons });
+  }
+  if (!groups[0].items.length) groups[1].label = 'Projects';
+  return groups.filter((g) => g.items.length);
+}
+
+// Share of the checklist that is checked off: every step counts the same, and
+// only a finished list reads 100%. No checklist means unknown, not 0%.
+export function projectProgress(steps) {
+  const total = steps.length;
+  const done = steps.filter((s) => s.done === true).length;
+  const percent = total ? Math.min(done === total ? 100 : 99, Math.round(100 * done / total)) : null;
+  const label = total ? done + ' of ' + total + (total === 1 ? ' step' : ' steps') + ' done' : 'No steps yet';
+  const value = total ? percent + '%' : '&mdash;';
+  const ring = '<span class="completion' + (total ? '' : ' untracked') + '" title="' + label + '">'
+    + '<svg aria-hidden="true" focusable="false" viewBox="0 0 48 48">'
+    + '<circle class="ring-track" cx="24" cy="24" r="21" />'
+    + (done ? '<circle class="ring-value" cx="24" cy="24" r="21" pathLength="100" stroke-dasharray="' + (100 * done / total) + ' 100" transform="rotate(-90 24 24)" />' : '')
+    + '</svg><span' + (total ? '' : ' aria-hidden="true"') + '>' + value + '</span></span>';
+  return { ring, label };
+}
+
+// The whole card opens the project, so it holds no other controls.
+export function projectCard({ p, reasons }) {
+  const progress = projectProgress(p.deliverables || []);
+  const r = p.resume || {};
   const state = p.checked_out_by ? 'Checked out by ' + p.checked_out_by
-    : p.lifecycle && p.lifecycle !== 'active' ? humanize(p.lifecycle) : p.status_line || 'Ready';
-  return '<button type="button" class="prow" data-open="' + esc(p.project_id) + '"><span class="folder">' + ICONS.folder + '</span>'
-    + '<span><b>' + esc(title(p)) + (p.example ? ' <span class="chip">Example</span>' : '') + '</b><small>' + esc(p.description || p.status_line || p.project_id) + '</small></span>'
-    + '<span class="progress"><small>' + (p.unavailable ? '<span class="bad">Folder unavailable</span>' : steps.length ? done + ' of ' + steps.length + ' steps' : esc(state)) + '</small>'
-    + (steps.length ? '<span class="bar"><i style="width:' + Math.round((done / steps.length) * 100) + '%"></i></span>' : '') + '</span>'
-    + '<small class="time">' + esc(ago(touched(p))) + '</small><span class="arrow">' + ICONS.arrow + '</span></button>';
+    : p.lifecycle && p.lifecycle !== 'active' ? humanize(p.lifecycle) : reasons.length ? 'Needs your input' : 'Active';
+  const line = reasons.length ? reasons[0] + (reasons.length > 1 ? ' + ' + (reasons.length - 1) + ' more' : '')
+    : r.blocker ? 'Blocked: ' + r.blocker
+      : r.next || (p.next_steps || [])[0] || p.status_line || p.description || 'No next step recorded';
+  return '<button type="button" class="project-card' + (reasons.length ? ' attention' : '') + '" data-open="' + esc(p.project_id) + '">'
+    + '<span class="card-heading"><span class="card-name"><span class="card-label">' + esc(state) + '</span>'
+    + '<span class="card-title">' + esc(title(p)) + (p.example ? ' <span class="chip">Example</span>' : '') + '</span></span>' + progress.ring + '</span>'
+    + '<span class="card-line">' + esc(line) + '</span>'
+    + (p.unavailable ? '<span class="chip warn">Folder or saved context unavailable</span>' : '')
+    + '<span class="card-steps">' + progress.label + '</span>'
+    + '<span class="card-foot"><span class="time">' + esc(ago(touched(p)) || 'No activity') + '</span><span class="arrow">' + ICONS.arrow + '</span></span></button>';
 }
 
+// The open project keeps its card's ring and lists every reason behind it.
+export function progressSummary(p, queues) {
+  if (!p) return '';
+  const steps = p.deliverables || [];
+  const reasons = cardReasons(p, queues);
+  if (!steps.length && !reasons.length) return '';
+  const progress = projectProgress(steps);
+  const counts = new Map();
+  for (const reason of reasons) counts.set(reason, (counts.get(reason) || 0) + 1);
+  const holds = [...counts].map(([reason, n]) => '<li>' + esc(n > 1 ? reason + ' (' + n + ')' : reason) + '</li>').join('');
+  return '<section class="project-summary' + (reasons.length ? ' attention' : '') + '" aria-label="Project progress">'
+    + '<div class="summary-count">' + progress.ring + '<div><span class="eyebrow">Project steps</span><div>' + progress.label + '</div></div></div>'
+    + (holds ? '<div class="summary-holds"><b>Needs your input</b><ul>' + holds + '</ul></div>' : '')
+    + '</section>';
+}
+
+export function boardHtml(groups) {
+  return groups.map((g) => '<section class="board-group"><div class="section-head"><h2>' + esc(g.label) + '</h2><span class="msg">' + g.items.length + '</span></div>'
+    + '<div class="project-grid">' + g.items.map(projectCard).join('') + '</div></section>').join('');
+}
+
+// Shown only when there is no project card to lead with.
 export function heroHtml() {
-  const p = featured();
+  const all = projectList();
+  if (all.some((p) => !closedProject(p))) return '';
   const art = '<div class="stub">' + ART + '</div>';
-  if (!p && projectList().length) {
+  if (all.length) {
     return '<div class="ticket"><div class="ticket-main"><p class="eyebrow">' + ICONS.ticket + ' All wrapped up</p><h2>No active projects</h2>'
       + '<p class="next">Your finished, canceled and archived projects are still listed under Projects.</p>'
       + '<div class="actions"><button type="button" class="btn gold" data-page="projects">View projects</button></div></div>' + art + '</div>';
   }
-  if (!p) {
-    const can = STATUS.can_enroll || isManager();
-    return '<div class="ticket"><div class="ticket-main"><p class="eyebrow">' + ICONS.ticket + ' No projects yet</p><h2>Pick up where you left off.</h2>'
-      + '<p class="next">A Traveler carries your recorded decisions and next step to another agent or computer.</p>'
-      + (can ? '<div class="actions">' + (STATUS.can_enroll ? '<button type="button" class="btn gold" data-add>Add project</button>' : '')
-        + (isOwner() ? '<button type="button" class="btn outline" data-example>Try an example</button>' : '')
-        + (isManager() ? '<button type="button" class="btn outline" data-page="travelers">Open traveler</button>' : '') + '</div>'
-        : '<p class="label">Ask an owner or administrator to assign you to a project.</p>')
-      + '</div>' + art + '</div>';
-  }
-  const r = p.resume || {};
-  const next = r.next || (p.next_steps || [])[0] || '';
-  const label = next ? 'Next step' : p.status_line ? 'Project status' : 'No next step recorded';
-  const record = !next && isOwner() && !p.unavailable;
-  const when = r.at ? 'Checkpoint ' + ago(r.at) : p.last_checkin_at ? 'Checked in ' + ago(p.last_checkin_at) : '';
-  const cta = r.next ? 'Resume project' : record ? 'Set next step' : 'Open project';
-  return '<div class="ticket"><div class="ticket-main"><p class="eyebrow">' + ICONS.ticket + ' Continue working <span class="when">' + esc(when) + '</span></p>'
-    + '<h2>' + esc(title(p)) + (p.example ? ' <span class="chip">Example</span>' : '') + '</h2>'
-    + '<p class="label">' + label + '</p><p class="next">' + esc(next || p.status_line || p.description || '') + '</p>'
-    + (r.blocker ? '<span class="chip bad">Blocked: ' + esc(r.blocker) + '</span>' : '')
-    + (p.unavailable ? '<span class="chip warn">Folder or saved context unavailable</span>' : '')
-    + '<div class="actions"><button type="button" class="btn gold" data-open="' + esc(p.project_id) + '"' + (record ? ' data-record' : '') + '>' + cta + ' ' + ICONS.arrow + '</button>'
-    + (r.has_brief ? '<button type="button" class="btn outline" data-copy="' + esc(p.project_id) + '">Copy agent brief</button>' : '') + '</div></div>'
-    + art + '</div>'
-    + (r.summary ? '<div class="strip"><span class="eyebrow">Last checkpoint</span><span>' + esc(r.summary) + '</span></div>' : '');
+  const can = STATUS.can_enroll || isManager();
+  return '<div class="ticket"><div class="ticket-main"><p class="eyebrow">' + ICONS.ticket + ' No projects yet</p><h2>Pick up where you left off.</h2>'
+    + '<p class="next">A Traveler carries your recorded decisions and next step to another agent or computer.</p>'
+    + (can ? '<div class="actions">' + (STATUS.can_enroll ? '<button type="button" class="btn gold" data-add>Add project</button>' : '')
+      + (isOwner() ? '<button type="button" class="btn outline" data-example>Try an example</button>' : '')
+      + (isManager() ? '<button type="button" class="btn outline" data-page="travelers">Open traveler</button>' : '') + '</div>'
+      : '<p class="label">Ask an owner or administrator to assign you to a project.</p>')
+    + '</div>' + art + '</div>';
 }
 
 export function alertHtml(a) {
@@ -282,24 +374,20 @@ export function renderHome() {
   paint($('homealerts'), bad.slice(0, 2).map(alertHtml).join('')
     + (rest ? '<p><button type="button" class="link" data-page="activity">' + rest + ' more item' + (rest > 1 ? 's' : '') + ' to review</button></p>' : ''));
   paint($('hero'), heroHtml());
-  const shown = featured()?.project_id || '';
-  if ($('heromsg').dataset.pid && $('heromsg').dataset.pid !== shown) clearCopy();
-  const recent = byRecent(projectList()).slice(0, 4);
-  paint($('recent'), recent.length
-    ? '<div class="section-head"><h2>Recent projects</h2><button type="button" class="link" data-page="projects">View all ' + ICONS.arrow + '</button></div><div class="list">' + recent.map(projectRow).join('') + '</div>'
-    : '');
+  paint($('recent'), boardHtml(boardGroups(projectList().filter((p) => !closedProject(p)), STATUS.queues)));
 }
 
+// In the order the board shows them, so Enter opens the first card.
 export function matches() {
   const q = $('psearch').value.trim().toLowerCase();
-  return byRecent(projectList()).filter((p) => [p.project_id, title(p), p.description, p.status_line].join(' ').toLowerCase().includes(q));
+  const found = projectList().filter((p) => [p.project_id, title(p), p.description, p.status_line].join(' ').toLowerCase().includes(q));
+  return boardGroups(found, STATUS.queues).flatMap((g) => g.items.map((x) => x.p));
 }
 
 export function renderProjects(force) {
-  const all = byRecent(projectList());
-  const shown = matches();
-  paint($('projects'), '<div class="list">' + (shown.map(projectRow).join('')
-    || '<div class="empty">' + (all.length ? 'No project matches that search.' : 'No projects yet.') + '</div>') + '</div>', force);
+  const all = projectList();
+  paint($('projects'), boardHtml(boardGroups(matches(), STATUS.queues))
+    || '<div class="list"><div class="empty">' + (all.length ? 'No project matches that search.' : 'No projects yet.') + '</div></div>', force);
   const known = new Set(all.map((p) => p.project_id));
   const only = (STATUS.projects || []).filter((p) => !known.has(p.project_id));
   paint($('launcheronly'), only.length
@@ -316,7 +404,7 @@ export function renderActivity(force) {
   const none = (t) => '<p class="msg">' + t + '</p>';
   paint($('tasks'), STATUS.tasks.map((t) => '<div class="item"><span class="grow">' + esc(t.name) + '</span><span class="chip' + (t.status === 'completed' ? ' ok' : ['blocked', 'failed'].includes(t.status) ? ' bad' : '') + '">' + esc(t.status) + '</span></div>').join('') || none('No tasks.'), force);
   paint($('threads'), STATUS.threads.map((t) => '<div class="item"><span class="mono grow">' + esc(t.thread_id) + '</span><span>' + esc(t.harness) + '</span><span class="chip">' + esc(t.state) + '</span></div>').join('') || none('No threads.'), force);
-  paint($('integrity'), '<p class="' + (STATUS.audit_ok ? '' : 'bad') + '">Audit chain: ' + (STATUS.audit_ok ? 'intact (' + esc(STATUS.audit_checked) + ' entries)' : 'BROKEN at seq ' + esc(STATUS.first_bad)) + '</p>'
+  paint($('integrity'), STATUS.audit_ok === undefined ? '' : '<p class="' + (STATUS.audit_ok ? '' : 'bad') + '">Audit chain: ' + (STATUS.audit_ok ? 'intact (' + esc(STATUS.audit_checked) + ' entries)' : 'BROKEN at seq ' + esc(STATUS.first_bad)) + '</p>'
     + none('Events dropped: ' + esc(STATUS.dropped) + ' · metrics: ' + esc(STATUS.metrics_total) + ' entries'), force);
   paint($('events'), STATUS.lines.map((l) => '<div class="item">' + esc(l) + '</div>').join('') || none('Quiet.'), force);
 }
@@ -332,7 +420,7 @@ export function renderShell() {
   const q = STATUS.queues || {};
   const allowed = {
     travelers: isManager(), usage: !!(q.roster || (q.spend && q.spend.length)),
-    access: !!o.access, locker: !!o.locker, admin: isManager(),
+    access: !!o.access, locker: !!o.locker, admin: isManager(), security: !!STATUS.security?.human,
   };
   document.querySelectorAll('#railnav [data-page]').forEach((b) => { b.hidden = allowed[b.dataset.page] === false; });
   $('managebtn').parentElement.hidden = !['usage', 'access', 'locker', 'admin'].some((k) => allowed[k]);
@@ -342,6 +430,7 @@ export function renderShell() {
   $('reportcard').hidden = !isOwner();
   $('h-open').hidden = !isManager();
   $('createcard').hidden = !isOwner();
+  $('intake-new').hidden = !isOwner();
   const none = !projectList().length;
   document.querySelector('#view-home .actions').hidden = none;
   $('tpick').hidden = none;
@@ -350,8 +439,13 @@ export function renderShell() {
 
 export function render(force) {
   renderShell();
+  if (STATUS.security) renderSecurity();
   renderHome();
   renderProjects(force);
+  if (PAGE === 'project') {
+    const current = projectList().find((p) => p.project_id === $('root').dataset.pid);
+    paint($('project-summary'), progressSummary(current, STATUS.queues));
+  }
   renderActivity(force);
   renderQueues(STATUS.queues, force);
   renderManage(STATUS, force);
@@ -371,8 +465,10 @@ export function showManage(open) {
 }
 
 export function go(page, quiet) {
+  if (PAGE === 'security' && page !== PAGE && !$('view-security').canLeave()) return;
   if (page !== 'project') NAVSEQ++;
   const changed = PAGE !== page;
+  if (PAGE === 'security' && changed) $('view-security').cancelSetup();
   PAGE = page;
   document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== (page === 'project' ? 'root' : 'view-' + page); });
   const section = page === 'project' || page === 'add' ? 'projects' : page;
@@ -402,6 +498,7 @@ export function go(page, quiet) {
 export function addProject(path, id, goal) {
   go('add');
   if (path) {
+    $('intake-new').intakeReset?.();
     $('a-path').value = path;
     $('a-id').value = id || '';
     $('a-goal').value = goal || '';
@@ -456,7 +553,7 @@ export async function showSignin() {
 
 export async function login(event) {
   event.preventDefault();
-  $('lmsg').textContent = '';
+  $('lmsg').textContent = $('loginstatus').textContent = '';
   const r = await api('/api/auth', { user_id: $('lu').value, password: $('lp').value, second_factor: $('lf').value.trim() || undefined });
   if (!r.token) { $('lmsg').textContent = r.error || 'Sign-in failed.'; return; }
   TOK = r.token;
@@ -469,22 +566,11 @@ export async function login(event) {
 export function onClick(event) {
   const b = event.target.closest('button');
   if (!b) return;
-  if (b.dataset.open) openFrom(b);
+  if (b.dataset.open) openProject(b.dataset.open);
   else if (b.dataset.page) go(b.dataset.page);
   else if (b.hasAttribute('data-add')) addProject();
   else if (b.hasAttribute('data-example')) tryExample(b);
-  else if (b.dataset.copy) copyHeroBrief(b.dataset.copy);
   else if (b.dataset.url) window.open(b.dataset.url, '_blank', 'noopener');
-}
-
-export async function openFrom(button) {
-  const record = button.hasAttribute('data-record');
-  await openProject(button.dataset.open);
-  const panel = $('d-check');
-  if (record && PAGE === 'project' && panel) {
-    panel.open = true;
-    $('k-summary').focus();
-  }
 }
 
 export async function tryExample(button) {
@@ -502,6 +588,7 @@ export async function tryExample(button) {
 }
 
 export function onKey(e) {
+  if ($('feedback').open) return;
   if (e.key === 'Escape' && $('rail').classList.contains('open')) { showMenu(false); $('menubtn').focus(); return; }
   if ($('shell').hidden) return;
   const search = $('psearch');
@@ -522,25 +609,6 @@ export function onKey(e) {
   }
 }
 
-export function clearCopy() {
-  $('heromsg').textContent = '';
-  delete $('heromsg').dataset.pid;
-  $('herofallback').value = '';
-  $('herofallback').hidden = true;
-}
-
-export async function copyHeroBrief(pid) {
-  clearCopy();
-  const seq = ++COPYSEQ;
-  $('heromsg').dataset.pid = pid;
-  $('heromsg').textContent = 'Preparing the brief...';
-  const { data } = await request('/api/project?id=' + encodeURIComponent(pid));
-  if (seq !== COPYSEQ || featured()?.project_id !== pid) return;
-  const c = data.continuation;
-  if (!c || c.error) { $('heromsg').textContent = (c && c.error) || data.error || 'No brief available.'; return; }
-  copyText(c.brief, $('heromsg'), $('herofallback'));
-}
-
 export async function submitProject(event) {
   event.preventDefault();
   const id = $('a-id').value.trim();
@@ -556,6 +624,7 @@ export async function submitProject(event) {
   if (!r.project_id) { $('a-msg').textContent = r.error || 'The project could not be added.'; return; }
   event.target.reset();
   $('a-id').typed = false;
+  $('intake-new').intakeReset?.();
   clean(event.target);
   await load(true);
   if (PAGE !== 'add') return;
@@ -580,15 +649,96 @@ export async function scanFolder(event) {
   });
 }
 
+export function wireFeedback() {
+  const dialog = $('feedback');
+  const note = $('feedback-note');
+  const status = $('feedback-status');
+  for (const button of document.querySelectorAll('[data-feedback]')) {
+    button.onclick = () => dialog.showModal();
+  }
+  dialog.onclose = () => { note.value = status.textContent = ''; };
+  $('feedback-close').onclick = () => dialog.close();
+  // Keep comments out of webmail URLs and browser history. Only the user pastes the text.
+  function webmail(url) {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    status.textContent = 'Paste your comment into the draft. If no tab opened, start a new message in your inbox.';
+  }
+  $('feedback-gmail').onclick = () => webmail('https://mail.google.com/mail/?view=cm&fs=1&to=support%40quittary.dev&su=Quittary%20feedback');
+  $('feedback-outlook').onclick = () => webmail('https://outlook.live.com/mail/0/deeplink/compose?to=support%40quittary.dev&subject=Quittary%20feedback');
+  note.oninput = () => { status.textContent = ''; };
+  function comment() {
+    const text = note.value.trim();
+    if (!text) {
+      status.textContent = 'Write a comment first.';
+      note.focus();
+    }
+    return text;
+  }
+  $('feedback-copy').onclick = async () => {
+    const text = comment();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (dialog.open && note.value.trim() === text) status.textContent = 'Copied. Paste your comment into an email.';
+    } catch {
+      if (!dialog.open || note.value.trim() !== text) return;
+      note.focus();
+      note.select();
+      status.textContent = 'Comment selected. Use your device\'s Copy command.';
+    }
+  };
+  $('feedback-draft').onclick = () => {
+    const text = comment();
+    if (!text) return;
+    const body = encodeURIComponent(text.toWellFormed().replaceAll('\n', '\r\n'));
+    const url = 'mailto:support@quittary.dev?subject=Quittary%20feedback&body=' + body;
+    if (url.length > 1800) {
+      status.textContent = 'This text may be too long for an email link. Use Copy comment and paste it into your email app.';
+      return;
+    }
+    status.textContent = 'Review the draft before sending. If no app opened, use Copy comment instead.';
+    window.location.href = url;
+  };
+}
+
 export function boot() {
+  wireFeedback();
   document.addEventListener('click', onClick);
   document.addEventListener('input', (e) => {
     if (e.target.matches('input,textarea,select') && !e.target.closest('[data-nodirty],#signin')) e.target.setAttribute('data-dirty', '');
   });
   document.addEventListener('keydown', onKey);
   $('loginform').onsubmit = login;
+  const reset = $('ownerreset');
+  function recoveryView(open) {
+    reset.reset();
+    $('lp').value = $('lf').value = $('lmsg').textContent = $('loginstatus').textContent = $('rmsg').textContent = '';
+    $('loginform').hidden = open;
+    reset.hidden = !open;
+    $(open ? 'rcode' : 'lu').focus();
+  }
+  $('forgot').onclick = () => recoveryView(true);
+  $('cancelreset').onclick = () => recoveryView(false);
+  reset.onsubmit = async (event) => {
+    event.preventDefault();
+    if ($('rpass').value !== $('rconfirm').value) {
+      $('rmsg').textContent = 'The passwords do not match.';
+      $('rconfirm').focus();
+      return;
+    }
+    const button = reset.querySelector('[type="submit"]');
+    if (button.disabled) return;
+    button.disabled = $('cancelreset').disabled = true;
+    const result = await api('/api/owner-recovery', { code: $('rcode').value.trim(), password: $('rpass').value });
+    button.disabled = $('cancelreset').disabled = false;
+    if (!result.user_id) { $('rmsg').textContent = result.error || 'Reset failed.'; $('rcode').focus(); return; }
+    recoveryView(false);
+    $('lu').value = result.user_id;
+    $('loginstatus').textContent = 'Password updated. Sign in with your new password.';
+    $('lp').focus();
+  };
   $('setupbox').onsubmit = (e) => e.preventDefault();
-  $('signoutbtn').onclick = signout;
+  $('signoutbtn').onclick = () => { if ($('view-security').canLeave()) signout(); };
   $('menubtn').onclick = () => showMenu(!$('rail').classList.contains('open'));
   $('managebtn').onclick = () => showManage($('managenav').hidden);
   $('psearch').oninput = () => renderProjects(true);
@@ -608,13 +758,15 @@ export function boot() {
     if (!$('a-id').typed) $('a-id').value = slugFrom($('a-path').value);
   });
   $('a-id').addEventListener('input', () => { $('a-id').typed = !!$('a-id').value; });
+  wireSecurity();
   wireManage();
+  wireIntake('new');
   load();
   setInterval(() => { if (TOK && !LOADING && !$('shell').hidden) load(); }, 5000);
 }
 
 export const WORKSPACE_CLIENT = [
   $, esc, paint, clean, request, api, dlFile, signout, humanize, ago, isOwner, isManager, projectList, title, touched, byRecent,
-  featured, projectRow, heroHtml, alertHtml, renderHome, matches, renderProjects, renderActivity, renderShell, render, showMenu,
-  showManage, go, addProject, slugFrom, load, showSignin, login, onClick, openFrom, tryExample, onKey, clearCopy, copyHeroBrief, submitProject, scanFolder, boot,
+  closedProject, cardReasons, boardGroups, projectProgress, projectCard, progressSummary, boardHtml, heroHtml, alertHtml, renderHome, matches, renderProjects, renderActivity, renderShell, render, showMenu,
+  showManage, go, addProject, slugFrom, load, showSignin, login, onClick, tryExample, onKey, submitProject, scanFolder, wireFeedback, boot,
 ].map(String).join('\n');

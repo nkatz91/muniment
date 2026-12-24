@@ -25,7 +25,7 @@ test('two printers', () => assert.equal(countPrints([
 
 function run(root, script, ...args) {
   const r = spawnSync(process.execPath, [script, ...args], {
-    cwd: root, env: { ...process.env, QTR_ROOT: root }, encoding: 'utf8', timeout: 30000,
+    cwd: root, env: { ...process.env, QTR_ROOT: root, DO_NOT_TRACK: '1' }, encoding: 'utf8', timeout: 30000,
   });
   if (r.status !== 0) throw new Error(r.error?.message || r.stderr || r.stdout);
   return r.stdout;

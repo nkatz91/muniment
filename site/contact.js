@@ -2,8 +2,8 @@
 const topics = new Map([
   ['feedback', ['Quittary feedback', 'New here? How was your first experience? If you came back, what brought you back?']],
   ['accessibility', ['Accessibility', 'Which page or task got in your way? Let us know how you would prefer to receive help.']],
-  ['mcp-worked', ['Quittary MCP v0.3.0 handoff worked', 'What did your new assistant pick up without the old chat? Please leave out paths, project details and transcripts.']],
-  ['mcp-help', ['Quittary MCP v0.3.0 handoff help', 'Where did you get stuck connecting your assistant? Please leave out paths, project details and transcripts.']],
+  ['mcp-worked', ['Quittary MCP handoff worked', 'What did your new assistant pick up without the old chat? Please leave out paths, project details and transcripts.']],
+  ['mcp-help', ['Quittary MCP handoff help', 'Where did you get stuck connecting your assistant? Please leave out paths, project details and transcripts.']],
 ]);
 const selected = topics.get(new URLSearchParams(location.search).get('topic'));
 if (selected) {
