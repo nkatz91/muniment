@@ -21,18 +21,25 @@
 </header>
 <main id="main" class="narrow">
 <h1>Privacy Policy</h1>
-<p><b>Effective December 23, 2026 (version 0.2.0).</b></p>
+<p><b>Effective December 24, 2026 (version 0.3.1).</b></p>
 <h2>The software</h2>
-<p>The local core sends no background telemetry. These actions use a network, and only when you take them:</p>
+<p>Usage reporting is off by default. These actions use a network when you choose them:</p>
 <ul>
 <li><b>Installers and npm</b> download Node from nodejs.org and the package from the npm registry, which see your IP address.</li>
 <li><b>Activating or re-checking a purchase</b> sends your license serial to <code>quittary.dev/api/license</code>.</li>
 <li><b>Publishing an anchor or a grant</b> sends what the command documents to the registry you configure.</li>
-<li><b>The optional planner</b>, only if you set <code>QUITTARY_PLAN_BACKEND</code>, sends it the project scan.</li>
+<li><b>The optional planner</b> sends a project scan to a backend when a backend and model are configured via command-line options (<code>--backend</code> and <code>--model</code>) or environment settings (<code>QUITTARY_PLAN_BACKEND</code> and <code>QUITTARY_PLAN_MODEL</code>). The scan includes the project folder path, file and line counts, detected technologies, component folders and package script names. The backend may be remote. This is separate from usage reporting.</li>
+<li><b>Local intake</b> with <code>--ask-local</code> sends screened document excerpts to your configured local model. An MCP assistant can pass project context or intake excerpts to its own provider. Check that client's privacy settings before connecting a folder.</li>
 <li><b>Optional editor hooks</b> store a draft locally. The agent that reads your brief, or a chat you paste it into, may send it to its provider.</li>
 </ul>
+<h2 id="waves">Optional usage reporting</h2>
+<p>Optional reporting is off by default. In your own interactive terminal, run <code>qtr analytics status</code> to inspect the exact requests and latest local results, or <code>qtr analytics off</code> to stop both modes and clear those results. Off cannot recall a request that already started. No website, assistant tool or Traveler opts you in. Do not add these commands to assistant settings.</p>
+<p>For ongoing reporting, run <code>qtr analytics on</code> and type <b>ONGOING</b>. This replaces a pending one-time permission. It applies until turned off. CLI and MCP follow this operating system account across projects. Dashboard events are limited to the sole human owner in a single-person workspace. A project invitation does not enable reporting. Dashboard events are excluded when a workspace has multiple human accounts. Each checkpoint save, working Traveler creation or confirmed restore (including context-only), successful MCP resume, or Course Divergence advisory for a different next action can send one empty HTTPS POST. The standalone receiver does not report.</p>
+<p>For one wave instead, run <code>qtr analytics once</code> and type <b>WAVE</b>. Only the next successful MCP resume within 24 hours can report. It never enables ongoing reporting. Press Enter to keep your current setting.</p>
+<p>The destination is <code>https://quittary.app/api/analytics/v1/</code> followed by <code>checkpoint-saved</code>, <code>traveler-created</code>, <code>traveler-restored</code>, <code>mcp-resume</code> or <code>course-divergence</code>. Quittary sets <code>User-Agent: Quittary-Wave/1</code> and <code>X-Quittary-Wave: 1</code>. No message body, project text or path, assistant name, user or device ID, OS or app version. No redirects or retries. Cloudflare processes ordinary request metadata including IP address, headers and time under its retention policies. We use potentially sampled counts by UTC date, not a per-user event database. A 204 means accepted, not that the handoff helped. Counts cannot establish unique users or retention.</p>
+<p>Permissions and only the latest ongoing result for each event stay under <code>~/.quittary</code>. There is no local history for one-time reports. Git source builds, CI, Node tests and <code>DO_NOT_TRACK=1</code> suppress reporting without withdrawing saved consent.</p>
 <h2>This site</h2>
-<p>No analytics and no tracking scripts. Cloudflare hosts the site and processes request logs; our lookup endpoints count requests per IP address for a short time to limit abuse. Checkout, when open, is provided by Paddle and loads Paddle's script, which has its own storage and policy.</p>
+<p>No visitor tracking scripts. Cloudflare hosts the site and processes request logs; our lookup endpoints count requests per IP address for a short time to limit abuse. Checkout, when open, is provided by Paddle and loads Paddle's script, which has its own storage and policy.</p>
 <p>Optional tips open on Ko-fi. This site does not load a payment widget. If you follow the support link, Ko-fi and its payment providers handle your contribution under their own privacy policies.</p>
 <h2>Purchases</h2>
 <p>Paddle, our merchant of record, collects your email, name, billing address, payment and tax details under <a href="https://www.paddle.com/legal/privacy">its privacy policy</a>. We receive a purchase record (and may receive your email), never your card number. Order and license records are stored in Cloudflare and Paddle.</p>
