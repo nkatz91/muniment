@@ -1,4 +1,4 @@
-# Release checklist: 0.2.0
+# Release checklist: 0.3.0
 
 Verify public checks after publishing. Keep paid checkout disabled until the separate billing checks pass.
 
@@ -25,7 +25,7 @@ Verify public checks after publishing. Keep paid checkout disabled until the sep
 - [ ] The publish workflow packs, checks the tarball with
   `scripts/check-release.mjs` and publishes that same tarball.
 - [ ] Both installers are reviewed and run on clean Windows, macOS and Linux,
-  after 0.2.0 is on npm. They refuse older versions.
+  after 0.3.0 is on npm. They refuse older versions.
 - [ ] Deploy the site and worker to staging, then production.
 - [ ] The site uses same-origin assets and /api calls, so checkout and order
   lookup must work on every mapped domain (.com and .dev).

@@ -75,7 +75,7 @@ function verifyPackage(dir) {
       `Private or runtime data in package: ${file}`);
   }
   for (const file of ['qtr.mjs', 'LICENSE', 'dist/LICENSE', 'scripts/init-state.mjs',
-    'scripts/cold-start.mjs', 'docs/continuity.md', 'docs/agent-hooks.md',
+    'scripts/cold-start.mjs', 'docs/continuity.md', 'docs/mcp.md', 'docs/agent-hooks.md',
     'docs/traveler-format.md', 'docs/first-days.md', ...['src', 'dist'].flatMap((folder) =>
       readdirSync(join(repo, folder)).filter((name) => name.endsWith('.mjs')).map((name) => `${folder}/${name}`))]) {
     assert.ok(normalize(read(dir, file)) === normalize(read(repo, file)), `Stale package file: ${file}`);
@@ -90,6 +90,29 @@ function verifyPackage(dir) {
     const restored = join(result.base, 'local-rehearsal');
     const before = JSON.parse(run('qtr.mjs', ['resume', '--json'], restored));
     assert.equal(before.memory.history.at(-1).id, 3);
+    const mcp = (mode, folder, calls) => {
+      const input = calls.map(([name, args = {}], i) => JSON.stringify({ jsonrpc: '2.0', id: i + 1,
+        method: 'tools/call', params: { name, arguments: args, _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} } } })).join('\n') + '\n';
+      const lines = execFileSync(process.execPath, [join(dir, 'qtr.mjs'), 'mcp', mode, folder], { cwd: sandbox, input, encoding: 'utf8', timeout: 15000 }).trim().split('\n');
+      assert.equal(lines.length, calls.length);
+      return lines.map((line, i) => {
+        const reply = JSON.parse(line);
+        assert.equal(reply.id, i + 1);
+        assert.equal(reply.result.isError, false);
+        return reply.result.content[0].text;
+      });
+    };
+    const [resume, decisions, evaluation] = mcp('--project', restored, [['quittary_resume'], ['quittary_decisions'], ['quittary_evaluate_project']]);
+    assert.match(resume, /Checkpoint #3/);
+    assert.match(decisions, /first arrival only/);
+    const { revision, recorded } = JSON.parse(evaluation);
+    const [same, changed] = mcp('--project', restored, [['quittary_interrupt', { revision, action: recorded.next_action }], ['quittary_interrupt', { revision, action: 'Different plan' }]]).map(line => JSON.parse(line));
+    assert.equal(same.status, 'no-signal');
+    assert.equal(changed.status, 'pause');
+    assert.equal(changed.authorized, false);
+    const [packet] = mcp('--intake', dir, [['quittary_begin_intake']]);
+    assert.ok(JSON.parse(packet).sources.some(s => s.name === 'README.md'));
+    console.log('OK packed MCP: resume, decisions, evaluation, interruption and intake');
     run('qtr.mjs', ['checkpoint', '--summary', 'Restored on a clean install', '--next', 'Reproduce retry'], restored);
     const after = JSON.parse(run('qtr.mjs', ['resume', '--json'], restored));
     assert.deepEqual(after.memory.history.slice(0, 3), before.memory.history);

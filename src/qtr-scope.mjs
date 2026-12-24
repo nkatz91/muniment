@@ -144,6 +144,7 @@ export function createScopeManifest(fields = {}) {
 
 // ---- run policy / deliverables -------------------------------------------------
 export const RUN_POLICY_MODES = ['barrier', 'auto', 'auto-skip'];
+export const COMPLEXITY_LEVELS = ['low', 'medium', 'high'];
 export const SKIPPABLE_BARRIERS = ['decision', 'review'];
 // The never-list is hard-coded, not policy: checkout expiry, 2FA, suspect
 // quarantine, disclosure cap, seat caps can never be skipped by any mode.

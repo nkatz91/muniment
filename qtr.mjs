@@ -13,6 +13,9 @@
 //   node qtr.mjs resume [--json]             print the brief a fresh agent resumes from
 //   node qtr.mjs travel <out.qtb.json> [--key-pass <pw>] [--context-only] [--encrypt]   your own working traveler
 //   node qtr.mjs hook [--capture-draft]      editor hook: one JSON event on stdin
+//   node qtr.mjs mcp --project <absolute-folder>   read-only MCP over stdio
+//   node qtr.mjs mcp --intake <absolute-folder> [--approved-baseline <sha256>]   project intake over MCP
+//   node qtr.mjs baseline preview <absolute-folder> <request.json>   owner review of a proposal
 //   node qtr.mjs export <out.qtb.json> [--content]
 //   node qtr.mjs grant <licensee-id> [--rights a,b] [--ttl <ms>] [--delivery-pub <pem>]
 //   node qtr.mjs send <outdir> --licensee <id> [--content] [--delivery-pub <pem>]
@@ -32,7 +35,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, isAbsolute } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 
 // PKG is where this file's code lives; ROOT is the project being worked
@@ -50,8 +53,9 @@ function resolveProjectRoot() {
     dir = up;
   }
 }
-const ROOT = resolveProjectRoot();
 const [, , cmd, ...args] = process.argv;
+// mcp and baseline take their folder explicitly: no ancestor search.
+const ROOT = cmd === 'mcp' || cmd === 'baseline' ? null : resolveProjectRoot();
 const flag = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const has = (name) => args.includes(name);
 const out = (v) => console.log(JSON.stringify(v, null, 2));
@@ -851,6 +855,40 @@ switch (cmd) {
     break;
   }
 
+  case 'mcp': {
+    const usage = 'usage: qtr mcp --project <absolute-folder> | mcp --intake <absolute-folder> [--approved-baseline <sha256>]';
+    const [mode, folder, option, approved] = args;
+    const project = mode === '--project' && args.length === 2;
+    const intake = mode === '--intake'
+      && (args.length === 2 || (args.length === 4 && option === '--approved-baseline' && /^[a-f0-9]{64}$/.test(approved)));
+    if ((!project && !intake) || !isAbsolute(folder)) fail(usage);
+    const { serveMcp, serveTools } = await import('./src/qtr-mcp.mjs');
+    if (project) await serveMcp(folder);
+    else {
+      const { openIntake } = await import('./src/qtr-assessment.mjs');
+      await serveTools(openIntake(folder, approved));
+    }
+    break;
+  }
+
+  case 'baseline': {
+    // The owner's own look at a proposal before authorizing it. Writes nothing.
+    const [sub, folder, file] = args;
+    if (args.length !== 3 || sub !== 'preview' || !isAbsolute(folder))
+      fail('usage: qtr baseline preview <absolute-folder> <request.json>');
+    const { lstatSync, readFileSync } = await import('node:fs');
+    const info = lstatSync(resolve(file), { throwIfNoEntry: false });
+    if (!info?.isFile() || info.nlink !== 1 || info.size > 64 * 1024) fail('the request must be a plain JSON file of at most 64 KiB');
+    let request;
+    try { request = JSON.parse(readFileSync(resolve(file), 'utf8').replace(/^\uFEFF/, '')); } catch { fail('the request file is not JSON'); }
+    const { openIntake } = await import('./src/qtr-assessment.mjs');
+    const result = openIntake(folder).call('quittary_propose_baseline', request);
+    const payload = JSON.parse(result.content[0].text);
+    if (result.isError) fail(payload.error);
+    out(payload);
+    break;
+  }
+
   case 'hook': {
     const { runHook } = await import('./src/qtr-hook.mjs');
     const result = await runHook(process.stdin, process.cwd(), args.includes('--capture-draft'));
@@ -1112,6 +1150,9 @@ switch (cmd) {
   activate <serial> | reverify          record or re-check a purchase (optional for local use)
   intent --objective text [--constraints text] | checkpoint --summary text --next text [...]
   resume [--json] | travel <out.qtb.json> [--key-pass pw] [--context-only] [--encrypt]
+  mcp --project <absolute-folder>      read-only MCP over stdio (docs/mcp.md)
+  mcp --intake <absolute-folder> [--approved-baseline <sha256>]  project intake over MCP
+  baseline preview <absolute-folder> <request.json>  review a proposed first record
   hook [--capture-draft]               opt-in editor hook (docs/agent-hooks.md)
   export <out.qtb.json> [--content] [--files a,b] [--exclude a,b]
   grant <licensee-id> [--rights a,b] [--ttl ms] [--delivery-pub pem]

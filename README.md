@@ -7,7 +7,7 @@ tools and computers. Save a checkpoint with the decision, what failed and the
 next step. A **Traveler** is the signed, portable record you can take with you.
 Quittary keeps what you record, not a transcript of your chats.
 
-[Try a handoff in your browser](https://quittary.com/travelers#demo) · [Quickstart](#start-locally) · [Release notes](https://github.com/quittary/quittary/releases/tag/v0.2.0) · [Report an issue](https://github.com/quittary/quittary/issues)
+[Try a handoff in your browser](https://quittary.com/travelers#demo) · [Quickstart](#start-locally) · [Release notes](https://github.com/quittary/quittary/releases/tag/v0.3.0) · [Report an issue](https://github.com/quittary/quittary/issues)
 
 ## What the next chat gets
 
@@ -29,14 +29,14 @@ Use a lowercase local username such as `alex` and a password of at least eight
 characters during setup. Two-factor sign-in is optional. Set up once:
 
 ```text
-npx quittary@0.2.0 init
+npx quittary@0.3.0 init
 ```
 
 Then open the dashboard from the same folder. Ctrl+C stops it; to come back
 later, run only this command:
 
 ```text
-npx quittary@0.2.0 serve --open
+npx quittary@0.3.0 serve --open
 ```
 
 In the dashboard, choose **Try an example**, then **Copy agent brief**. Review
@@ -48,14 +48,14 @@ don't initialize it again. To try a separate CLI example in the folder you
 just initialized, stop the dashboard first:
 
 ```text
-npx quittary@0.2.0 intent --objective "Ship the parser" --constraints "no paid APIs"
-npx quittary@0.2.0 checkpoint --summary "Tokenizer passes" --next "Handle nested blocks"
-npx quittary@0.2.0 resume
-npx quittary@0.2.0 travel parser.qtb.json
+npx quittary@0.3.0 intent --objective "Ship the parser" --constraints "no paid APIs"
+npx quittary@0.3.0 checkpoint --summary "Tokenizer passes" --next "Handle nested blocks"
+npx quittary@0.3.0 resume
+npx quittary@0.3.0 travel parser.qtb.json
 ```
 
 From a source checkout, use `node <path-to-this-clone>/qtr.mjs` instead of
-`npx quittary@0.2.0` (shown as `qtr` below).
+`npx quittary@0.3.0` (shown as `qtr` below).
 
 Walkthrough and limits: [docs/continuity.md](docs/continuity.md). The working
 traveler is private: **signed by default, readable by anyone holding it unless
@@ -69,14 +69,21 @@ labeled the breakers. I wanted to leave the next person working on my project
 something just as useful, even when that person was me a week later.
 [Read Nate's story](https://quittary.com/about).
 
-## Roadmap
+## Connect an assistant with MCP
 
-- **Available in 0.2.0:** checkpoints, continuation briefs, signed Travelers
-  and optional encryption for transfers.
-- **Prototype, not in this release:** review selected project documents with
-  an AI assistant to draft a recovery plan.
-- **Planned:** MCP access for compatible assistants, brainstorming, planning
-  costs and dependencies, and flagging changes in scope for human review.
+Give a compatible assistant the saved goal, next step and reasons behind
+past decisions. Start the local stdio server from your **MCP client**, using
+an absolute project folder and Node.js 22+:
+
+```text
+npx --yes quittary@0.3.0 mcp --project /absolute/path/to/project
+```
+
+Use `--intake` instead of `--project` to review screened documents in a
+folder without saved context. Both modes are read-only by default. Your
+client may send the results to its provider. An advisory pause flags a
+possible change of course; it does not stop a process or grant permission.
+[Setup, tools and privacy](https://github.com/quittary/quittary/blob/v0.3.0/docs/mcp.md).
 
 ## Support and licensing
 
