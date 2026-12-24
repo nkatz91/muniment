@@ -21,7 +21,7 @@
 </header>
 <main id="main" class="narrow">
 <h1>Privacy Policy</h1>
-<p><b>Effective December 24, 2026 (version 0.3.1).</b></p>
+<p><b>Effective December 24, 2026 (version 0.3.2).</b></p>
 <h2>The software</h2>
 <p>Usage reporting is off by default. These actions use a network when you choose them:</p>
 <ul>
@@ -32,6 +32,9 @@
 <li><b>Local intake</b> with <code>--ask-local</code> sends screened document excerpts to your configured local model. An MCP assistant can pass project context or intake excerpts to its own provider. Check that client's privacy settings before connecting a folder.</li>
 <li><b>Optional editor hooks</b> store a draft locally. The agent that reads your brief, or a chat you paste it into, may send it to its provider.</li>
 </ul>
+<h2>Local MCP access</h2>
+<p>Listing the tool catalog opens no project. In dashboard mode the client reports the workspace folder to the local MCP process on each call. The process sends a folder-specific credential, comparison code and requested read type to the local dashboard on this computer, not to Quittary&rsquo;s website. The dashboard holds pending requests and approvals in memory. Requests expire after two minutes; owner approval lasts up to ten minutes per connection. The local audit record includes the approving account, project, time and type of action, not tool arguments or returned text. A connected assistant may send results to its own provider.</p>
+<p>Catalog and dashboard-mediated MCP calls do not send usage reports. The MCP resume and Course Divergence events below apply to explicit <code>--project</code> connections. Upgrading does not remove existing project connections.</p>
 <h2 id="waves">Optional usage reporting</h2>
 <p>Optional reporting is off by default. In your own interactive terminal, run <code>qtr analytics status</code> to inspect the exact requests and latest local results, or <code>qtr analytics off</code> to stop both modes and clear those results. Off cannot recall a request that already started. No website, assistant tool or Traveler opts you in. Do not add these commands to assistant settings.</p>
 <p>For ongoing reporting, run <code>qtr analytics on</code> and type <b>ONGOING</b>. This replaces a pending one-time permission. It applies until turned off. CLI and MCP follow this operating system account across projects. Dashboard events are limited to the sole human owner in a single-person workspace. A project invitation does not enable reporting. Dashboard events are excluded when a workspace has multiple human accounts. Each checkpoint save, working Traveler creation or confirmed restore (including context-only), successful MCP resume, or Course Divergence advisory for a different next action can send one empty HTTPS POST. The standalone receiver does not report.</p>

@@ -2,8 +2,8 @@
 
 ## Inspect tools without sharing a project
 
-In this checkout (not in npm 0.3.1), use Node.js 22+ to run
-`node qtr.mjs mcp --list-tools` for a one-time JSON listing. For a generic
+With Node.js 22+ and Quittary 0.3.2, run
+`npx --yes quittary@0.3.2 mcp --list-tools` for a one-time JSON listing. For a generic
 stdio connection use this entry, replacing only the installed CLI path:
 
 ```json
@@ -19,7 +19,7 @@ If a tool is unavailable, stop; never try another server automatically.
 
 ## Explicit access is separate
 
-The published 0.3.1 server requires a folder. Only configure `--project` or
+Version 0.3.1 required a folder. The explicit modes still do. Only configure `--project` or
 `--intake` in a trusted, workspace-specific client entry. These modes grant
 the client access at startup, not just when you ask to list tools. A pinned
 folder is not proof of which workspace is in front of the user. If the
@@ -31,7 +31,7 @@ recall data already returned. Do not put project paths or names into a
 global entry. The first `npx` run may download the package from npm.
 
 ```text
-npx --yes quittary@0.3.1 mcp --project /absolute/path/to/project
+npx --yes quittary@0.3.2 mcp --project /absolute/path/to/project
 ```
 
 ## Switching projects: your steps
@@ -52,7 +52,7 @@ which steps you need to take, not ask the next assistant to switch for you.
 
 Closing a window does not revoke a global connection or erase an old chat.
 
-## Dashboard-mediated reads (unreleased)
+## Dashboard-mediated reads
 
 For a trusted client that supports the MCP initialize handshake and Roots,
 start the dashboard on 127.0.0.1. Configure one workspace-independent stdio
@@ -86,6 +86,9 @@ access is outside this boundary. The approval is for that client connection,
 not one conversation. This mode logs approval, revocation and authorized reads
 locally without tool arguments or returned text. It sends no usage reports.
 
+Catalog and dashboard-mediated MCP calls never send usage reports. The MCP
+resume and Course Divergence events below refer to explicit `--project` mode.
+
 ## One wave
 
 **Hello? Is anybody there?** Quittary is private by default. If you'd like to
@@ -94,10 +97,10 @@ let us know MCP worked, give us a wave. Feedback is always welcome, too.
 From your own terminal, using the same local account as the MCP server:
 
 ```text
-npx quittary@0.3.1 analytics status
-npx quittary@0.3.1 analytics once
-npx quittary@0.3.1 analytics on
-npx quittary@0.3.1 analytics off
+npx quittary@0.3.2 analytics status
+npx quittary@0.3.2 analytics once
+npx quittary@0.3.2 analytics on
+npx quittary@0.3.2 analytics off
 ```
 
 Optional reporting is off by default. In your own interactive terminal, run

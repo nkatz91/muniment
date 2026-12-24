@@ -1,4 +1,4 @@
-# Release checklist: 0.3.1
+# Release checklist: 0.3.2
 
 Verify public checks after publishing. Keep paid checkout disabled until the separate billing checks pass.
 
@@ -26,7 +26,7 @@ Verify public checks after publishing. Keep paid checkout disabled until the sep
   `scripts/check-release.mjs` and publishes that same tarball.
 - [ ] Both installers are reviewed and run on clean Windows, macOS and Linux,
   after the target version is on npm. They refuse older versions.
-- [ ] Approve the optional reporting disclosure and effective date. Stage the Worker route and privacy page first, keeping live install instructions and downloads on the published version until npm confirms 0.3.1. Never send synthetic waves to .app.
+- [ ] Confirm the local MCP privacy clarification and effective date. Keep live install links on 0.3.1 until GitHub and npm confirm 0.3.2. Never send synthetic waves to .app.
 - [ ] Deploy the site and worker to staging, then production.
 - [ ] Use localhost first. For our own browsing, automation, screenshots and
   release checks use `https://quittary.io` only, including `/travelers` and

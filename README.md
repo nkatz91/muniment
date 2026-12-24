@@ -1,10 +1,9 @@
 # <img src="brand/quittary-kofi.png" width="48" alt=""> Quittary
 
 > [!TIP]
-> **[Quittary v0.3.1](https://github.com/quittary/quittary/releases/tag/v0.3.1) is live. Share a project, not your dashboard.**
-> A project admin sees their assigned and administered projects, not the whole workspace.
-> Reporting is off by default. Inspect the requests with `npx quittary@0.3.1 analytics status`.
-> [Reporting choices](https://quittary.com/privacy#waves) · [Connect an assistant](https://quittary.dev/mcp)
+> **Inspect MCP tools without opening a project.** With Node.js 22+, run `npx --yes quittary@0.3.2 mcp --list-tools`.
+> Connecting a project is a separate choice. Upgrading does not remove existing global connections.
+> [MCP setup and limits](https://github.com/quittary/quittary/blob/v0.3.2/docs/mcp.md) · [Reporting choices](https://quittary.com/privacy#waves)
 
 **Your chat ends. Your project continues.**
 
@@ -35,14 +34,14 @@ Use a lowercase local username such as `alex` and a password of at least eight
 characters during setup. Two-factor sign-in is optional. Set up once:
 
 ```text
-npx quittary@0.3.1 init
+npx quittary@0.3.2 init
 ```
 
 Then open the dashboard from the same folder. Ctrl+C stops it; to come back
 later, run only this command:
 
 ```text
-npx quittary@0.3.1 serve --open
+npx quittary@0.3.2 serve --open
 ```
 
 In the dashboard, choose **Try an example**, then **Copy agent brief**. Review
@@ -54,14 +53,14 @@ don't initialize it again. To try a separate CLI example in the folder you
 just initialized, stop the dashboard first:
 
 ```text
-npx quittary@0.3.1 intent --objective "Ship the parser" --constraints "no paid APIs"
-npx quittary@0.3.1 checkpoint --summary "Tokenizer passes" --next "Handle nested blocks"
-npx quittary@0.3.1 resume
-npx quittary@0.3.1 travel parser.qtb.json
+npx quittary@0.3.2 intent --objective "Ship the parser" --constraints "no paid APIs"
+npx quittary@0.3.2 checkpoint --summary "Tokenizer passes" --next "Handle nested blocks"
+npx quittary@0.3.2 resume
+npx quittary@0.3.2 travel parser.qtb.json
 ```
 
 From a source checkout, use `node <path-to-this-clone>/qtr.mjs` instead of
-`npx quittary@0.3.1` (shown as `qtr` below).
+`npx quittary@0.3.2` (shown as `qtr` below).
 
 Walkthrough and limits: [docs/continuity.md](docs/continuity.md). The working
 traveler is private: **signed by default, readable by anyone holding it unless
@@ -90,19 +89,16 @@ something just as useful, even when that person was me a week later.
 
 ## Connect an assistant with MCP
 
-**In this checkout (not published in 0.3.1):** `node qtr.mjs mcp --list-tools`
-prints the four tool descriptions and exits without opening a project.
-`node qtr.mjs mcp` offers the same catalog over stdio. Listing tools grants
-no access. [Connect without sharing a project](docs/mcp.md).
-`mcp --dashboard <port>` requests read access through the local dashboard. It
-needs a trusted client with MCP Roots and your approval, and is not offered in
-0.3.1.
+`qtr mcp` offers a project-free catalog over stdio. Listing tools grants no
+project access. `qtr mcp --dashboard <port>` can request a time-limited read
+through the local dashboard. It requires an enrolled folder, a trusted client
+that reports one MCP Root, and owner approval. [Setup and limits](docs/mcp.md).
 
-For explicit access to one saved project with the released version, use
+For explicit access to one saved project without dashboard mediation, use
 Node.js 22+ and a **workspace-only** MCP configuration, never a global entry:
 
 ```text
-npx --yes quittary@0.3.1 mcp --project /absolute/path/to/project
+npx --yes quittary@0.3.2 mcp --project /absolute/path/to/project
 ```
 
 Use `--intake` instead of `--project` to review screened documents in a
