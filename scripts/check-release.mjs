@@ -91,6 +91,21 @@ function verifyPackage(dir) {
     const restored = join(result.base, 'local-rehearsal');
     const before = JSON.parse(run('qtr.mjs', ['resume', '--json'], restored));
     assert.equal(before.memory.history.at(-1).id, 3);
+    const catalog = JSON.parse(run('qtr.mjs', ['mcp', '--list-tools'], restored));
+    assert.equal(catalog.name, 'quittary');
+    assert.equal(catalog.project, null);
+    assert.deepEqual(catalog.tools.map(t => t.name), ['quittary_resume', 'quittary_decisions', 'quittary_evaluate_project', 'quittary_interrupt']);
+    const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
+    const input = [{ id: 1, method: 'tools/list', params: { _meta: meta } },
+      { id: 2, method: 'tools/call', params: { _meta: meta, name: 'quittary_resume' } }]
+      .map(m => JSON.stringify({ jsonrpc: '2.0', ...m })).join('\n') + '\n';
+    const [listing, denied] = execFileSync(process.execPath, [join(dir, 'qtr.mjs'), 'mcp'], {
+      cwd: restored, env: { ...process.env, QTR_ROOT: restored, DO_NOT_TRACK: '1' }, input, encoding: 'utf8', timeout: 15000,
+    }).trim().split('\n').map(line => JSON.parse(line));
+    assert.deepEqual(listing.result.tools, catalog.tools);
+    assert.equal(denied.result.isError, true);
+    assert.equal(denied.result.content[0].text, catalog.instructions);
+    console.log('OK packed MCP: project-free inspection and refusal in an initialized project');
     const mcp = (mode, folder, calls) => {
       const input = calls.map(([name, args = {}], i) => JSON.stringify({ jsonrpc: '2.0', id: i + 1,
         method: 'tools/call', params: { name, arguments: args, _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} } } })).join('\n') + '\n';

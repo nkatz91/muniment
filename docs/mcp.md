@@ -1,23 +1,38 @@
 # MCP server
 
-Quittary 0.3.1 includes a local stdio server for one project. Use Node.js 22 or
-newer. Configure a compatible MCP client to launch:
+## Inspect tools without sharing a project
+
+In this checkout (not in npm 0.3.1), use Node.js 22+ to run
+`node qtr.mjs mcp --list-tools` for a one-time JSON listing. For a generic
+stdio connection use this entry, replacing only the installed CLI path:
+
+```json
+{"mcpServers":{"quittary":{"command":"node","args":["/trusted/quittary/qtr.mjs","mcp"]}}}
+```
+
+The client starts the server. No dashboard or network listener is needed.
+Initialization and `tools/list` expose only tool metadata. The catalog never
+opens a project, enumerates projects or runs intake. A tool call returns an
+error, even from an initialized folder or with `QTR_ROOT` set. No request
+can set a path, authorize itself or select a project for the next call.
+If a tool is unavailable, stop; never try another server automatically.
+
+## Explicit access is separate
+
+The published 0.3.1 server requires a folder. Only configure `--project` or
+`--intake` in a trusted, workspace-specific client entry. These modes grant
+the client access at startup, not just when you ask to list tools. A pinned
+folder is not proof of which workspace is in front of the user. If the
+client cannot isolate servers by workspace, keep project access disconnected.
+
+Before switching, remove any global project-bound entry and stop or reload
+that old connection. A new catalog does not revoke other running servers or
+recall data already returned. Do not put project paths or names into a
+global entry. The first `npx` run may download the package from npm.
 
 ```text
 npx --yes quittary@0.3.1 mcp --project /absolute/path/to/project
 ```
-
-As a client entry:
-
-```json
-{"mcpServers":{"quittary":{"command":"npx","args":["--yes","quittary@0.3.1","mcp","--project","/absolute/path/to/project"]}}}
-```
-
-The first run downloads the package through npm. The `node` and `qtr.mjs`
-examples below also work from a trusted extracted or installed copy.
-
-The server speaks MCP over stdio. Your MCP client starts it; there is nothing
-to leave running and no network listener.
 
 ## One wave
 
@@ -81,7 +96,7 @@ of two copies with a new count of four should still bill two. The saved
 decision says the first receipt counts; it also explains why ticket ID alone
 isn't enough. No model or dashboard is required to run the server.
 
-## Connect a client
+## Connect one authorized workspace
 
 Quittary does not edit any editor or client settings. Add the server yourself,
 with absolute paths, to the client's MCP configuration.
@@ -126,7 +141,7 @@ Remove the entry to disconnect.
 
 ## Tools
 
-All four are read-only. The project is fixed when the server starts. Only
+All four are read-only. In explicit `--project` mode the folder is fixed when the server starts. Only
 `quittary_interrupt` takes arguments.
 
 | Tool | Returns |

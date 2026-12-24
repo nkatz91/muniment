@@ -90,9 +90,13 @@ something just as useful, even when that person was me a week later.
 
 ## Connect an assistant with MCP
 
-Give a compatible assistant the saved goal, next step and reasons behind
-past decisions. Start the local stdio server from your **MCP client**, using
-an absolute project folder and Node.js 22+:
+**In this checkout (not published in 0.3.1):** `node qtr.mjs mcp --list-tools`
+prints the four tool descriptions and exits without opening a project.
+`node qtr.mjs mcp` offers the same catalog over stdio. Listing tools grants
+no access. [Connect without sharing a project](docs/mcp.md).
+
+For explicit access to one saved project with the released version, use
+Node.js 22+ and a **workspace-only** MCP configuration, never a global entry:
 
 ```text
 npx --yes quittary@0.3.1 mcp --project /absolute/path/to/project

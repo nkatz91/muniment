@@ -1,5 +1,5 @@
-// qtr-mcp.mjs - read-only MCP server over stdio for one project's recorded
-// context. The project is fixed at startup; no request names a file or path.
+// Quittary MCP over stdio. The default catalog has no project access.
+// Explicit project servers pin one folder; no request selects a file or path.
 
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
@@ -78,6 +78,21 @@ function loadProject(root, selected, pin) {
 const heading = (label, count) => (count ? `${label} (showing ${Math.min(count, RECENT)} of ${count}):` : `${label}: none recorded.`);
 
 const result = (text, isError = false) => ({ content: [{ type: 'text', text }], isError });
+
+const catalogNotice = 'No project connected. Tools are listed for inspection only. Do not fall back to another server. Ask the owner to connect the intended workspace separately.';
+
+export function toolCatalog() {
+  return {
+    name: info.name,
+    project: null,
+    instructions: catalogNotice,
+    tools: projectTools.map(tool => ({ ...tool, description: `Not connected. ${tool.description}` })),
+  };
+}
+
+export function serveCatalog(input = process.stdin, output = process.stdout) {
+  return serveTools({ ...toolCatalog(), call: () => result(catalogNotice, true) }, input, output);
+}
 
 function context({ id, memory: m, pending }, name) {
   if (!m) return result('No saved context yet. Record an objective or checkpoint locally, then try again.', true);
@@ -197,7 +212,7 @@ const error = (id, code, message, data) => ({ jsonrpc: '2.0', id, error: { code,
 // One JSON-RPC session. Handshake clients (legacy) and per-request protocol
 // metadata (modern) are both accepted. Errors never echo request values,
 // apart from the protocol version the spec asks for.
-function session({ tools, call }) {
+function session({ tools, call, instructions: guidance = instructions }) {
   let phase = 'new';
   return (req) => {
     if (!object(req) || req.jsonrpc !== '2.0' || typeof req.method !== 'string' || !req.method) {
@@ -220,7 +235,7 @@ function session({ tools, call }) {
     if (current && !object(p._meta['io.modelcontextprotocol/clientCapabilities'])) return invalid();
     const ok = (data) => ({ jsonrpc: '2.0', id, result: current ? { resultType: 'complete', ...data } : data });
     if (current && method === 'server/discover') {
-      return ok({ supportedVersions: [modern], capabilities, instructions, _meta: { 'io.modelcontextprotocol/serverInfo': info } });
+      return ok({ supportedVersions: [modern], capabilities, instructions: guidance, _meta: { 'io.modelcontextprotocol/serverInfo': info } });
     }
     if (method === 'ping') return ok({});
     if (!current && method === 'initialize') {
@@ -228,7 +243,7 @@ function session({ tools, call }) {
           || typeof p.clientInfo?.name !== 'string' || typeof p.clientInfo?.version !== 'string') return invalid();
       phase = 'starting';
       const protocolVersion = legacy.includes(p.protocolVersion) ? p.protocolVersion : legacy[0];
-      return ok({ protocolVersion, capabilities, serverInfo: info, instructions });
+      return ok({ protocolVersion, capabilities, serverInfo: info, instructions: guidance });
     }
     if (!current && phase !== 'ready') return error(id, -32002, 'Not initialized');
     if (method === 'tools/list') return ok({ tools });

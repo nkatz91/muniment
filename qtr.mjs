@@ -13,6 +13,8 @@
 //   node qtr.mjs resume [--json]             print the brief a fresh agent resumes from
 //   node qtr.mjs travel <out.qtb.json> [--key-pass <pw>] [--context-only] [--encrypt]   your own working traveler
 //   node qtr.mjs hook [--capture-draft]      editor hook: one JSON event on stdin
+//   node qtr.mjs mcp                              stdio tool catalog; no project access
+//   node qtr.mjs mcp --list-tools                 print the catalog as JSON and exit
 //   node qtr.mjs mcp --project <absolute-folder>   read-only MCP over stdio
 //   node qtr.mjs mcp --intake <absolute-folder> [--approved-baseline <sha256>]   project intake over MCP
 //   node qtr.mjs baseline preview <absolute-folder> <request.json>   owner review of a proposal
@@ -891,13 +893,15 @@ switch (cmd) {
     break;
   }
   case 'mcp': {
-    const usage = 'usage: qtr mcp --project <absolute-folder> | mcp --intake <absolute-folder> [--approved-baseline <sha256>]';
+    const { serveCatalog, toolCatalog, serveMcp, serveTools } = await import('./src/qtr-mcp.mjs');
+    if (!args.length) { await serveCatalog(); break; }
+    if (args.length === 1 && args[0] === '--list-tools') { out(toolCatalog()); break; }
+    const usage = 'usage: qtr mcp [--list-tools | --project <absolute-folder> | --intake <absolute-folder> [--approved-baseline <sha256>]]';
     const [mode, folder, option, approved] = args;
     const project = mode === '--project' && args.length === 2;
     const intake = mode === '--intake'
       && (args.length === 2 || (args.length === 4 && option === '--approved-baseline' && /^[a-f0-9]{64}$/.test(approved)));
     if ((!project && !intake) || !isAbsolute(folder)) fail(usage);
-    const { serveMcp, serveTools } = await import('./src/qtr-mcp.mjs');
     if (project) await serveMcp(folder);
     else {
       const { openIntake } = await import('./src/qtr-assessment.mjs');
@@ -1186,6 +1190,8 @@ switch (cmd) {
   intent --objective text [--constraints text] | checkpoint --summary text --next text [...]
   resume [--json] | travel <out.qtb.json> [--key-pass pw] [--context-only] [--encrypt]
   analytics [status|once|on|off]       optional usage reporting (off by default)
+  mcp                                  stdio tool catalog; no project access
+  mcp --list-tools                     print the catalog as JSON and exit
   mcp --project <absolute-folder>      read-only MCP over stdio (docs/mcp.md)
   mcp --intake <absolute-folder> [--approved-baseline <sha256>]  project intake over MCP
   baseline preview <absolute-folder> <request.json>  review a proposed first record
