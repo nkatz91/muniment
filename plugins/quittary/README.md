@@ -1,6 +1,7 @@
 # Quittary for Devin
 
 Take off where your last AI landed. Ask for a handoff, the reason behind a decision or a document-based assessment. No Quittary API key is needed.
+**License:** [Quittary Business Source License 1.1](LICENSE). The license covers this plugin as well as the separately installed Quittary software. Check the additional use grant before using it in production, especially on shared or hosted systems. Installation does not grant a commercial license.
 
 ## Try it
 
@@ -35,3 +36,11 @@ In Cloud, use a folder available on the session VM, not a home computer path. Se
 The first four use saved project mode. Rescue uses intake mode. These workflows do not enroll projects, capture chats, monitor work in the background or authorize actions. Course checks compare exact text and revisions. An assessment is not a code audit. Intake checks citations, not whether the documents are true.
 
 **Privacy:** the server runs under your OS account, not dashboard permissions. Results can reach your AI provider. Screening is best effort. Only connect folders you are authorized to disclose. [Read the data boundaries and tool reference](https://github.com/quittary/quittary/blob/v0.3.0/docs/mcp.md).
+
+## Data and support
+
+This plugin supplies instructions, not a hosted backend. When you connect, npm may contact its registry. Saved project mode returns selected working memory such as goals, decisions and failures. Intake mode sends selected document excerpts to the assistant. Devin and its providers may process or retain those results under your service agreements. Do not connect folders containing secrets, protected health information, payment card data or sensitive personal information. Disconnecting does not erase previous conversations.
+
+[Quittary privacy policy](https://quittary.com/privacy) | [Purchase terms](https://quittary.com/terms) | [Support](https://github.com/quittary/quittary/issues) | [Report a security issue privately](https://github.com/quittary/quittary/security/advisories/new)
+
+Use a synthetic example when reporting a problem. Do not post private project records, tokens or unredacted session transcripts.
