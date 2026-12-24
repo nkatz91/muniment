@@ -1,7 +1,7 @@
 // qtr-dash-project.mjs - browser code for one project's page: status, the
 // continuity sheet, project steps, brief editor, files and records.
-/* global intakePanel, wireIntake, $, esc, api, request, clean, load, go, humanize, slugFrom, isOwner, PAGE, NAVSEQ, KEPT,
-   continuityPanel, wireContinuity, refreshContinuity, deliveryPanel, wireDelivery, progressSummary, projectList, STATUS */
+/* global intakePanel, wireIntake, $, esc, api, request, clean, load, go, humanize, slugFrom, isOwner, PAGE, NAVSEQ, KEPT, SHOWN,
+   startOpenStatus, clearOpenStatus, continuityPanel, wireContinuity, refreshContinuity, deliveryPanel, wireDelivery, progressSummary, projectList, STATUS */
 /* eslint-disable no-global-assign */
 
 export function needsText(needs) {
@@ -191,13 +191,47 @@ export function projectHtml(pid, d) {
     + stepsHtml(d) + recordsHtml(d);
 }
 
+export function openErrorText(res) {
+  if (res && res.timeout) return 'Opening this project timed out. Try again or return to Projects.';
+  if (res && res.status === 401) return 'Your session has expired. Sign in again to open this project.';
+  if (res && res.status === 403) return 'You do not have access to this project.';
+  if (res && res.status === 404) return 'This project could not be found.';
+  if (res && res.invalid) return 'The server returned an unexpected response while opening this project.';
+  if (res && res.status === 0) return 'Could not reach the local server.';
+  return 'This project could not be opened.';
+}
+
+export function projectErrorHtml(pid, message) {
+  return '<div class="crumb"><button type="button" class="link" data-page="projects">Projects</button><span>/</span><span>' + esc(humanize(pid)) + '</span></div>'
+    + '<header class="pagehead"><div><h1 class="page-title" tabindex="-1">Could not open project</h1><p class="mono">' + esc(pid) + '</p></div></header>'
+    + '<div class="notice bad" role="alert"><div>' + esc(message) + '</div></div>'
+    + '<div class="row"><button type="button" class="btn" data-page="projects">Projects</button>'
+    + '<button type="button" class="btn dark" data-open="' + esc(pid) + '">Retry</button></div>';
+}
+
 export async function openProject(pid) {
   const seq = ++NAVSEQ;
   const root = $('root');
-  const { data: d } = await request('/api/project?id=' + encodeURIComponent(pid));
+  startOpenStatus(seq);
+  const res = await request('/api/project?id=' + encodeURIComponent(pid), { timeout: 15000 });
   if (seq !== NAVSEQ) return;
-  // Unsaved drafts survive re-rendering and visits to other pages.
-  if (root.dataset.pid) {
+  clearOpenStatus();
+  const d = res.data;
+  const validPayload = !!d && typeof d === 'object' && !Array.isArray(d) && !d.error
+    && !!d.project && typeof d.project === 'object' && !Array.isArray(d.project)
+    && d.project.project_id === pid
+    && Array.isArray(d.files) && Array.isArray(d.tasks)
+    && Array.isArray(d.threads) && Array.isArray(d.activity);
+  let html = null;
+  let invalidRender = false;
+  if (res.status > 0 && res.status < 400 && !res.timeout && !res.invalid && validPayload) {
+    try { html = projectHtml(pid, d); } catch { invalidRender = true; }
+  }
+  const failed = !html;
+  const hadFocus = root.contains(document.activeElement);
+  // Unsaved drafts survive re-rendering and visits to other pages, except denied access.
+  if (root.dataset.pid && root.dataset.openState !== 'error'
+    && !(root.dataset.pid === pid && (res.status === 401 || res.status === 403))) {
     KEPT.set(root.dataset.pid, {
       cont: root.querySelector('#cont'),
       brief: root.querySelector('#briefbox [data-dirty]') ? root.querySelector('#briefbox') : null,
@@ -208,15 +242,24 @@ export async function openProject(pid) {
       intake: root.querySelector('#intake-existing[data-used]'),
     });
   }
-  const keep = KEPT.get(pid) || {};
-  const unfolded = root.dataset.pid === pid ? [...root.querySelectorAll(':scope > details')].map((x) => x.open) : [];
-  root.dataset.pid = pid;
-  if (d.error) {
-    root.innerHTML = '<div class="crumb"><button type="button" class="link" data-page="projects">Projects</button></div><div class="notice bad" role="alert"><div>' + esc(d.error) + '</div></div>';
+  if (failed) {
+    if (res.status === 401 || res.status === 403) KEPT.delete(pid);
+    const errRes = (invalidRender || (!res.timeout && !res.invalid && res.status > 0 && res.status < 400 && !validPayload))
+      ? { ...res, invalid: true }
+      : res;
+    root.dataset.pid = pid;
+    root.dataset.openState = 'error';
+    root.innerHTML = projectErrorHtml(pid, openErrorText(errRes));
     go('project');
+    if (hadFocus) root.querySelector('.page-title')?.focus({ preventScroll: true });
     return;
   }
-  root.innerHTML = projectHtml(pid, d);
+  const keep = KEPT.get(pid) || {};
+  const unfolded = root.dataset.pid === pid && root.dataset.openState !== 'error'
+    ? [...root.querySelectorAll(':scope > details')].map((x) => x.open) : [];
+  root.dataset.pid = pid;
+  delete root.dataset.openState;
+  root.innerHTML = html;
   go('project');
   if (d.continuation) {
     const slot = $('contslot');
@@ -229,6 +272,7 @@ export async function openProject(pid) {
   if (keep.intake && $('intake-existing')) $('intake-existing').replaceWith(keep.intake);
   root.querySelectorAll(':scope > details').forEach((x, i) => { if (unfolded[i]) x.open = true; });
   wireProject(pid, d, keep);
+  if (hadFocus && !root.contains(document.activeElement)) root.querySelector('.page-title')?.focus({ preventScroll: true });
 }
 
 export function wireProject(pid, d, keep) {
@@ -390,5 +434,5 @@ export async function viewFile(pid, path, canEdit, discard) {
 }
 
 export const PROJECT_CLIENT = [
-  needsText, verifyNotice, actionLabel, stepEditor, newStepId, briefPayload, wireStepRows, stepsHtml, teamPanel, briefForm, recordsHtml, projectHtml, openProject, wireProject, viewFile,
+  needsText, verifyNotice, actionLabel, stepEditor, newStepId, briefPayload, wireStepRows, stepsHtml, teamPanel, briefForm, recordsHtml, projectHtml, openErrorText, projectErrorHtml, openProject, wireProject, viewFile,
 ].map(String).join('\n');

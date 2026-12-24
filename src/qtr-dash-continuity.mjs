@@ -139,7 +139,7 @@ export function wireContinuity(pid, continuation) {
     const target = el(b.dataset.unfold);
     b.onclick = () => {
       target.open = !target.open;
-      if (target.open) target.querySelector('textarea,input,button').focus();
+      if (target.open) Array.from(target.querySelectorAll('textarea,input,button')).find((field) => !field.disabled && field.getClientRects().length)?.focus();
     };
     target.ontoggle = () => b.setAttribute('aria-expanded', String(target.open));
   });

@@ -92,8 +92,8 @@ panel lets you add users (human or model, viewer/operator/admin), scan a
 folder to discover and enroll projects, and check out projects.
 `state/keys/` is never touched by any of this.
 
-Optional: set `QUITTARY_DASH_TOKEN` to additionally require
-`?token=` / `x-qtr-token` on every request.
+Optional: set `QUITTARY_DASH_TOKEN` to additionally require the
+`x-qtr-token` request header on every request (sign-in is still required).
 
 ## 5. Test suite
 
@@ -181,19 +181,19 @@ checks listed).
 ### Receiver: prove the copy can actually work
 
 ```
-cd ./restored && node dist/qtr-probe.mjs
+node qtr.mjs probe ./restored
+# or, using an installed qtr binary from inside the restored folder:
+cd ./restored && qtr probe .
 ```
 
-8 checks - identity, next action, launcher load, launch manifest,
+Checks identity, next action, launcher load, launch manifest,
 canonical root resolves to *this* machine, launch pack, current state,
 resume pack - ending in `WORKABLE` or `DEGRADED`.
 
-Caveat: `qtr-probe.mjs` resolves the project root as the parent of its
-own `dist/` directory and ignores any path argument. It must be run
-*inside the restored copy*, which means the bundle needs `--content`
-(or the copy otherwise carries `dist/` + `src/`). Note that
-`node qtr.mjs probe <dir>` forwards to *this* repo's `dist/qtr-probe.mjs`
-- the `<dir>` argument is ignored; it probes the repo you ran it from.
+Run `probe` from your trusted source checkout or installed `qtr` CLI — never
+execute code from an untrusted restored folder. An explicit directory argument
+(`./restored`, `.`) is honored; omitting the directory defaults to the package
+parent of `dist/`.
 
 ### Optional: anchor the audit chain externally
 
@@ -258,19 +258,25 @@ payload) and `qtr keys --holder` (Ed25519, signs the seat registration).
   supply. No public attestation service is configured out of the box.
 - **`qtr init --admin <id> -p <pw>` creates the tree.** Older docs that
   show a `createTree` one-liner are stale.
-- **`qtr probe <dir>` ignores `<dir>`** - see section 6.
+- **`qtr probe` without a path defaults to the package parent of `dist/`.**
+  Pass an explicit directory (for example `node qtr.mjs probe ./restored` from
+  a trusted source checkout, or `qtr probe .` from an installed CLI); never
+  execute code from an untrusted restored folder.
 - **Dashboard defaults to no API token** (localhost, single-user). Set
   `QUITTARY_DASH_TOKEN` on a shared machine.
 - **Task lifecycle & CLI limits:** Tasks progress through `pending -> assigned
   -> executing -> delivered -> verified -> accepted` (plus `blocked`,
   `decision`, `failed` barriers). Direct `--completed` reporting and
-  auto-acceptance are refused; `qtr hand-in <task> --blocked --comment "..."`
-  records a barrier, while observed execution (`startExecution`),
-  evidence-backed delivery (`deliverTask`), independent verification
-  (`verifyDelivery`), and explicit authority acceptance (`acceptTask`) are
-  currently exposed through the `src/qtr-coordinator.mjs` module API rather
-  than dedicated CLI subcommands. Historic `active`, `review`, and `completed`
-  records remain readable without rewriting or inventing evidence.
+  auto-acceptance are refused;
+  `qtr hand-in <task> --project <id> --blocked --comment "..." -u <user> -p <pw>`
+  records a barrier (omitting `--project` works only when the caller has a
+  single explicitly assigned project), while observed execution
+  (`startExecution`), evidence-backed delivery (`deliverTask`), independent
+  verification (`verifyDelivery`), and explicit authority acceptance
+  (`acceptTask`) are currently exposed through the `src/qtr-coordinator.mjs`
+  module API rather than dedicated CLI subcommands. Historic `active`,
+  `review`, and `completed` records remain readable without rewriting or
+  inventing evidence.
 - **Explicit assignment + clearance:** Non-admin project access requires
   explicit project assignment. Clearance filters content tiers and capabilities
   and never substitutes for assignment; scoped admins retain access to their

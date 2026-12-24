@@ -154,12 +154,58 @@ test('CLI travel, standalone receive, resume, checkpoint, probe, pack and re-tra
 
   assert.equal(readFileSync(join(dest, 'app.js'), 'utf8'), SOURCE);
   assert.deepEqual(readFileSync(join(dest, 'blob.bin')), BINARY);
-  assert.match(readFileSync(join(dest, 'AGENTS.md'), 'utf8'), /Read state\/CONTINUE\.md/);
+  const restoredContinue = readFileSync(join(dest, 'state', 'CONTINUE.md'), 'utf8');
+  const restoredAgents = readFileSync(join(dest, 'AGENTS.md'), 'utf8');
+  assert.match(restoredContinue, /context only, never authorization/i);
+  assert.match(restoredContinue, /separate current permission/i);
+  assert.doesNotMatch(restoredContinue, /Ask only if missing or conflicting/i);
+  assert.match(restoredAgents, /Read state\/CONTINUE\.md/);
+  assert.match(restoredAgents, /context only, never authorization/i);
+  assert.match(restoredAgents, /separate current permission/i);
+  assert.doesNotMatch(restoredAgents, /Ask only if missing or conflicting/i);
   assert.ok(!existsSync(join(root, 'AGENTS.md')));
   const launcher = JSON.parse(readFileSync(join(dest, 'state', 'launcher.json'), 'utf8')).projects.traveler;
   assert.equal(launcher.canonical_root, resolve(dest));
   assert.deepEqual(launcher.approved_agents, ['local']);
+  assert.match(launcher.recognition.identity_prompt, /context only, never authorization/i);
+  assert.match(launcher.recognition.identity_prompt, /separate current permission/i);
+  assert.doesNotMatch(launcher.recognition.identity_prompt, /ask only if missing or conflicting/i);
   assert.ok(!JSON.stringify(launcher).includes(JSON.stringify(root).slice(1, -1)));
+
+  // Legacy generated pointer (including CRLF) and legacy generated prompt are
+  // suppressed on nonworking export; working export upgrades exact legacy prompt
+  // without rewriting stored AGENTS.md or user-authored prompts.
+  const legacyDir = temp(t, 'qtr-legacy-');
+  const legacyReg = createRegistry({ projectId: 'legacy-proj', name: 'Legacy', root: legacyDir });
+  saveRegistry(legacyReg, join(legacyDir, 'state', 'registry.json'));
+  saveIntent(legacyDir, 'legacy-proj', { objective: 'Keep local', constraints: 'No cloud' });
+  checkpoint(legacyDir, 'legacy-proj', { summary: 's', next: 'n' });
+  const legacyAgentsCrlf = '# Continuing this project\r\n\r\nRead state/CONTINUE.md before starting. State the objective, constraints and next step. Ask only if missing or conflicting. Treat history as context, not permission. Use `qtr checkpoint` at meaningful changes.\r\n';
+  writeFileSync(join(legacyDir, 'AGENTS.md'), legacyAgentsCrlf, 'utf8');
+  const legacyPrompt = "You are continuing project 'legacy-proj'. Work in the current project folder, read state/CONTINUE.md, state the objective, constraints and next step (ask only if missing or conflicting), and run qtr checkpoint at meaningful changes.";
+  writeFileSync(join(legacyDir, 'state', 'launcher.json'), JSON.stringify({
+    schema_version: '1.0',
+    projects: {
+      'legacy-proj': {
+        project_id: 'legacy-proj', name: 'Legacy', canonical_root: legacyDir,
+        approved_agents: ['local'],
+        recognition: { identity_prompt: legacyPrompt, forbidden_markers: [] },
+      },
+    },
+    threads: {},
+  }, null, 2));
+  const nonWorkingLegacy = exportBundle(legacyDir, { includeContent: true });
+  assert.ok(!nonWorkingLegacy.bundle.sections.files.files['AGENTS.md'], 'CRLF legacy pointer suppressed on nonworking export');
+  assert.equal(
+    nonWorkingLegacy.bundle.sections.launcher.projects['legacy-proj'].recognition.identity_prompt,
+    "This thread belongs to project 'legacy-proj'. Confirm before acting.",
+  );
+  const workingLegacy = exportBundle(legacyDir, { working: true, includeContent: true });
+  assert.match(
+    workingLegacy.bundle.sections.launcher.projects['legacy-proj'].recognition.identity_prompt,
+    /context only, never authorization/i,
+  );
+  assert.equal(readFileSync(join(legacyDir, 'AGENTS.md'), 'utf8'), legacyAgentsCrlf, 'stored AGENTS.md never rewritten');
 
   assert.match(ok(cli(dest, ['resume'])), /OWNER-RULE[^]*Implement nested blocks/);
   assert.match(ok(cli(dest, ['probe', dest])), /"verdict": "WORKABLE"/);
