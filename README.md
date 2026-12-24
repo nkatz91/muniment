@@ -1,10 +1,10 @@
 # <img src="brand/quittary-kofi.png" width="48" alt=""> Quittary
 
 > [!TIP]
-> **MCP is live in [Quittary v0.3.0](https://github.com/quittary/quittary/releases/tag/v0.3.0)!**
-> A fresh AI assistant picked up a restored Traveler, got the bill right and
-> explained why a retry didn't count twice. It never saw the original chat.
-> [Connect your assistant](https://quittary.dev/mcp) · [See what shipped](https://quittary.com/travelers#shipped)
+> **[Quittary v0.3.1](https://github.com/quittary/quittary/releases/tag/v0.3.1) is live. Share a project, not your dashboard.**
+> A project admin sees their assigned and administered projects, not the whole workspace.
+> Reporting is off by default. Inspect the requests with `npx quittary@0.3.1 analytics status`.
+> [Reporting choices](https://quittary.com/privacy#waves) · [Connect an assistant](https://quittary.dev/mcp)
 
 **Your chat ends. Your project continues.**
 
@@ -77,6 +77,7 @@ something just as useful, even when that person was me a week later.
 
 ## What shipped
 
+- **[v0.3.1 · Personal dashboards](https://github.com/quittary/quittary/releases/tag/v0.3.1)** — Project-scoped views and optional, inspectable usage reporting. [See what gets sent](https://quittary.com/privacy#waves).
 - **[v0.3.0 · MCP](https://github.com/quittary/quittary/releases/tag/v0.3.0)** — A compatible assistant can read the goal, constraints, decisions, failed attempts and next step for one saved project. [Set up MCP](https://quittary.dev/mcp).
 - **[v0.2.0 · Working Travelers](https://github.com/quittary/quittary/releases/tag/v0.2.0)** — Move your project record between computers, with optional files and encryption.
 
