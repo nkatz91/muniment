@@ -25,22 +25,22 @@
 <section><h2>Your first day</h2>
 <p>Already have projects? Do not run init again. Back up your workspace and follow <a href="/travelers#update">Update an existing workspace</a>.</p>
 <ol>
-<li><a href="/travelers#download">Get started</a> in a new, empty folder with <code>npx quittary@0.3.3 init</code>, then <code>npx quittary@0.3.3 serve --open</code>. In the dashboard, choose <b>Try an example</b> to see a finished handoff.</li>
+<li><a href="/travelers#download">Get started</a> in a new, empty folder with <code>npx quittary@0.3.4 init</code>, then <code>npx quittary@0.3.4 serve --open</code>. In the dashboard, choose <b>Try an example</b> to see a finished handoff.</li>
 <li>Choose <b>Add project</b> and write the objective: what done looks like.</li>
 <li>At a meaningful change, choose <b>Save checkpoint</b>: what happened, what did not work and the exact next step.</li>
 </ol>
 <p><b>Next time:</b> close the old chat. From Home open the next step, copy the brief and paste it into a fresh chat. A chat service may process what you paste.</p></section>
 <section><h2>From the command line</h2>
 <p>You need Node.js 22 or newer with npm. Run these from your Quittary folder. <code>npx</code> fetches the package the first time; nothing is installed globally.</p>
-<pre>npx quittary@0.3.3 init
-npx quittary@0.3.3 intent --objective "Ship the parser" --constraints "no paid APIs"
-npx quittary@0.3.3 checkpoint --summary "Regex cannot nest" --next "Write a tokenizer" --failed "regex approach"
-npx quittary@0.3.3 resume
-npx quittary@0.3.3 serve --open</pre>
+<pre>npx quittary@0.3.4 init
+npx quittary@0.3.4 intent --objective "Ship the parser" --constraints "no paid APIs"
+npx quittary@0.3.4 checkpoint --summary "Regex cannot nest" --next "Write a tokenizer" --failed "regex approach"
+npx quittary@0.3.4 resume
+npx quittary@0.3.4 serve --open</pre>
 <p>Run <code>init</code> only once; later, <code>serve --open</code> reopens the dashboard and Ctrl+C stops it. <code>init</code> asks for the administrator name and password, so no password lands in your shell history. Never record passwords, keys or client secrets in a checkpoint.</p>
 <p>Used the desktop installer before? Keep your original workspace and do not set it up again. Its program is in <code>.quittary/app/node_modules/quittary</code> and can be run with <code>node</code> by its full path.</p></section>
 <section><h2>Move your working record</h2>
-<p>In the commands below, <code>qtr</code> means <code>npx quittary@0.3.3</code>.</p>
+<p>In the commands below, <code>qtr</code> means <code>npx quittary@0.3.4</code>.</p>
 <p>In the dashboard, open the project, choose <b>Create traveler</b> and tick <b>Encrypt for transfer</b>. Type the passphrase there, so it does not land in your shell history. Save both files, the Traveler and the signer key (<code>.pem</code>), and take both to the other machine. Note the <b>signer fingerprint</b> and compare it through a separate channel.</p>
 <p>On the other machine, open <b>Travelers</b>, then <b>Open a traveler</b>, choose both files and enter the passphrase. Compare the fingerprint before confirming import. Never transfer a private key.</p>
 <p>From a terminal instead: set <code>QUITTARY_TRAVEL_PASSPHRASE</code> (12 characters or more) in a way your shell does not save, run <code>qtr travel parser.qtb.json --encrypt</code>, and copy <code>parser.qtb.json</code> and <code>parser.qtb.json.pem</code>. Set the same variable on the receiving machine first:</p>

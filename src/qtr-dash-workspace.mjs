@@ -107,7 +107,9 @@ export const SHELL_HTML = `<div id="shell" class="shell" hidden>
 <div class="release-info"><span>Quittary <b id="appversion">${appVersion}</b></span>
 <button type="button" id="checkversion" aria-describedby="versionnote" title="Contact the public npm registry only when clicked">Check for updates</button>
 <small id="versionnote" role="status"></small>
-<details id="updateguide" hidden><summary>Update Quittary</summary><p>Save drafts. Stop the dashboard and back up the workspace, including state and metrics. Keep the original project folders. In the original workspace, with Node 22+ and npm, run:</p><code id="updatecmd"></code><p>Use this command for future launches. Check your projects and latest checkpoint. To roll back, stop it and use the previous launcher. Never run init to update.</p><span id="updatedocs"></span></details></div>
+<button type="button" id="installupdate" hidden>Install update</button>
+<div id="installresult" role="status"></div>
+<details id="updateguide" hidden><summary>Manual update instructions</summary><p>Save drafts. Stop the dashboard and back up the workspace, including state and metrics. Keep the original project folders. In the original workspace, with Node 22+ and npm, run:</p><code id="updatecmd"></code><p>Use this command for future launches. Check your projects and latest checkpoint. To roll back, stop it and use the previous launcher. Never run init to update.</p><span id="updatedocs"></span></details></div>
 <p class="keyhint"><kbd>Ctrl</kbd> <kbd>K</kbd> find a project</p>
 <div class="who"><span class="avatar" id="avatar"></span><div><b id="whoname"></b><small id="whorole"></small></div>
 <button type="button" class="iconbtn" id="signoutbtn" aria-label="Sign out" title="Sign out">${ICONS.out}</button></div>
@@ -619,6 +621,7 @@ export async function login(event) {
 
 export async function checkVersion() {
   const button = $('checkversion'), note = $('versionnote');
+  const install = $('installupdate'); install.hidden = true; install.onclick = null;
   $('updateguide').hidden = true; $('updatecmd').textContent = '';
   button.disabled = true;
   note.textContent = 'Checking npm...';
@@ -631,6 +634,11 @@ export async function checkVersion() {
     const parts = current.split('.').map(Number);
     const delta = version.split('.').map((n, i) => Number(n) - parts[i]).find(n => n !== 0);
     note.textContent = delta > 0 ? 'Version ' + version + ' available. ' : delta < 0 ? 'Installed build is ahead of npm.' : 'Up to date. Latest public version: ' + version + '.';
+    if (!(delta < 0) && isOwner() && STATUS?.viewer_clearance === 'owner' && location.hostname === '127.0.0.1') {
+      install.textContent = delta > 0 ? 'Install update' : 'Install a local copy';
+      install.hidden = false;
+      install.onclick = () => installUpdate(version);
+    }
     if (delta > 0) {
       if (isOwner()) {
         $('updatecmd').textContent = 'npx --prefix . --ignore-scripts quittary@' + version + ' serve --existing --open --port ' + location.port;
@@ -647,6 +655,27 @@ export async function checkVersion() {
     }
   } catch { note.textContent = 'Unable to check for updates.'; }
   finally { button.disabled = false; }
+}
+
+export async function installUpdate(version) {
+  if (!confirm('Install Quittary ' + version + ' on this computer? This downloads from npm, backs up workspace state and metrics locally (including private keys), and creates a separate launcher. Keep this backup private. Your current session will stay open.')) return;
+  const button = $('installupdate'), check = $('checkversion'), result = $('installresult');
+  button.disabled = check.disabled = true;
+  result.textContent = 'Downloading, verifying and backing up your workspace...';
+  try {
+    const r = await api('/api/admin/install-update', {version,confirm:true});
+    if (!r || r.error || r.version !== version || !r.launcher || !r.backup) {
+      result.textContent = r?.error || 'Could not confirm installation. Check your connection and try again.';
+      return;
+    }
+    button.hidden = true;
+    result.textContent = 'Installed ' + version + '. Save drafts and stop this dashboard. ' + (r.launcher.endsWith('.lnk') ? 'Open the new Quittary shortcut on your desktop: ' : 'Open your new launcher: ');
+    const path = document.createElement('code'); path.textContent = r.launcher; result.append(path);
+    const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copy launcher path';
+    copy.onclick = async () => { try { await navigator.clipboard.writeText(r.launcher); copy.textContent = 'Copied'; } catch { copy.textContent = 'Select the path above to copy it'; } };
+    result.append(copy, document.createElement('br'), 'Backup: ' + r.backup + '. Keep your old launcher for rollback.');
+  } catch { result.textContent = 'Could not confirm installation. Keep your original launcher.'; }
+  finally { button.disabled = check.disabled = false; }
 }
 
 export function onClick(event) {
@@ -855,5 +884,5 @@ export function boot() {
 export const WORKSPACE_CLIENT = [
   $, esc, paint, clean, request, api, dlFile, signout, humanize, ago, isOwner, isManager, projectList, title, touched, byRecent,
   closedProject, cardReasons, boardGroups, projectProgress, projectCard, progressSummary, boardHtml, heroHtml, alertHtml, renderHome, matches, renderProjects, renderActivity, renderShell, render, showMenu,
-  showManage, clearOpenStatus, startOpenStatus, go, addProject, slugFrom, load, showSignin, login, onClick, tryExample, onKey, submitProject, scanFolder, wireFeedback, boot, checkVersion,
+  showManage, clearOpenStatus, startOpenStatus, go, addProject, slugFrom, load, showSignin, login, onClick, tryExample, onKey, submitProject, scanFolder, wireFeedback, boot, checkVersion, installUpdate,
 ].map(String).join('\n');

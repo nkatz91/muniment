@@ -37,6 +37,7 @@ import { loadRegistry, saveRegistry } from './qtr-identity.mjs';
 import { readContinuity, saveIntent, checkpoint, syncBrief, nextStep, localBrief, samePath } from './qtr-continuity.mjs';
 import { DASH_CLIENT } from './qtr-dash-continuity.mjs';
 import { DASH_STYLE } from './qtr-dash-style.mjs';
+import { createInstaller } from './qtr-update.mjs';
 import { ICONS, ART, SIGNIN_HTML, SHELL_HTML, WORKSPACE_CLIENT } from './qtr-dash-workspace.mjs';
 import { PROJECT_CLIENT } from './qtr-dash-project.mjs';
 import { MANAGE_CLIENT } from './qtr-dash-manage.mjs';
@@ -444,7 +445,7 @@ function inspectFiles(res, project, progress) {
   });
 }
 
-export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = null, onUsage = reportEvent } = {}) {
+export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = null, onUsage = reportEvent, install = createInstaller() } = {}) {
   // Optional API token: set QUITTARY_DASH_TOKEN to require the x-qtr-token
   // header on every request. Header-only: query-string tokens leak into
   // browser history and proxy logs. Off by default for single-user
@@ -485,6 +486,27 @@ export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = 
         .catch(() => res.end(JSON.stringify(admin
           ? { error: 'Could not update the workspace connection. Check owner access, active folder, sign-in and authenticator.' }
           : { isError: true, content: [{ type: 'text', text: 'Read unavailable. Check the workspace and owner approval.' }] })));
+      return;
+    }
+    if (url.pathname === '/api/admin/install-update') {
+      const authority = '127.0.0.1:' + server.address().port;
+      res.setHeader('cache-control','no-store');
+      res.setHeader('content-type','application/json');
+      if (host !== '127.0.0.1' || req.socket.remoteAddress !== '127.0.0.1' || req.method !== 'POST' || req.headers.host !== authority || req.headers.origin !== 'http://' + authority || req.headers['content-type'] !== 'application/json') {
+        res.writeHead(403); res.end(JSON.stringify({error:'Use the local 127.0.0.1 dashboard.'})); return;
+      }
+      const authorize = () => {
+        const { user } = verifySession(loadTree(root),req.headers['x-qtr-session']);
+        if (user.kind !== 'human' || user.clearance !== 'owner' || res.destroyed) throw new Error('Owner required');
+      };
+      readBody(req,1024).then(async body => {
+        try { authorize(); } catch { res.writeHead(403); return {error:'Sign in as the workspace owner.'}; }
+        if (body?.confirm !== true || typeof body.version !== 'string' || Object.keys(body).length !== 2) return {error:'Confirm the exact update first.'};
+        loadProject(root);
+        return install({root, port:server.address().port, version:body.version, authorize});
+      }).then(result=>res.end(JSON.stringify(result))).catch(()=>{
+        res.writeHead(400);res.end(JSON.stringify({error:'Installation could not be verified. Your original launcher and workspace were not replaced. Check npm, disk space and workspace access, then check for updates again.'}));
+      });
       return;
     }
     if (url.pathname === '/api/owner-recovery') {

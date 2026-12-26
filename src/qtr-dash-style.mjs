@@ -218,6 +218,7 @@ legend{padding:0;font:400 19px var(--display)}
 .release-info p,.release-info code{display:block;margin:6px 0}
 .release-info code{color:var(--paper);font-size:12px;user-select:all}
 .release-info button,.release-info a{background:none;border:none;padding:0;color:var(--accent);text-decoration:underline;text-underline-offset:3px;text-align:left;cursor:pointer}
+.release-info #installupdate{background:var(--accent);color:var(--rail);padding:9px 12px;border-radius:8px;text-align:center;text-decoration:none;font-weight:700}
 @media(forced-colors:active){:focus-visible{outline:3px solid Highlight!important}.btn{border:1px solid ButtonText}}
 .signin .btn{width:100%;margin-top:22px}
 .signin code{display:block;margin-top:10px;padding:12px;border-radius:10px;background:#f4f1e4;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
