@@ -1,7 +1,7 @@
 # <img src="brand/quittary-kofi.png" width="48" alt=""> Quittary
 
 > [!TIP]
-> **Inspect MCP tools without opening a project.** With Node.js 22+, run `npx --yes quittary@0.3.2 mcp --list-tools`.
+> **[Quittary 0.3.2](https://github.com/quittary/quittary/releases/tag/v0.3.2) is live.** Inspect MCP tools without opening a project. With Node.js 22+, run `npx --yes quittary@0.3.2 mcp --list-tools`.
 > Connecting a project is a separate choice. Upgrading does not remove existing global connections.
 > [MCP setup and limits](https://github.com/quittary/quittary/blob/v0.3.2/docs/mcp.md) · [Reporting choices](https://quittary.com/privacy#waves)
 
@@ -76,6 +76,7 @@ something just as useful, even when that person was me a week later.
 
 ## What shipped
 
+- **[v0.3.2 · Evidence-backed handoffs](https://github.com/quittary/quittary/releases/tag/v0.3.2)** — See what ran, what was delivered and what still needs acceptance. Inspect MCP tools without a project, or approve a workspace read in the local dashboard. [Try the guide](https://github.com/quittary/quittary/blob/v0.3.2/docs/mcp.md).
 - **[v0.3.1 · Personal dashboards](https://github.com/quittary/quittary/releases/tag/v0.3.1)** — Project-scoped views and optional, inspectable usage reporting. [See what gets sent](https://quittary.com/privacy#waves).
 - **[v0.3.0 · MCP](https://github.com/quittary/quittary/releases/tag/v0.3.0)** — A compatible assistant can read the goal, constraints, decisions, failed attempts and next step for one saved project. [Set up MCP](https://quittary.dev/mcp).
 - **[v0.2.0 · Working Travelers](https://github.com/quittary/quittary/releases/tag/v0.2.0)** — Move your project record between computers, with optional files and encryption.
