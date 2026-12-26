@@ -12,6 +12,7 @@ import { createHash, sign, verify, randomBytes, createPublicKey, createPrivateKe
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { hostname } from 'node:os';
+import { isDeepStrictEqual } from 'node:util';
 import { canonicalize, loadProjectSigningKey } from './qtr-scope.mjs';
 import { appendAudit } from './qtr-audit.mjs';
 
@@ -143,7 +144,7 @@ export function recordPurchase(root, { serial, verified = false, txn_id = null, 
   const known = ledger.activations.find((a) => a.serial === serial);
   const now = new Date().toISOString();
   // A failed re-check never replaces what is already on record.
-  if (known && !verified) return { schema: 'qtr-purchase/1.0', verified: known.verified !== false, ...known };
+  if (known && !verified) return { schema: 'qtr-purchase/1.0', ...known, verified: known.verified === true };
   const p = {
     schema: 'qtr-purchase/1.0',
     serial, verified, txn_id,
@@ -210,32 +211,48 @@ export function loadPurchase(root) {
 // is re-checked only on request (`qtr reverify` or the dashboard).
 export const SUBSCRIPTION_MAX_AGE_MS = 35 * 24 * 3600 * 1000;
 
+// A legacy ledger can lack the verification flag. Only accept a verified
+// companion record for that same serial, never an unrelated recent purchase.
+function planEntries(root) {
+  const entries = readLedger(root).activations || [];
+  const legacy = entries.some(a => a.verified === undefined && a.entitlements && !a.entitlements.pro);
+  let saved;
+  if (legacy) {
+    try { saved = loadPurchase(root); } catch { /* no corroboration */ }
+  }
+  return entries.map(a => {
+    if (a.verified === undefined && a.entitlements && !a.entitlements.pro && saved?.verified === true
+        && a.serial && a.serial === saved.serial && a.activated_at && a.activated_at === saved.activated_at
+        && (a.verify_by ?? null) === (saved.verify_by ?? null)
+        && isDeepStrictEqual(a.entitlements, saved.entitlements)) return saved;
+    return a;
+  });
+}
+
+function subscriptionView(a) {
+  const e = a.entitlements;
+  const verified_at = a.verified_at || a.activated_at;
+  const verify_by = a.verify_by || null;
+  // Legacy records fall back to activation + 35d; an unreadable date is stale.
+  const expiry = verify_by ? Date.parse(verify_by) : Date.parse(verified_at) + SUBSCRIPTION_MAX_AGE_MS;
+  const stale = !(Date.now() <= expiry);
+  const status = e.subscription_status || 'active';
+  return {
+    subscribed: true, status, serial: a.serial, verified_at, verify_by, stale,
+    plan: e.pro ? 'pro' : 'solo', interval: e.interval || (e.pro ? null : 'month'),
+    active: a.verified === true && status === 'active' && !stale && (!e.pro || !!e.subscription_status),
+  };
+}
+
 export function subscriptionStatus(root) {
-  const res = {
-    subscribed: false, status: 'none', serial: null, verified_at: null, verify_by: null, stale: false,
-    plan: 'local', interval: null, active: false,
-  };
-  if (!existsSync(join(root, PURCHASES_PATH))) return res;
-  const view = (a) => {
-    const e = a.entitlements;
-    const verified_at = a.verified_at || a.activated_at;
-    const verify_by = a.verify_by || null;
-    // Legacy records fall back to activation + 35d; an unreadable date is stale.
-    const expiry = verify_by ? Date.parse(verify_by) : Date.parse(verified_at) + SUBSCRIPTION_MAX_AGE_MS;
-    const status = e.subscription_status || 'active';
-    const stale = !(Date.now() <= expiry);
-    return {
-      subscribed: true, status, serial: a.serial, verified_at, verify_by, stale,
-      plan: e.pro ? 'pro' : 'solo', interval: e.interval || (e.pro ? null : 'month'),
-      // Pro needs positive proof; legacy records predate the verified flag.
-      active: status === 'active' && !stale && a.verified !== false
-        && (!e.pro || (a.verified === true && !!e.subscription_status)),
-    };
-  };
   // Latest subscription-bearing activation wins, unless another is still active.
-  const found = readLedger(root).activations
-    .filter((a) => a.entitlements?.solo || a.entitlements?.pro).reverse().map(view);
-  return found.find((s) => s.active) || found[0] || res;
+  const entries = planEntries(root).filter(a => a.entitlements?.solo || a.entitlements?.pro).reverse();
+  const confirmed = entries.filter(a => a.verified === true).map(subscriptionView);
+  // Keep the reference for an explicit re-check. The dashboard masks it.
+  return confirmed.find(s => s.active) || confirmed[0] || {
+    subscribed: false, status: entries.length ? 'unverified' : 'none', serial: entries[0]?.serial || null,
+    verified_at: null, verify_by: null, stale: false, plan: 'local', interval: null, active: false,
+  };
 }
 
 // One-click re-verification: hits /api/license with the stored serial and
@@ -254,15 +271,15 @@ export async function reverifySubscription(root, { registry = 'https://quittary.
   return subscriptionStatus(root);
 }
 
-// Declared capacity = sum of every activated serial's entitlements.
+// Count verified add-ons and currently active subscriptions only.
 // The vendor-signed org grant (state/org-grant.json) still wins when
 // present - this is the cooperative path for self-declared capacity.
 export function purchasedCapacity(root) {
-  const pp = join(root, PURCHASES_PATH);
   const cap = { seats: 0, projects: 0, packs: 0, solo: false };
-  if (!existsSync(pp)) return cap;
-  for (const a of JSON.parse(readFileSync(pp, 'utf8')).activations || []) {
+  for (const a of planEntries(root)) {
+    if (a.verified !== true) continue;
     const e = a.entitlements || {};
+    if ((e.solo || e.pro) && !subscriptionView(a).active) continue;
     cap.seats += e.seats || 0;
     cap.projects += e.projects || 0;
     cap.packs += e.packs || 0;

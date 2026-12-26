@@ -176,8 +176,6 @@ function buildOperatorView(root, tree, user, s, queues, verified) {
   const suspect = s.projects.reduce((n, p) => n + (p.threads.suspect || 0), 0);
   if (suspect) v.alerts.push({ level: 'bad', text: `${suspect} suspect thread(s) open` });
   if (queues) {
-    if (queues.roster && queues.roster.over_cap) v.alerts.push({ level: 'bad', text: 'seat cap exceeded' });
-    if (queues.roster && queues.roster.over_project_cap) v.alerts.push({ level: 'bad', text: `over the project limit of your existing plan: ${queues.roster.projects_active} of ${queues.roster.projects_cap}` });
     for (const sp of queues.spend || []) {
       if (sp.over_budget) v.alerts.push({ level: 'warn', text: `project '${sp.project_id}' over budget` });
       if (sp.over_cap_deliverables?.length) v.alerts.push({ level: 'warn', text: `project '${sp.project_id}' over deliverable cap` });

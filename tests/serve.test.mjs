@@ -311,6 +311,15 @@ test('local checkout needs no purchase; protected projects want a fresh code; pl
     subscribe(dir);
     const mine = await get('/api/status', owner);
     assert.equal(mine.queues.subscription.serial, 'qtl_…cccc');
+    assert.equal(mine.queues.subscription.plan, 'local');
+    assert.equal(mine.queues.subscription.active, false);
+    assert.equal(mine.queues.roster.users_cap, null);
+    assert.equal(mine.queues.roster.projects_cap, null);
+    writeFileSync(join(dir, 'state', 'org-grant.json'), JSON.stringify({ max_users: 1, max_projects: 0 }));
+    const limited = await get('/api/status', owner);
+    assert.equal(limited.queues.roster.over_cap, true);
+    assert.equal(limited.queues.roster.over_project_cap, true);
+    assert.doesNotMatch(JSON.stringify(limited.operator.alerts), /seat cap|project limit/i);
     assert.equal(mine.tree.projects[0].require_2fa, true);
     assert.doesNotMatch(JSON.stringify(mine), /0000aaaa/);
     assert.equal((await get('/api/status', viewer)).queues.subscription, null);

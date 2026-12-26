@@ -21,12 +21,14 @@
 </header>
 <main id="main" class="narrow">
 <h1>Privacy Policy</h1>
-<p><b>Effective December 24, 2026 (version 0.3.2).</b></p>
+<p><b>Effective December 24, 2026 (policy version 0.3.2).</b></p>
+<p>Software notes updated December 26, 2026 for Quittary 0.3.5.</p>
 <h2>The software</h2>
 <p>Usage reporting is off by default. These actions use a network when you choose them:</p>
 <ul>
-<li><b>Installers and npm</b> download Node from nodejs.org and the package from the npm registry, which see your IP address.</li>
-<li><b>Check for updates</b> contacts the public npm registry only when you select it. The registry receives normal connection information, including your IP address, not your project files, workspace name or dashboard credentials. If you confirm installation, the dashboard downloads the official package from npm and saves the app and backup locally.</li>
+<li><b>Setup scripts</b> may download Node.js from nodejs.org if needed. npm may download Quittary from the npm registry. Each service you contact receives normal connection information, including your IP address.</li>
+<li><b>Check for updates</b> contacts the public npm registry when you select it. If you confirm installation, the dashboard checks the release again and downloads the package. It does not send project files, workspace names or dashboard credentials to npm.</li>
+<li><b>Local update backups</b> contain workspace <code>state</code> and <code>metrics</code> when present, not external project folders. They may include private keys and account records. Keep the backup under <code>~/.quittary/installations</code> private. The previous launcher stays in place.</li>
 <li><b>Activating or re-checking a purchase</b> sends your license serial to <code>quittary.dev/api/license</code>.</li>
 <li><b>Publishing an anchor or a grant</b> sends what the command documents to the registry you configure.</li>
 <li><b>The optional planner</b> sends a project scan to a backend when a backend and model are configured via command-line options (<code>--backend</code> and <code>--model</code>) or environment settings (<code>QUITTARY_PLAN_BACKEND</code> and <code>QUITTARY_PLAN_MODEL</code>). The scan includes the project folder path, file and line counts, detected technologies, component folders and package script names. The backend may be remote. This is separate from usage reporting.</li>
@@ -37,6 +39,7 @@
 <p>Listing the tool catalog opens no project. In dashboard mode the client reports the workspace folder to the local MCP process on each call. The process sends a folder-specific credential, comparison code and requested read type to the local dashboard on this computer, not to Quittary&rsquo;s website. The dashboard holds pending requests and approvals in memory. Requests expire after two minutes; owner approval lasts up to ten minutes per connection. The local audit record includes the approving account, project, time and type of action, not tool arguments or returned text. A connected assistant may send results to its own provider.</p>
 <p>Catalog and dashboard-mediated MCP calls do not send usage reports. The MCP resume and Course Divergence events below apply to explicit <code>--project</code> connections. Upgrading does not remove existing project connections.</p>
 <h2 id="waves">Optional usage reporting</h2>
+<p>In the examples below, <code>qtr</code> means the installed command or <code>npx quittary@0.3.5</code> (<code>npx.cmd quittary@0.3.5</code> in Windows PowerShell).</p>
 <p>Optional reporting is off by default. In your own interactive terminal, run <code>qtr analytics status</code> to inspect the exact requests and latest local results, or <code>qtr analytics off</code> to stop both modes and clear those results. Off cannot recall a request that already started. No website, assistant tool or Traveler opts you in. Do not add these commands to assistant settings.</p>
 <p>For ongoing reporting, run <code>qtr analytics on</code> and type <b>ONGOING</b>. This replaces a pending one-time permission. It applies until turned off. CLI and MCP follow this operating system account across projects. Dashboard events are limited to the sole human owner in a single-person workspace. A project invitation does not enable reporting. Dashboard events are excluded when a workspace has multiple human accounts. Each checkpoint save, working Traveler creation or confirmed restore (including context-only), successful MCP resume, or Course Divergence advisory for a different next action can send one empty HTTPS POST. The standalone receiver does not report.</p>
 <p>For one wave instead, run <code>qtr analytics once</code> and type <b>WAVE</b>. Only the next successful MCP resume within 24 hours can report. It never enables ongoing reporting. Press Enter to keep your current setting.</p>

@@ -216,3 +216,41 @@ test('legacy purchased capacity is retained', () => {
     assert.deepEqual([s.plan, s.active, s.interval], ['solo', true, 'month']);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('unverified history cannot set capacity; corroboration must match the same legacy purchase', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'qtr-history-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'state'));
+  const ledger = join(dir, 'state', 'purchases.json');
+  const saved = join(dir, 'state', 'purchase.json');
+  const old = { serial: SERIAL, activated_at: new Date().toISOString(), entitlements: { solo: true, seats: 1, projects: 3, subscription_status: 'active' } };
+  const write = entries => writeFileSync(ledger, JSON.stringify({ activations: entries }));
+  const check = (plan, active, seats, projects) => {
+    const s = subscriptionStatus(dir), c = purchasedCapacity(dir);
+    assert.deepEqual([s.plan, s.active, c.seats, c.projects], [plan, active, seats, projects]);
+  };
+  write([old]);
+  check('local', false, 0, 0);
+  writeFileSync(saved, JSON.stringify({ ...old, verified: false }));
+  const original = [ledger, saved].map(f => readFileSync(f));
+  check('local', false, 0, 0);
+  assert.equal(subscriptionStatus(dir).status, 'unverified');
+  assert.equal(recordPurchase(dir, { serial: SERIAL }).verified, false);
+  assert.deepEqual([ledger, saved].map(f => readFileSync(f)), original);
+  writeFileSync(saved, JSON.stringify({ ...old, verified: true, serial: 'qtl_11111111-22222222-33333333' }));
+  check('local', false, 0, 0);
+  writeFileSync(saved, JSON.stringify({ ...old, verified: true }));
+  check('solo', true, 1, 3);
+  write([{ ...old, verify_by: '2000-01-01T00:00:00Z' }]);
+  check('local', false, 0, 0);
+  write([{ ...old, entitlements: { ...old.entitlements, subscription_status: 'canceled' } }]);
+  check('local', false, 0, 0);
+  write([{ ...old, verified: false }]);
+  check('local', false, 0, 0);
+  write([{ ...old, verified: true, verify_by: '2000-01-01T00:00:00Z' }]);
+  check('solo', false, 0, 0);
+  write([{ ...old, verified: true, entitlements: { ...old.entitlements, subscription_status: 'canceled' } }]);
+  check('solo', false, 0, 0);
+  write([{ ...old, verified: true }, { ...old, serial: 'qtl_11111111-22222222-33333333' }]);
+  check('solo', true, 1, 3);
+});

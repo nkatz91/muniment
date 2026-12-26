@@ -15,13 +15,17 @@ in the terminal. If you installed into a private folder, replace `qtr` with the
 absolute command for that installation. Do not use a command from the project
 you are importing.
 
-The downloadable installers do not put `qtr` on your PATH. Use the full paths
-in the hook command, for example:
+Setup scripts and dashboard installs do not put `qtr` on your PATH. Use the
+actual folder from your launcher. For dashboard installs, replace `<folder>`
+with the versioned folder name under `.quittary/installations`:
 
 ```text
-Windows:      node "C:\\Users\\you\\.quittary\\app\\node_modules\\quittary\\qtr.mjs" hook
-macOS/Linux:  node "/home/you/.quittary/app/node_modules/quittary/qtr.mjs" hook
+Windows:      node "C:\\Users\\you\\.quittary\\installations\\<folder>\\node_modules\\quittary\\qtr.mjs" hook
+macOS/Linux:  node "/home/you/.quittary/installations/<folder>/node_modules/quittary/qtr.mjs" hook
 ```
+
+For the 0.3.5 setup scripts, use `.quittary/app-0.3.5` in place of
+`.quittary/installations/<folder>`. Revisit the path after each upgrade.
 
 If the installer downloaded its own Node, use that `node` by full path too
 (under `.quittary/node-v<version>-<platform>/`, in `bin/` outside Windows).

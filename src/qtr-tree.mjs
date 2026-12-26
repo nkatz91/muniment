@@ -604,7 +604,7 @@ export function roster(tree, root) {
   if (users_cap === null && purchased.seats > 0) { users_cap = purchased.seats; cap_source = 'purchased'; }
   // Local and Pro have unlimited projects; only the legacy Solo contract
   // (or a signed org grant above) carries a project cap.
-  if (projects_cap === null && purchased.projects > 0 && subscriptionStatus(root).plan === 'solo')
+  if (projects_cap === null && purchased.solo && purchased.projects > 0 && subscriptionStatus(root).plan === 'solo')
     projects_cap = purchased.projects;
   const projects_active = Object.values(tree.projects || {})
     .filter((p) => !p.example && p.lifecycle !== 'archived' && p.lifecycle !== 'canceled').length;

@@ -1,4 +1,4 @@
-# Release checklist: 0.3.4
+# Release checklist: 0.3.5
 
 Verify public checks after publishing. Keep paid checkout disabled until the separate billing checks pass.
 

@@ -1,10 +1,10 @@
 #!/bin/sh
-# Installs Quittary 0.3.4 into your user folder and opens the dashboard.
+# Installs Quittary 0.3.5 into your user folder and opens the dashboard.
 # No sudo, no global install. Safe to run again.
 set -eu
 
 QDIR="$HOME/.quittary"
-APP="$QDIR/app-0.3.4"
+APP="$QDIR/app-0.3.5"
 PKG="$APP/node_modules/quittary"
 WS="$QDIR/workspace"
 
@@ -42,7 +42,7 @@ portable() {
 
 installed() {
   [ -f "$PKG/qtr.mjs" ] && [ -f "$PKG/src/qtr-continuity.mjs" ] &&
-    node -e 'process.exit(require(process.argv[1]).version==="0.3.4"?0:1)' "$PKG/package.json"
+    node -e 'process.exit(require(process.argv[1]).version==="0.3.5"?0:1)' "$PKG/package.json"
 }
 
 echo
@@ -69,12 +69,12 @@ else
 fi
 
 if installed; then
-  echo "[2/3] quittary 0.3.4 is already installed"
+  echo "[2/3] quittary 0.3.5 is already installed"
 else
-  echo "[2/3] installing quittary@0.3.4"
-  npm install --prefix "$APP" --ignore-scripts --no-fund --no-audit --no-save quittary@0.3.4 ||
-    stop "quittary 0.3.4 could not be installed. Nothing older will be used."
-  installed || stop "quittary 0.3.4 could not be installed. Nothing older will be used."
+  echo "[2/3] installing quittary@0.3.5"
+  npm install --prefix "$APP" --ignore-scripts --no-fund --no-audit --no-save quittary@0.3.5 ||
+    stop "quittary 0.3.5 could not be installed. Nothing older will be used."
+  installed || stop "quittary 0.3.5 could not be installed. Nothing older will be used."
 fi
 
 if [ -e "$WS/state" ] && { [ ! -f "$WS/state/tree.json" ] || [ ! -f "$WS/state/registry.json" ]; }; then

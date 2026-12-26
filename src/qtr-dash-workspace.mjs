@@ -142,7 +142,7 @@ ${view('activity', `${head('Signed audit trail', 'Activity')}
 <div class="section-head"><h2>Records</h2></div>
 ${fold('queues', 'Pending queues')}${fold('tasks', 'Tasks')}${fold('threads', 'Threads')}${fold('integrity', 'Audit integrity')}${fold('events', 'Event log')}`)}
 ${view('usage', `${head('Plan, people and spend', 'Usage')}<p id="usagemsg" class="msg" role="status"></p><div class="card" id="seats"></div>
-<form class="card" id="actform" hidden><h2>Activate a purchase</h2><p class="lead">Local use needs no purchase. Quittary contacts quittary.dev only when you press one of these buttons.</p>
+<form class="card" id="actform" hidden><h2>Activate a purchase</h2><p class="lead">Individual local use needs no purchase. Activating or re-checking an existing purchase sends the serial to quittary.dev. New paid plans are paused.</p>
 <label for="actserial">Purchase serial</label><input id="actserial" type="password" autocomplete="off" spellcheck="false">
 <div class="row"><button type="submit" class="btn dark">Activate</button><button type="button" class="btn" id="actcheck">Re-check current purchase</button><span id="actmsg" class="msg" role="status"></span></div></form>
 <div class="card" id="reportcard" hidden><h2>Portfolio report · Pro</h2><p class="lead">State, progress, last checkpoint, blocker and next action for every project. For your workspace, not a client delivery.</p>

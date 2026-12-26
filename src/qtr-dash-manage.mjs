@@ -10,7 +10,6 @@ export function renderQueues(q, force) {
     h.push('<p style="margin-top:8px"><b>' + title + ' (' + items.length + ')</b></p>');
     for (const i of items.slice(0, 6)) h.push('<div class="item">' + fmt(i) + '</div>');
   };
-  if (q.roster) h.push('<p class="msg">Seats: ' + esc(q.roster.users_active) + (q.roster.users_cap ? '/' + esc(q.roster.users_cap) : '') + ' people, ' + esc(q.roster.by_kind.model) + ' models' + (q.roster.over_cap ? ' · over cap' : '') + '</p>');
   section('Comments to moderate', q.moderation_pending, (c) => esc((c.project_id || '') + ' / ' + (c.task_id || '') + ' - ' + (c.author || '') + ': ' + c.excerpt));
   section('Scope requests pending a decision', q.scope_pending, (r) => esc((r.id || '') + ' - ' + (r.project_id || '') + ' - ' + (r.summary || '')));
   section('Spend', q.spend, (x) => esc(x.project_id) + ' · ' + esc(x.currency) + ' · ' + esc(x.tool_units) + ' tool units · ' + Math.round(x.time_ms / 1000) + ' s' + (x.over_budget ? ' · <span class="bad">over budget</span>' : ''));
@@ -21,7 +20,8 @@ export function seatsHtml(q) {
   const h = [];
   const s = q.subscription;
   if (s && !s.subscribed) {
-    h.push('<div class="item"><span class="grow"><b>Local plan</b><span class="msg" style="display:block">Free for your own projects and AI tools, including commercial work: unlimited projects, checkpoints, check-out and working travelers.</span></span></div>');
+    h.push('<div class="item"><span class="grow"><b>Local plan</b><span class="msg" style="display:block">Free for one person working on their own projects, including commercial work. Shared workspaces require a license.</span></span></div>');
+    if (s.status === 'unverified') h.push('<div class="item"><span class="msg">A previous purchase could not be confirmed. It does not set local limits. If you have a paid plan, use Re-check current purchase or enter your serial below.</span></div>');
   } else if (s) {
     const plan = s.plan === 'pro' ? 'Pro' + (s.interval ? (s.interval === 'year' ? ' · annual' : ' · monthly') : '') : 'Solo (legacy)';
     const state = s.active ? '<span class="chip ok">Active</span>' : s.stale ? '<span class="chip warn">Needs re-check</span>' : '<span class="chip bad">' + esc(s.status === 'active' ? 'Not verified' : s.status) + '</span>';
@@ -29,11 +29,11 @@ export function seatsHtml(q) {
   }
   const r = q.roster;
   if (r) {
-    h.push('<div class="item"><span class="grow">People <b>' + esc(r.users_active) + (r.users_cap ? ' of ' + esc(r.users_cap) + ' seats' : '') + '</b>'
+    h.push('<div class="item"><span class="grow">People <b>' + esc(r.users_active) + (r.users_cap != null ? ' of ' + esc(r.users_cap) + ' seats' : '') + '</b>'
       + (r.over_cap ? ' <span class="chip warn">More people than recorded seats</span>' : '') + ' <span class="msg">models ' + esc(r.by_kind.model) + ' (do not count)</span></span></div>');
     h.push('<div class="item"><span class="grow">Projects <b>' + esc(r.projects_active) + (r.projects_cap != null ? ' of ' + esc(r.projects_cap) : '') + '</b> <span class="msg">'
-      + (r.projects_cap != null ? 'limit from your existing plan' : 'no project limit') + '</span>' + (r.over_project_cap ? ' <span class="chip bad">Over limit</span>' : '') + '</span></div>');
-    h.push('<div class="row"><button type="button" class="btn small" data-url="https://quittary.dev/#pricing">Plans and pricing</button></div>');
+      + (r.projects_cap != null ? 'recorded project limit' : 'no project limit') + '</span>' + (r.over_project_cap ? ' <span class="chip warn">More projects than recorded slots</span>' : '') + '</span></div>');
+    h.push('<div class="row"><button type="button" class="btn small" data-url="https://quittary.com/terms">License terms</button></div>');
   } else h.push('<p class="msg">Seat information is visible to administrators.</p>');
   return h.join('');
 }
