@@ -78,7 +78,13 @@ export function continuityPanel(c) {
     + (typeof STATUS !== 'undefined' && STATUS?.security?.enrolled ? '<label for="travel-code">Fresh authenticator code to create this Traveler</label><input id="travel-code" data-nodirty autocomplete="one-time-code" inputmode="numeric">' : '')
     + '<div class="row"><button type="button" class="btn dark" id="tgo">Create working traveler</button><span id="tmsg" class="msg" role="status"></span></div>'
     + '<div id="tout"></div></details>'
-    + '<details><summary>Connect an agent</summary><p class="msg">Optional. In a trusted project, your editor can run <code>qtr hook</code> when a session starts to point the agent at this brief. Adding <code>qtr hook --capture-draft</code> on stop keeps its last reply here as a draft for you to review. Quittary never edits editor settings; see <code>docs/agent-hooks.md</code>.</p></details>'
+    + '<details><summary>Connect an agent</summary><p class="msg">Optional. In a trusted project, your editor can run <code>qtr hook</code> when a session starts to point the agent at this brief. Adding <code>qtr hook --capture-draft</code> on stop keeps its last reply here as a draft for you to review. Quittary never edits editor settings; see <code>docs/agent-hooks.md</code>.</p>'
+    + (typeof STATUS !== 'undefined' && STATUS?.viewer_clearance === 'owner' ? '<p class="msg">Read-only MCP: only confirm a code you requested in a trusted editor open to this exact folder. This permits access to saved goals, constraints, decisions, failures and next steps for up to 10 minutes. Your client may send results to its provider. Stop access before switching projects.</p>'
+      + '<form id="mcp-connect" data-nodirty><p class="msg">Ask the agent to call quittary_discover first. Requests expire in two minutes. Select only the code shown in your editor.</p>'
+      + '<button type="button" class="btn" id="mcp-refresh">Check requests</button><label for="mcp-code">Matching workspace requests</label><select id="mcp-code" required><option value="">Select a matching code</option></select>'
+      + (typeof STATUS !== 'undefined' && STATUS?.security?.enrolled ? '<label for="mcp-factor">Fresh authenticator code</label><input id="mcp-factor" type="password" autocomplete="one-time-code">' : '')
+      + '<div class="row"><button type="submit" class="btn">Allow read access for 10 minutes</button><button type="button" class="btn" id="mcp-revoke">Stop access</button></div><p class="msg" role="status" id="mcp-result"></p></form>' : '')
+    + '</details>'
     + '<details><summary>Set objective</summary><form id="fintent">'
     + area('cobj', 'Objective', 2, c.objective, true)
     + area('ccon', 'Constraints', 3, c.constraints)
@@ -92,12 +98,48 @@ export function wireContinuity(pid, continuation) {
   if (!state) return;
   // Scoped to this panel: a late response never touches another project's.
   const el = (id) => state.querySelector('#' + id);
+  if (el('mcp-connect')) {
+    const codes = el('mcp-code');
+    const message = el('mcp-result');
+    const options = () => codes.replaceChildren(new Option('Select a matching code', ''));
+    const refresh = async () => {
+      const r = await api('/api/admin/mcp', { project_id: pid, action: 'pending' });
+      options();
+      if (!r.ok) {
+        message.textContent = r.error || 'Use the local 127.0.0.1 dashboard.';
+        return;
+      }
+      for (const code of r.codes) codes.add(new Option(code, code));
+      message.textContent = r.codes.length ? 'Compare the code with your editor before allowing access.'
+        : 'No matching requests. Check the active folder and ask your agent to retry discovery.';
+    };
+    el('mcp-refresh').onclick = refresh;
+    const details = codes.closest('details');
+    details.addEventListener('toggle', () => { if (details.open) refresh(); });
+    // One change at a time, so a late approval cannot follow a revocation.
+    const buttons = [el('mcp-connect').querySelector('button[type="submit"]'), el('mcp-revoke')];
+    const update = async (action) => {
+      const body = { project_id: pid, action,
+        ...(action === 'approve' ? { code: codes.value, second_factor: el('mcp-factor')?.value } : {}) };
+      for (const b of buttons) b.disabled = true;
+      const r = await api('/api/admin/mcp', body);
+      for (const b of buttons) b.disabled = false;
+      el('mcp-connect').reset();
+      options();
+      // A refusal from the wrong address carries neither ok nor error.
+      message.textContent = !r.ok ? r.error || 'Not changed. Open the local dashboard at its 127.0.0.1 address.'
+        : action === 'approve' ? 'Approval saved until ' + new Date(r.expires_at).toLocaleTimeString() + '. Retry in the same workspace.'
+          : 'Access stopped.';
+    };
+    el('mcp-connect').onsubmit = (e) => { e.preventDefault(); update('approve'); };
+    el('mcp-revoke').onclick = () => update('revoke');
+  }
   state.brief = continuation.brief;
   state.querySelectorAll('[data-unfold]').forEach((b) => {
     const target = el(b.dataset.unfold);
     b.onclick = () => {
       target.open = !target.open;
-      if (target.open) target.querySelector('textarea,input,button').focus();
+      if (target.open) Array.from(target.querySelectorAll('textarea,input,button')).find((field) => !field.disabled && field.getClientRects().length)?.focus();
     };
     target.ontoggle = () => b.setAttribute('aria-expanded', String(target.open));
   });

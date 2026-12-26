@@ -13,6 +13,9 @@
 //   node qtr.mjs resume [--json]             print the brief a fresh agent resumes from
 //   node qtr.mjs travel <out.qtb.json> [--key-pass <pw>] [--context-only] [--encrypt]   your own working traveler
 //   node qtr.mjs hook [--capture-draft]      editor hook: one JSON event on stdin
+//   node qtr.mjs mcp                              stdio tool catalog; no project access
+//   node qtr.mjs mcp --list-tools                 print the catalog as JSON and exit
+//   node qtr.mjs mcp --dashboard <port>           request read-only access from the local dashboard
 //   node qtr.mjs mcp --project <absolute-folder>   read-only MCP over stdio
 //   node qtr.mjs mcp --intake <absolute-folder> [--approved-baseline <sha256>]   project intake over MCP
 //   node qtr.mjs baseline preview <absolute-folder> <request.json>   owner review of a proposal
@@ -507,44 +510,112 @@ switch (cmd) {
     break;
   }
   case 'hand-in': {
-    // qtr hand-in <task_id> --completed|--blocked|--decision|--review|--failed
+    // qtr hand-in <task_id> --blocked|--decision|--failed|--review|--completed
+    //   [--project <id>] -u <user> -p <pw> [--totp <code>]
     //   [--comment t] [--question q] [--request-tool id | --new-tool --cap c --note n]
-    const { reportOutcome } = await import('./src/qtr-coordinator.mjs');
+    const { reportOutcome, loadProject } = await import('./src/qtr-coordinator.mjs');
     const C = await import('./src/qtr-comments.mjs');
     const L = await import('./src/qtr-locker-gov.mjs');
     const t = await treeModules();
-    const tree = t.loadTree(ROOT);
-    const taskId = args[0] || fail('usage: qtr hand-in <task_id> --completed|... -u u -p pw');
+    const taskId = args[0];
+    if (!taskId || taskId.startsWith('-')) {
+      fail('usage: qtr hand-in <task_id> --blocked|--decision|--failed [--project <id>] -u <user> -p <pw>');
+    }
     const kind = ['completed', 'blocked', 'decision', 'review', 'failed']
       .find((k) => has(`--${k}`)) || fail('needs a terminal kind (--completed|--blocked|--decision|--review|--failed)');
-    const token = await authenticateUser(tree, ROOT);
-    const { user: actor } = t.verifySession(tree, token);
-    const project_id = flag('--project') || Object.keys(tree.projects).find((p) => actor.assigned.includes(p))
-      || fail('--project required (no assigned project found)');
-    const projRoot = tree.projects[project_id]?.canonical_root || ROOT;
-    const result = reportOutcome(projRoot, taskId, kind, { source: actor.kind === 'model' ? 'devin' : 'human' });
-    const tool_requests = [];
-    if (flag('--request-tool')) tool_requests.push({ tool_id: flag('--request-tool') });
-    if (has('--new-tool')) tool_requests.push({ capability: flag('--cap'), note: flag('--note') || '' });
-    let comment = null;
-    if (flag('--comment') || flag('--question') || tool_requests.length) {
-      comment = C.addComment(tree, ROOT, token, {
-        project_id, task_id: taskId,
-        text: flag('--comment') || '',
-        questions: flag('--question') ? [flag('--question')] : [],
-        tool_requests,
+
+    const projectIndices = [];
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === '--project' || args[i].startsWith('--project=')) projectIndices.push(i);
+    }
+    if (projectIndices.length > 1) fail('duplicate --project option');
+    let requestedProject = null;
+    if (projectIndices.length === 1) {
+      const arg = args[projectIndices[0]];
+      if (arg.startsWith('--project=')) {
+        const val = arg.slice('--project='.length).trim();
+        if (!val || val.startsWith('-')) fail('--project requires a value');
+        requestedProject = val;
+      } else {
+        const val = args[projectIndices[0] + 1];
+        if (val === undefined || !val.trim() || val.startsWith('-')) fail('--project requires a value');
+        requestedProject = val.trim();
+      }
+    }
+
+    const user = flag('-u') || flag('--user');
+    const pw = flag('-p') || flag('--password');
+    if (!user || !pw) fail('hand-in needs -u <user> -p <password>');
+    const token = t.dashboardLogin(ROOT, {
+      user_id: user, password: pw, second_factor: flag('--totp'),
+    });
+
+    const outcome = t.withAccountLock(ROOT, token, (tree, actor) => {
+      let project_id = requestedProject;
+      if (!project_id) {
+        const assigned = Array.isArray(actor.assigned)
+          ? actor.assigned.filter((pid) =>
+            Object.prototype.hasOwnProperty.call(tree.projects, pid)
+            && Array.isArray(tree.projects[pid]?.assigned_users)
+            && tree.projects[pid].assigned_users.includes(actor.user_id))
+          : [];
+        if (assigned.length === 1) {
+          project_id = assigned[0];
+        } else if (assigned.length > 1) {
+          throw new Error('--project required (multiple assigned projects)');
+        } else {
+          throw new Error('--project required (no single assigned project found)');
+        }
+      }
+
+      if (!Object.prototype.hasOwnProperty.call(tree.projects, project_id)) {
+        throw new Error(`unknown project '${project_id}'`);
+      }
+      const proj = tree.projects[project_id];
+      if (!proj || proj.project_id !== project_id) {
+        throw new Error(`project record mismatch for '${project_id}'`);
+      }
+      if (!t.canAccessProject(tree, actor, project_id)) {
+        throw new Error(`access denied for project '${project_id}'`);
+      }
+      const projRoot = typeof proj.canonical_root === 'string' ? proj.canonical_root.trim() : '';
+      if (!projRoot || !isAbsolute(projRoot)) {
+        throw new Error(`project '${project_id}' lacks a valid absolute canonical_root`);
+      }
+      const loaded = loadProject(projRoot);
+      if (loaded.registry.project.project_id !== project_id) {
+        throw new Error(`registry project_id mismatch for '${project_id}'`);
+      }
+
+      const result = reportOutcome(projRoot, taskId, kind, {
+        source: actor.kind === 'model' ? 'devin' : 'human',
+        treeRoot: ROOT,
+        token,
       });
-    }
-    // Mint REAL locker requests for each tool ask so they route to the
-    // project's admin queue (not just comment metadata).
-    const minted = [];
-    for (const r of tool_requests) {
-      minted.push(L.requestTool(tree, ROOT, token, {
-        tool_id: r.tool_id || null, capability: r.capability || null,
-        project_id, note: r.note || '', comment: flag('--comment') || '',
-      }));
-    }
-    out({ task: result.task, event: result.event, comment, requests: minted });
+      const tool_requests = [];
+      if (flag('--request-tool')) tool_requests.push({ tool_id: flag('--request-tool') });
+      if (has('--new-tool')) tool_requests.push({ capability: flag('--cap'), note: flag('--note') || '' });
+      let comment = null;
+      if (flag('--comment') || flag('--question') || tool_requests.length) {
+        comment = C.addComment(tree, ROOT, token, {
+          project_id, task_id: taskId,
+          text: flag('--comment') || '',
+          questions: flag('--question') ? [flag('--question')] : [],
+          tool_requests,
+        });
+      }
+      // Mint REAL locker requests for each tool ask so they route to the
+      // project's admin queue (not just comment metadata).
+      const minted = [];
+      for (const r of tool_requests) {
+        minted.push(L.requestTool(tree, ROOT, token, {
+          tool_id: r.tool_id || null, capability: r.capability || null,
+          project_id, note: r.note || '', comment: flag('--comment') || '',
+        }));
+      }
+      return { task: result.task, event: result.event, comment, requests: minted };
+    });
+    out(outcome);
     break;
   }
   case 'changelog': {
@@ -891,13 +962,20 @@ switch (cmd) {
     break;
   }
   case 'mcp': {
-    const usage = 'usage: qtr mcp --project <absolute-folder> | mcp --intake <absolute-folder> [--approved-baseline <sha256>]';
+    const { serveCatalog, toolCatalog, serveMcp, serveTools } = await import('./src/qtr-mcp.mjs');
+    if (!args.length) { await serveCatalog(); break; }
+    if (args.length === 1 && args[0] === '--list-tools') { out(toolCatalog()); break; }
+    if (args.length === 2 && args[0] === '--dashboard' && /^[1-9]\d{0,4}$/.test(args[1]) && Number(args[1]) <= 65535) {
+      const { serveDashboardMcp } = await import('./src/qtr-mcp-client.mjs');
+      await serveDashboardMcp(Number(args[1]));
+      break;
+    }
+    const usage = 'usage: qtr mcp [--list-tools | --dashboard <port> | --project <absolute-folder> | --intake <absolute-folder> [--approved-baseline <sha256>]]';
     const [mode, folder, option, approved] = args;
     const project = mode === '--project' && args.length === 2;
     const intake = mode === '--intake'
       && (args.length === 2 || (args.length === 4 && option === '--approved-baseline' && /^[a-f0-9]{64}$/.test(approved)));
     if ((!project && !intake) || !isAbsolute(folder)) fail(usage);
-    const { serveMcp, serveTools } = await import('./src/qtr-mcp.mjs');
     if (project) await serveMcp(folder);
     else {
       const { openIntake } = await import('./src/qtr-assessment.mjs');
@@ -1186,6 +1264,9 @@ switch (cmd) {
   intent --objective text [--constraints text] | checkpoint --summary text --next text [...]
   resume [--json] | travel <out.qtb.json> [--key-pass pw] [--context-only] [--encrypt]
   analytics [status|once|on|off]       optional usage reporting (off by default)
+  mcp                                  stdio tool catalog; no project access
+  mcp --list-tools                     print the catalog as JSON and exit
+  mcp --dashboard <port>               request read-only access from the local dashboard
   mcp --project <absolute-folder>      read-only MCP over stdio (docs/mcp.md)
   mcp --intake <absolute-folder> [--approved-baseline <sha256>]  project intake over MCP
   baseline preview <absolute-folder> <request.json>  review a proposed first record

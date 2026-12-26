@@ -1,10 +1,9 @@
 # <img src="brand/quittary-kofi.png" width="48" alt=""> Quittary
 
 > [!TIP]
-> **[Quittary v0.3.1](https://github.com/quittary/quittary/releases/tag/v0.3.1) is live. Share a project, not your dashboard.**
-> A project admin sees their assigned and administered projects, not the whole workspace.
-> Reporting is off by default. Inspect the requests with `npx quittary@0.3.1 analytics status`.
-> [Reporting choices](https://quittary.com/privacy#waves) · [Connect an assistant](https://quittary.dev/mcp)
+> **[Quittary 0.3.2](https://github.com/quittary/quittary/releases/tag/v0.3.2) is live.** Inspect MCP tools without opening a project. With Node.js 22+, run `npx --yes quittary@0.3.2 mcp --list-tools`.
+> Connecting a project is a separate choice. Upgrading does not remove existing global connections.
+> [MCP setup and limits](https://github.com/quittary/quittary/blob/v0.3.2/docs/mcp.md) · [Reporting choices](https://quittary.com/privacy#waves)
 
 **Your chat ends. Your project continues.**
 
@@ -35,14 +34,14 @@ Use a lowercase local username such as `alex` and a password of at least eight
 characters during setup. Two-factor sign-in is optional. Set up once:
 
 ```text
-npx quittary@0.3.1 init
+npx quittary@0.3.2 init
 ```
 
 Then open the dashboard from the same folder. Ctrl+C stops it; to come back
 later, run only this command:
 
 ```text
-npx quittary@0.3.1 serve --open
+npx quittary@0.3.2 serve --open
 ```
 
 In the dashboard, choose **Try an example**, then **Copy agent brief**. Review
@@ -54,14 +53,14 @@ don't initialize it again. To try a separate CLI example in the folder you
 just initialized, stop the dashboard first:
 
 ```text
-npx quittary@0.3.1 intent --objective "Ship the parser" --constraints "no paid APIs"
-npx quittary@0.3.1 checkpoint --summary "Tokenizer passes" --next "Handle nested blocks"
-npx quittary@0.3.1 resume
-npx quittary@0.3.1 travel parser.qtb.json
+npx quittary@0.3.2 intent --objective "Ship the parser" --constraints "no paid APIs"
+npx quittary@0.3.2 checkpoint --summary "Tokenizer passes" --next "Handle nested blocks"
+npx quittary@0.3.2 resume
+npx quittary@0.3.2 travel parser.qtb.json
 ```
 
 From a source checkout, use `node <path-to-this-clone>/qtr.mjs` instead of
-`npx quittary@0.3.1` (shown as `qtr` below).
+`npx quittary@0.3.2` (shown as `qtr` below).
 
 Walkthrough and limits: [docs/continuity.md](docs/continuity.md). The working
 traveler is private: **signed by default, readable by anyone holding it unless
@@ -77,6 +76,7 @@ something just as useful, even when that person was me a week later.
 
 ## What shipped
 
+- **[v0.3.2 · Evidence-backed handoffs](https://github.com/quittary/quittary/releases/tag/v0.3.2)** — See what ran, what was delivered and what still needs acceptance. Inspect MCP tools without a project, or approve a workspace read in the local dashboard. [Try the guide](https://github.com/quittary/quittary/blob/v0.3.2/docs/mcp.md).
 - **[v0.3.1 · Personal dashboards](https://github.com/quittary/quittary/releases/tag/v0.3.1)** — Project-scoped views and optional, inspectable usage reporting. [See what gets sent](https://quittary.com/privacy#waves).
 - **[v0.3.0 · MCP](https://github.com/quittary/quittary/releases/tag/v0.3.0)** — A compatible assistant can read the goal, constraints, decisions, failed attempts and next step for one saved project. [Set up MCP](https://quittary.dev/mcp).
 - **[v0.2.0 · Working Travelers](https://github.com/quittary/quittary/releases/tag/v0.2.0)** — Move your project record between computers, with optional files and encryption.
@@ -90,12 +90,16 @@ something just as useful, even when that person was me a week later.
 
 ## Connect an assistant with MCP
 
-Give a compatible assistant the saved goal, next step and reasons behind
-past decisions. Start the local stdio server from your **MCP client**, using
-an absolute project folder and Node.js 22+:
+`qtr mcp` offers a project-free catalog over stdio. Listing tools grants no
+project access. `qtr mcp --dashboard <port>` can request a time-limited read
+through the local dashboard. It requires an enrolled folder, a trusted client
+that reports one MCP Root, and owner approval. [Setup and limits](docs/mcp.md).
+
+For explicit access to one saved project without dashboard mediation, use
+Node.js 22+ and a **workspace-only** MCP configuration, never a global entry:
 
 ```text
-npx --yes quittary@0.3.1 mcp --project /absolute/path/to/project
+npx --yes quittary@0.3.2 mcp --project /absolute/path/to/project
 ```
 
 Use `--intake` instead of `--project` to review screened documents in a
@@ -159,8 +163,7 @@ elsewhere.
 
 - **Verified project identity** - serialized project/task IDs, canonical
   roots, fail-closed wrong-directory rejection
-- **Bounded task lifecycle** - pending/active/completed/blocked/
-  decision/review/failed with explicit legal transitions (incl. rework)
+- **Bounded task lifecycle** - `pending -> assigned -> executing -> delivered -> verified -> accepted`, plus `blocked`, `decision`, and `failed` barriers (with explicit legal transitions including rework). Execution requires an observed local run; delivery requires a project-local artifact and computed SHA-256; verification requires a distinct authenticated verifier; acceptance requires explicit designated authority (no auto-accept). Historic `active`, `review`, and `completed` records remain readable without rewriting or inventing evidence.
 - **Structured handoff events** - append-only JSONL, fsync'd, fixed
   fields only; no freeform text can leak into the record
 - **Safe status summaries** - fixed English labels; refs, paths, and
@@ -192,7 +195,7 @@ elsewhere.
 ```powershell
 # from the project root - qtr.mjs is the single entry point
 node qtr.mjs init                 # seed registry + launcher + scope
-node qtr.mjs demo                 # prove the closed loop
+node qtr.mjs demo                 # disposable synthetic demo (stops at verified; never writes caller state)
 node qtr.mjs serve                # dashboard at http://127.0.0.1:4173
 node qtr.mjs status               # what is happening / blocked / next
 node qtr.mjs launch list          # master launcher view
@@ -217,7 +220,9 @@ Or run `Quittary.ps1` for the guided first-run. See
 ## Access + run policy
 
 Five-level clearance (`viewer < operator < admin < master < owner`) plus
-grantable capabilities. `admin` is project-scoped; `master` is global;
+grantable capabilities. Non-admin project access requires explicit project
+assignment — clearance filters content tiers and operation scope, and never
+substitutes for assignment. `admin` is project-scoped; `master` is global;
 `owner` is the tree root and sole granter of master.
 
 ```powershell
@@ -231,11 +236,22 @@ node qtr.mjs locker recommend request.json        # read-only agent/engine match
 node qtr.mjs comment add|moderate|queue ...       # hand-in moderation queue
 node qtr.mjs changelog view|download|retention|sweep -u u -p <pw>
 node qtr.mjs perf report <user>|team -u u -p <pw> # manager-only
-node qtr.mjs scope policy --project a --mode auto-skip --skip decision,review
+node qtr.mjs scope policy --project a --mode auto-skip --skip decision
 node qtr.mjs scope deliverables --project a --file deliverables.json
-node qtr.mjs run <project> -u u -p <pw>           # bounded coordinator pass
-node qtr.mjs hand-in <task> --completed --comment "..." --request-tool <id>
+node qtr.mjs run <project> -u u -p <pw>           # bounded coordinator pass (never auto-accepts)
+node qtr.mjs hand-in <task> --project <id> --blocked --comment "waiting on spec" --request-tool <id> -u <user> -p <pw>
 ```
+
+Task lifecycle & CLI limits: `qtr hand-in` requires `--project <id>` (or infers
+only when the caller has a single explicitly assigned project), reports barrier
+outcomes (`--blocked`, `--decision`, `--failed`), and refuses direct
+`--completed` without verified evidence; `run_policy` never auto-accepts delivered or verified work. Full
+evidence-backed execution, delivery, independent verification, and authority
+acceptance are exposed through the `src/qtr-coordinator.mjs` module API
+(`assignTask`, `startExecution`, `deliverTask`, `verifyDelivery`, `acceptTask`,
+`reviewVerdict`) rather than dedicated CLI subcommands. Historic `active`,
+`review`, and `completed` records remain readable as-is without inventing
+evidence.
 
 Design: `docs/design-access-and-run-policy.md`. Exports anonymize human
 identity automatically - travelers carry role labels + `orig_hash`

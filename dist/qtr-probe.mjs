@@ -15,7 +15,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLauncher, buildLaunchPack, buildResumePack, masterView } from '../src/qtr-launcher.mjs';
-import { readContinuity, nextStep, unmatchedFiles, confirmRestored } from '../src/qtr-continuity.mjs';
+import { readContinuity, nextStep, unmatchedFiles, confirmRestored, samePath } from '../src/qtr-continuity.mjs';
 
 const selfDir = dirname(fileURLToPath(import.meta.url));
 const root = process.argv[2]
@@ -82,9 +82,18 @@ else {
     rootOk ? 'resolves to this machine' : `STALE — points at '${m.canonical_root}' (machine A path; launch pack will not attach current state)`);
 }
 
+// Standalone local-OS owner trust boundary: only when no tree.json governs
+// this folder AND registry + manifest canonical_root match this exact root.
+const standaloneAuth = !existsSync(join(root, 'state', 'tree.json'))
+  && m && existsSync(m.canonical_root)
+  && samePath(m.canonical_root, root)
+  && reg.project?.canonical_root && samePath(reg.project.canonical_root, root)
+  ? { standaloneRoot: root }
+  : null;
+
 // launch pack through the real path — the actual artifact a fresh agent gets
 try {
-  const pack = buildLaunchPack(launcher, projectId);
+  const pack = buildLaunchPack(launcher, projectId, standaloneAuth);
   const hasCurrent = !!pack.current;
   check('launch_pack', !!pack.identity_prompt,
     `identity prompt: "${String(pack.identity_prompt || '').slice(0, 60)}..."`);
@@ -102,7 +111,7 @@ const threadIds = Object.keys(launcher.threads || {});
 if (!threadIds.length) check('resume_pack', true, 'no threads carried (clean import)');
 else {
   try {
-    const rp = buildResumePack(launcher, threadIds[0]);
+    const rp = buildResumePack(launcher, threadIds[0], standaloneAuth);
     check('resume_pack', true, `thread '${threadIds[0]}' | delta events: ${rp.delta_count}`);
   } catch (e) {
     check('resume_pack', false, e.message);

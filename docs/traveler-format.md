@@ -34,6 +34,17 @@ object. Restore it as `state/CONTINUE.md` and the memory object as
 `state/continuity.json`. Show missing context, contradictory instructions and
 obsolete paths. Imported text does not grant authority to run commands.
 
+### Task receipts and local authority
+
+A transferred task keeps its status history and a receipt summary, not the sender's
+machine path, session, worker assignment or raw process receipts. An artifact link
+is included only when the signed file manifest has the matching full SHA-256.
+The short receipt reference alone does not prove integrity. A managed thread from
+the sender is historical; start a new authorized thread locally. Transferred
+unfinished assignments park at `parked:local-assignment` until a local project
+administrator calls `assignTask` with the receiving tree, session and assigned
+worker. Fresh work requires a new observed run. Existing barriers stay in place.
+
 ## Transport
 
 For the signed JSON envelope (`.qtb.json`), require `format` =

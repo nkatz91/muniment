@@ -14,7 +14,11 @@ const SOURCE_LABELS = new Map([
 ]);
 
 const KIND_TEXT = new Map([
-  ['assigned', { event: 'was assigned a task', next: 'monitor progress' }],
+  ['assigned', { event: 'was assigned a task', next: 'start demonstrable execution' }],
+  ['executing', { event: 'finished an observed execution run', next: 'deliver work with evidence (awaiting delivery)' }],
+  ['delivered', { event: 'delivered work with evidence', next: 'run independent verification' }],
+  ['verified', { event: 'independently verified a delivery', next: 'present for authority acceptance' }],
+  ['accepted', { event: 'accepted verified work', next: 'advance dependent work' }],
   ['launched', { event: 'launched a thread', next: 'await the first report' }],
   ['completed', { event: 'completed a task', next: 'review the finished work' }],
   ['blocked', { event: 'hit a blocker', next: 'inspect the blocker' }],

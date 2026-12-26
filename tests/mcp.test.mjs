@@ -44,6 +44,71 @@ const text = (reply) => reply.result.content[0].text;
 const snapshot = (root) => readdirSync(root, { recursive: true, withFileTypes: true })
   .filter((e) => e.isFile()).map((e) => `${e.name}:${readFileSync(join(e.parentPath, e.name)).toString('base64')}`).sort().join('\n');
 
+test('base zero lists the same schema without inheriting a project or selecting one on a later call', (t) => {
+  const root = project(t, 'private-one');
+  saveIntent(root, 'private-one', { objective: 'SENTINEL-ONE' });
+  const other = project(t, 'private-two');
+  saveIntent(other, 'private-two', { objective: 'SENTINEL-TWO' });
+  const before = [snapshot(root), snapshot(other)];
+  const names = ['quittary_resume', 'quittary_decisions', 'quittary_evaluate_project', 'quittary_interrupt'];
+  const tools = names.map((name, i) => call(10 + i, name, { arguments: i === 3 ? { revision: '0'.repeat(64), action: 'SENTINEL-ACTION' } : {} }));
+  const run = serve(t, root, [...hello, rpc(2, 'tools/list'), ...tools,
+    rpc(3, 'server/discover', { _meta: META }), rpc(4, 'tools/list', { _meta: META }),
+    call(5, 'quittary_resume', { arguments: { path: other } }),
+    call(6, 'quittary_resume', { _meta: { ...META, project_id: 'private-two', roots: [{ uri: other }] } }),
+    call(7, 'quittary_begin_intake'), rpc(8, 'tools/list')], [], root);
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stderr, '');
+  const [init, list, ...rest] = run.replies;
+  const [resume, decisions, evaluation, interrupt, discovery, modern, badPath, hint, intake, again] = rest;
+  assert.equal(init.result.serverInfo.name, 'quittary');
+  assert.match(init.result.instructions, /No project connected/);
+  assert.equal(discovery.result.instructions, init.result.instructions);
+  assert.deepEqual(list.result.tools.map((x) => x.name), names);
+  assert.deepEqual(list.result.tools, modern.result.tools);
+  assert.deepEqual(list.result, again.result);
+  for (const r of [resume, decisions, evaluation, interrupt, hint]) {
+    assert.equal(r.result.isError, true);
+    assert.equal(text(r), init.result.instructions);
+  }
+  assert.equal(badPath.error.code, -32602);
+  assert.equal(intake.error.code, -32602);
+  assert.doesNotMatch(run.stdout, /private-one|private-two|SENTINEL|qtr-mcp-/);
+  assert.deepEqual([snapshot(root), snapshot(other)], before);
+});
+
+test('startup, inspection and refused calls never touch project state or use the network', (t) => {
+  const root = project(t, 'private-one');
+  const other = project(t, 'private-two');
+  saveIntent(root, 'private-one', { objective: 'SENTINEL-ONE' });
+  saveIntent(other, 'private-two', { objective: 'SENTINEL-TWO' });
+  const preload = `import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';
+    const deny=()=>{process.stderr.write('unexpected access');process.exit(82)};
+    for(const k of ['existsSync','lstatSync','statSync','readFileSync','readdirSync','openSync','realpathSync']) {
+      const original=fs[k]; fs[k]=Object.assign(function(file,...rest){
+        if (String(file).replaceAll(String.fromCharCode(92),'/').split('/').includes('state')) deny();
+        return original.call(fs,file,...rest);
+      },original);
+    }
+    syncBuiltinESMExports();globalThis.fetch=deny;`;
+  const exec = (args, input = '') => {
+    const r = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(preload), CLI, 'mcp', ...args], {
+      cwd: root, env: { ...process.env, QTR_ROOT: other, HOME: other, USERPROFILE: other }, encoding: 'utf8', input, timeout: 10000,
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, '');
+    assert.doesNotMatch(r.stdout, /private-one|private-two|SENTINEL/);
+    return r.stdout;
+  };
+  const catalog = JSON.parse(exec(['--list-tools']));
+  assert.equal(catalog.project, null);
+  assert.equal(catalog.name, 'quittary');
+  const messages = [...hello, rpc(2, 'tools/list'), call(3, 'quittary_resume')].map((m) => JSON.stringify(m)).join('\n') + '\n';
+  const [, list, refusal] = exec([], messages).trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(catalog.tools, list.result.tools);
+  assert.equal(refusal.result.isError, true);
+});
+
 test('handshake clients get the read-only tools with selected fields only, and nothing is written', (t) => {
   const root = project(t);
   saveIntent(root, 'queue', { objective: 'Bill the first receipt', constraints: 'No paid APIs' });
@@ -142,7 +207,10 @@ test('a wrong, malformed or linked project fails closed without leaking; a folde
     return run;
   };
   const good = project(t);
-  bad(good, []);
+  bad(good, ['--project']);
+  bad(good, ['--list-tools', '--project', good]);
+  bad(good, ['--list-tools', '--intake', good]);
+  bad(good, ['--list-tools', 'SENTINEL']);
   bad(good, ['--project', 'relative/SENTINEL']);
   bad(good, ['--project', join(good, 'SENTINEL-missing')]);
   bad(good, ['--project', good, '--extra']);
@@ -208,6 +276,36 @@ const run = (t, root, ...calls) => serve(t, root, calls);
 const body = (reply) => JSON.parse(text(reply));
 const evaluated = (t, root) => body(run(t, root, evaluate).replies[0]);
 const signal = (t, root, args) => body(run(t, root, check(args)).replies[0]);
+
+test('a historical constraint conflict flags aligned work without disclosing hidden checkpoint text', (t) => {
+  const root = project(t);
+  const action = 'Sort inventory by date';
+  saveIntent(root, 'queue', { objective: 'Track inventory', constraints: 'Local-only; no billing' });
+  checkpoint(root, 'queue', { summary: 'Uploaded inventory to cloud storage SENTINEL-PRIVATE', next: 'Add headings' });
+  checkpoint(root, 'queue', { summary: 'Added headings', next: action });
+  const before = snapshot(root);
+  const value = evaluated(t, root);
+  const advice = signal(t, root, { revision: value.revision, action });
+  assert.equal(value.status, 'needs-review');
+  assert.deepEqual(value.issues, ['suspected-objective-drift']);
+  assert.deepEqual(advice.reasons, value.issues);
+  assert.deepEqual([advice.status, advice.scope, advice.advisory, advice.authorized], ['pause', 'project-context', true, false]);
+  assert.deepEqual(advice.drift, [{ rule: 'local-only-cloud-sync', checkpoint: 1 }]);
+  assert.deepEqual(advice.drift, value.recorded.drift);
+  assert.doesNotMatch(JSON.stringify([value, advice]), /SENTINEL-PRIVATE/);
+  assert.equal(snapshot(root), before);
+
+  // Keep the visible latest checkpoint identical. Only the historical signal changes.
+  const path = join(root, 'state', 'continuity.json');
+  const memory = JSON.parse(readFileSync(path, 'utf8'));
+  memory.history[0].summary = 'Documented why we do not upload to cloud storage';
+  writeFileSync(path, JSON.stringify(memory));
+  const clean = evaluated(t, root);
+  assert.notEqual(clean.revision, value.revision);
+  assert.equal(clean.recorded.drift, undefined);
+  assert.deepEqual(signal(t, root, { revision: value.revision, action }).reasons, ['stale-evaluation']);
+  assert.equal(signal(t, root, { revision: clean.revision, action }).status, 'no-signal');
+});
 
 test('evaluation reports saved direction, and interrupt compares an action with it', (t) => {
   const root = project(t);

@@ -20,7 +20,8 @@ import {
   createScopeManifest, signManifest, loadProjectSigningKey,
 } from './qtr-scope.mjs';
 import { setDeliverables, setRunPolicy } from './qtr-run.mjs';
-import { loadRegistry, saveRegistry } from './qtr-identity.mjs';
+import { loadRegistry, saveRegistry, transitionTask } from './qtr-identity.mjs';
+import { computeProjectRevision, computeScopeFingerprint } from './qtr-evidence.mjs';
 
 function fail(message) {
   throw new Error(`qtr-scopecr: ${message}`);
@@ -169,7 +170,7 @@ function flagReeval(dir, before, after) {
   const flagged = [];
   for (const id of changed) {
     const task = reg.tasks[id];
-    if (task && task.status !== 'completed' && task.status !== 'failed') {
+    if (task && task.status !== 'accepted' && task.status !== 'completed' && task.status !== 'failed') {
       task.reeval_pending = true;
       flagged.push(id);
     }
@@ -180,6 +181,13 @@ function flagReeval(dir, before, after) {
 
 // A human clears the re-eval flag after reviewing the deliverable under
 // the new scope - the runner parks flagged tasks until then.
+// For nonterminal affected assignments, preserves prior evidence history while
+// invalidating current execution/delivery/verification, rebinding revision,
+// scope fingerprint, and assignment time, and requiring a fresh observed run
+// before delivery. Preserves blocked/decision barriers and terminal outcomes.
+const TERMINAL_STATUSES = new Set(['accepted', 'completed', 'failed']);
+const INVALIDATE_TO_ASSIGNED = new Set(['executing', 'delivered', 'verified', 'active', 'review']);
+
 export function clearReeval(tree, root, actorToken, { project_id, task_id }) {
   const { user: actor } = verifySession(tree, actorToken);
   const p = tree.projects[project_id];
@@ -190,11 +198,54 @@ export function clearReeval(tree, root, actorToken, { project_id, task_id }) {
   const reg = loadRegistry(rp);
   const task = reg.tasks[task_id];
   if (!task) fail(`no task '${task_id}'`);
+  if (TERMINAL_STATUSES.has(task.status)) {
+    fail(`cannot clear re-evaluation on terminal task '${task_id}' ('${task.status}')`);
+  }
   if (!task.reeval_pending) return { task_id, cleared: false };
+
+  const now = new Date().toISOString();
+  const newFingerprint = computeScopeFingerprint(p.canonical_root, project_id, task_id);
+  const newRevision = computeProjectRevision(p.canonical_root, project_id);
+  const materialChange = !task.scope_fingerprint || task.scope_fingerprint !== newFingerprint;
+  let invalidated = false;
+
   delete task.reeval_pending;
+
+  if (task.status === 'pending') {
+    task.scope_fingerprint = newFingerprint;
+  } else if (materialChange) {
+    if (task.execution || task.delivery || task.verification) {
+      if (!Array.isArray(task.evidence_history)) task.evidence_history = [];
+      task.evidence_history.push({
+        superseded_at: now,
+        reason: 'scope-change',
+        previous_status: task.status,
+        previous_revision: task.assigned_revision || null,
+        previous_scope_fingerprint: task.scope_fingerprint || null,
+        execution: task.execution || null,
+        delivery: task.delivery || null,
+        verification: task.verification || null,
+      });
+      delete task.verification;
+      delete task.delivery;
+      delete task.execution;
+      invalidated = true;
+    }
+    if (INVALIDATE_TO_ASSIGNED.has(task.status)) {
+      transitionTask(reg, task_id, 'assigned');
+      invalidated = true;
+    }
+    // Preserve blocked/decision barriers in place without changing status.
+    task.assigned_revision = newRevision;
+    task.scope_fingerprint = newFingerprint;
+    task.assigned_at = now;
+  } else {
+    task.scope_fingerprint = newFingerprint;
+  }
+
   saveRegistry(reg, rp);
   treeAudit(root, { actor: actor.user_id, action: 'reeval-cleared', target: `${project_id}:${task_id}` });
-  return { task_id, cleared: true };
+  return { task_id, cleared: true, status: task.status, invalidated };
 }
 
 // Requests for one project (or everything the actor administers).

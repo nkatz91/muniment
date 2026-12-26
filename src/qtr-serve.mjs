@@ -15,7 +15,7 @@ import { verifyAudit, readAudit, appendAudit } from './qtr-audit.mjs';
 import { summarizeMetrics } from './qtr-metrics.mjs';
 import { replay } from './qtr-events.mjs';
 import {
-  loadTree, saveTree, addUser, dashboardLogin, verifySession,
+  loadTree, saveTree, addUser, dashboardLogin, verifySession, canAccessProject,
   registerTreeProject, assignProject, checkout, checkin, lockUser, ownerRecovery, withAccountLock,
   isTop, isAdminFor, canDo, roster,
   setProjectBrief, markDeliverable, grantMaster, MASTER_WARNING, setLifecycle,
@@ -42,6 +42,7 @@ import { MANAGE_CLIENT } from './qtr-dash-manage.mjs';
 import { dashboardSecurity } from './qtr-dashboard-security.mjs';
 import { SECURITY_CLIENT } from './qtr-dash-security.mjs';
 import { reportEvent } from './qtr-analytics.mjs';
+import { mcpBroker } from './qtr-mcp-broker.mjs';
 import { materialGrants } from './qtr-materialize.mjs';
 
 // Admin-panel actions map to capabilities: master/owner hold all caps
@@ -231,9 +232,10 @@ function buildOperatorView(root, tree, user, s, queues, verified) {
   return v;
 }
 
-// Project administrators only see their own scope and explicit assignments.
-function entitledTo(user, pid) {
-  return isAdminFor(user, pid) || (user.assigned || []).includes(pid);
+// Centralized entitlement: delegates to canAccessProject (owner/master,
+// in-scope project admins, or active workers with consistent explicit assignment).
+function entitledTo(tree, user, pid) {
+  return canAccessProject(tree, user, pid);
 }
 
 // Effective content tier: clearance-derived base, raised by any per-user
@@ -343,8 +345,8 @@ function shapeForViewer(s, tree, user) {
     eligible: individualOwner(tree, user), mode: tree.locker?.approval_mode === 'individual' ? 'individual' : 'independent',
   };
   s.can_enroll = canDo(user, 'create-project');
-  const mine = (id) => Object.hasOwn(tree.projects, id) && entitledTo(user, id);
-  s.tree.projects = s.tree.projects.filter((p) => entitledTo(user, p.project_id));
+  const mine = (id) => Object.hasOwn(tree.projects, id) && entitledTo(tree, user, id);
+  s.tree.projects = s.tree.projects.filter((p) => entitledTo(tree, user, p.project_id));
   s.projects = s.projects.filter((p) => isTop(user) || mine(p.project_id));
   s.threads = s.threads.filter((t) => isTop(user) || mine(t.project_id));
   if (!isTop(user)) {
@@ -423,6 +425,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = 
   // Auth throttling: per-user failure counting with a lockout window.
   // localhost-only doesn't mean trusted - any local process can POST.
   const security = dashboardSecurity(root);
+  const mcp = mcpBroker(root);
   const authFails = new Map(); // user_id -> {count, lockedUntil}
   const verified = new Map(); // project_id -> last manifest check
   const AUTH_MAX_FAILS = 5, AUTH_LOCK_MS = 60_000;
@@ -433,6 +436,26 @@ export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = 
         res.writeHead(401); res.end('unauthorized');
         return;
       }
+    }
+    if (url.pathname === '/api/mcp/read' || url.pathname === '/api/admin/mcp') {
+      const admin = url.pathname === '/api/admin/mcp';
+      const authority = '127.0.0.1:' + server.address().port;
+      res.setHeader('cache-control', 'no-store');
+      res.setHeader('content-type', 'application/json');
+      // The browser route needs this origin; the MCP route refuses any browser.
+      if (host !== '127.0.0.1' || req.socket.remoteAddress !== '127.0.0.1' || req.method !== 'POST'
+          || req.headers.host !== authority || req.headers['content-type'] !== 'application/json'
+          || (admin ? req.headers.origin !== 'http://' + authority
+            : req.headers.origin !== undefined || req.headers['x-qtr-mcp'] !== '1')) {
+        res.writeHead(403); res.end('{}');
+        return;
+      }
+      readBody(req, 4096)
+        .then((body) => res.end(JSON.stringify(admin ? mcp.manage(req.headers['x-qtr-session'], body) : mcp.read(body))))
+        .catch(() => res.end(JSON.stringify(admin
+          ? { error: 'Could not update the workspace connection. Check owner access, active folder, sign-in and authenticator.' }
+          : { isError: true, content: [{ type: 'text', text: 'Read unavailable. Check the workspace and owner approval.' }] })));
+      return;
     }
     if (url.pathname === '/api/owner-recovery') {
       res.setHeader('content-type', 'application/json');
@@ -754,7 +777,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = 
             const { user } = session();
             const pid = String(body.project || ''), rel = String(body.path || '');
             const p = tree.projects[pid];
-            if (!p || !entitledTo(user, pid)) return { error: 'not assigned to this project' };
+            if (!p || !entitledTo(tree, user, pid)) return { error: 'not assigned to this project' };
             const holder = Object.values(tree.checkouts || {})
               .some((c) => c.project_id === pid && c.user_id === user.user_id
                 && (!c.expires_at || Date.parse(c.expires_at) > Date.now()));
@@ -978,7 +1001,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = 
         const s = buildStatus(root);
         s.viewer_clearance = user.clearance;
         const orgProject = loadProject(root).registry.project.project_id;
-        if (!isTop(user) && !(Object.hasOwn(tree.projects, orgProject) && entitledTo(user, orgProject))) {
+        if (!isTop(user) && !(Object.hasOwn(tree.projects, orgProject) && entitledTo(tree, user, orgProject))) {
           s.tasks = [];
           s.lines = [];
           s.next = '';
@@ -987,7 +1010,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = 
         s.queues = buildQueues(root, tree, req.headers['x-qtr-session'], user);
         if (!isTop(user)) {
           for (const key of ['spend', 'moderation_pending', 'scope_pending', 'tool_requests']) {
-            if (Array.isArray(s.queues[key])) s.queues[key] = s.queues[key].filter((item) => entitledTo(user, item.project_id));
+            if (Array.isArray(s.queues[key])) s.queues[key] = s.queues[key].filter((item) => entitledTo(tree, user, item.project_id));
           }
         }
         const plan = s.queues.subscription;
@@ -998,7 +1021,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = 
         const pid = url.searchParams.get('id') || '';
         const p = tree.projects[pid];
         if (!p) { res.writeHead(404); res.end(JSON.stringify({ error: 'no project' })); return; }
-        if (!entitledTo(user, pid)) { res.writeHead(403); res.end(JSON.stringify({ error: 'not assigned to this project' })); return; }
+        if (!entitledTo(tree, user, pid)) { res.writeHead(403); res.end(JSON.stringify({ error: 'not assigned to this project' })); return; }
         const { registry } = loadProject(root);
         const launcher = loadLauncher(root);
         const { entries } = readAudit(join(root, 'state', 'audit.jsonl'));
@@ -1062,7 +1085,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = 
         const pid = url.searchParams.get('project') || '';
         const rel = url.searchParams.get('path') || '';
         const p = tree.projects[pid];
-        if (!p || !entitledTo(user, pid)) { res.writeHead(403); res.end(JSON.stringify({ error: 'not assigned to this project' })); return; }
+        if (!p || !entitledTo(tree, user, pid)) { res.writeHead(403); res.end(JSON.stringify({ error: 'not assigned to this project' })); return; }
         const entry = p.files_manifest && p.files_manifest.files[rel];
         if (!entry) { res.writeHead(404); res.end(JSON.stringify({ error: 'not in project manifest' })); return; }
         const ftier = entry.tier || 'internal';

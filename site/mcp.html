@@ -20,34 +20,41 @@
 <nav aria-label="Site"><a href="/howto">How it works</a><a href="/travelers#support">Support</a><a href="/travelers#download">Get started</a></nav>
 </header>
 <main id="main" class="narrow">
-<p class="eyebrow">Quittary Local &middot; v0.3.1</p>
+<p class="eyebrow">Quittary Local &middot; v0.3.2</p>
 <h1>Pick up a project in a fresh chat</h1>
 <p class="lead">The Model Context Protocol (MCP) lets a compatible assistant ask Quittary where you left off. Your assistant starts Quittary on your computer. You don&rsquo;t connect it to this website.</p>
 <section aria-labelledby="connect">
-<h2 id="connect">Connect one project</h2>
+<h2 id="connect">List tools without sharing a project</h2>
+<p>With Node.js 22 or newer, run this in a terminal. The first run may download Quittary from npm. The command prints tool descriptions and exits without opening a project.</p>
+<pre tabindex="0"><code>npx --yes quittary@0.3.2 mcp --list-tools</code></pre>
+<p>To connect just that catalog, use <code>npx</code> as the local stdio command and <code>--yes quittary@0.3.2 mcp</code> as three arguments. Project calls will be refused.</p>
+<h2>Allow a read through your dashboard</h2>
 <ol>
-<li>Use Node.js 22 or newer with npm. Choose a Quittary project with a saved checkpoint. For a first test, <a href="/howto">try an example</a> without private data.</li>
-<li>In your assistant&rsquo;s MCP settings, add a local server using standard input and output (stdio). Use <code>npx</code> as the command. Add these arguments in order, replacing the last one with the full path to the project folder. Keep the path as one argument, even if it contains spaces.</li>
+<li>Start the updated local dashboard on <code>127.0.0.1</code>. In a trusted editor that supports MCP Roots, open exactly one folder that is already enrolled in the dashboard.</li>
+<li>For this connection use <code>npx</code> with the arguments below, replacing 4173 with the dashboard port. No project path or password goes in the settings.</li>
 </ol>
-<pre tabindex="0" aria-label="MCP arguments, one per line"><code>--yes
-quittary@0.3.1
+<pre tabindex="0" aria-label="Dashboard MCP arguments, one per line"><code>--yes
+quittary@0.3.2
 mcp
---project
-/absolute/path/to/project</code></pre>
-<p>The first run may download Quittary from npm. Project mode is read-only, but your assistant can share the results with its AI provider. Connect only a folder you trust and are allowed to share.</p>
-<a href="https://github.com/quittary/quittary/blob/v0.3.1/docs/mcp.md">Configuration examples and privacy details <span aria-hidden="true">&rarr;</span></a>
+--dashboard
+4173</code></pre>
+<p>Ask for <code>quittary_discover</code>. In the same project on your dashboard, open <b>Connect an agent</b>. Compare the request with the code in your editor. Only the owner can approve it. Requests expire in two minutes. Retry after approval.</p>
+<p>Each read checks the workspace and approval. Access lasts up to ten minutes for that connection, not just a chat. Choose <b>Stop access</b> before switching. With no matching folder, stop rather than trying another server. Your client may send results to its AI provider.</p>
+<p><b>Upgrading?</b> Remove old global <code>--project</code> or <code>--intake</code> entries and stop those connections. Upgrading does not revoke them. Keep explicit folder settings in the relevant workspace only.</p>
+<a href="https://github.com/quittary/quittary/blob/v0.3.2/docs/mcp.md">Configuration examples and privacy details <span aria-hidden="true">&rarr;</span></a>
 </section>
 <section aria-labelledby="wave">
 <h2 id="wave">Hello? Is anybody there?</h2>
+<p>The catalog and dashboard MCP connection do not send usage reports. The MCP events described here apply only to explicit <code>--project</code> connections.</p>
 <p>Quittary is private by default. You could pick up a project every morning and we&rsquo;d still be over here tapping the microphone.</p>
 <p>Want to give us a little wave? Run one of these in your own terminal before you try the handoff, or skip it. Quittary works exactly the same either way.</p>
-<pre tabindex="0" aria-label="Optional reporting commands, one per line"><code>npx quittary@0.3.1 analytics status
-npx quittary@0.3.1 analytics once
-npx quittary@0.3.1 analytics on
-npx quittary@0.3.1 analytics off</code></pre>
-<p class="fine">Optional reporting is off by default. In your own interactive terminal, run <code>npx quittary@0.3.1 analytics status</code> to inspect the exact requests and latest local results, or <code>npx quittary@0.3.1 analytics off</code> to stop both modes and clear those results. Off cannot recall a request that already started. No website, assistant tool or Traveler opts you in. Do not add these commands to assistant settings.</p>
-<p class="fine">For ongoing reporting, run <code>npx quittary@0.3.1 analytics on</code> and type <b>ONGOING</b>. This replaces a pending one-time permission. It applies until turned off. CLI and MCP follow this operating system account across projects. Dashboard events are limited to the sole human owner in a single-person workspace. A project invitation does not enable reporting. Dashboard events are excluded when a workspace has multiple human accounts. Each checkpoint save, working Traveler creation or confirmed restore (including context-only), successful MCP resume, or Course Divergence advisory for a different next action can send one empty HTTPS POST. The standalone receiver does not report.</p>
-<p class="fine">For one wave instead, run <code>npx quittary@0.3.1 analytics once</code> and type <b>WAVE</b>. Only the next successful MCP resume within 24 hours can report. It never enables ongoing reporting. Press Enter to keep your current setting.</p>
+<pre tabindex="0" aria-label="Optional reporting commands, one per line"><code>npx quittary@0.3.2 analytics status
+npx quittary@0.3.2 analytics once
+npx quittary@0.3.2 analytics on
+npx quittary@0.3.2 analytics off</code></pre>
+<p class="fine">Optional reporting is off by default. In your own interactive terminal, run <code>npx quittary@0.3.2 analytics status</code> to inspect the exact requests and latest local results, or <code>npx quittary@0.3.2 analytics off</code> to stop both modes and clear those results. Off cannot recall a request that already started. No website, assistant tool or Traveler opts you in. Do not add these commands to assistant settings.</p>
+<p class="fine">For ongoing reporting, run <code>npx quittary@0.3.2 analytics on</code> and type <b>ONGOING</b>. This replaces a pending one-time permission. It applies until turned off. CLI and MCP follow this operating system account across projects. Dashboard events are limited to the sole human owner in a single-person workspace. A project invitation does not enable reporting. Dashboard events are excluded when a workspace has multiple human accounts. Each checkpoint save, working Traveler creation or confirmed restore (including context-only), successful MCP resume, or Course Divergence advisory for a different next action can send one empty HTTPS POST. The standalone receiver does not report.</p>
+<p class="fine">For one wave instead, run <code>npx quittary@0.3.2 analytics once</code> and type <b>WAVE</b>. Only the next successful MCP resume within 24 hours can report. It never enables ongoing reporting. Press Enter to keep your current setting.</p>
 <p class="fine">The destination is <code>https://quittary.app/api/analytics/v1/</code> followed by <code>checkpoint-saved</code>, <code>traveler-created</code>, <code>traveler-restored</code>, <code>mcp-resume</code> or <code>course-divergence</code>. Quittary sets <code>User-Agent: Quittary-Wave/1</code> and <code>X-Quittary-Wave: 1</code>. No message body, project text or path, assistant name, user or device ID, OS or app version. No redirects or retries. Cloudflare processes ordinary request metadata including IP address, headers and time under its retention policies. We use potentially sampled counts by UTC date, not a per-user event database. A 204 means accepted, not that the handoff helped. Counts cannot establish unique users or retention.</p>
 <p class="fine">Permissions and only the latest ongoing result for each event stay under <code>~/.quittary</code>. There is no local history for one-time reports. Git source builds, CI, Node tests and <code>DO_NOT_TRACK=1</code> suppress reporting without withdrawing saved consent.</p>
 <p class="fine"><a href="/privacy#waves">What gets shared</a></p>
@@ -60,7 +67,7 @@ npx quittary@0.3.1 analytics off</code></pre>
 </section>
 <section aria-labelledby="report">
 <h2 id="report">Did it work?</h2>
-<p>A wave tells us the tool answered. Only you can tell us if it helped. Feedback is always welcome, even if you skipped the wave. Choose an email app on the next page. We&rsquo;ll see your address if you send a message. Please leave out project details, paths, keys and chat transcripts.</p>
+<p>An accepted wave counts a request, not a verified handoff. Only you can tell us if it helped. Feedback is always welcome, even if you skipped the wave. Choose an email app on the next page. We&rsquo;ll see your address if you send a message. Please leave out project details, paths, keys and chat transcripts.</p>
 <div class="row"><a class="btn gold" href="/contact?topic=mcp-worked">My handoff worked</a><a class="btn" href="/contact?topic=mcp-help">I need help</a></div>
 </section>
 </main>

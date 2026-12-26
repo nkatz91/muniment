@@ -38,10 +38,13 @@ function setup() {
 test('lifecycle collections + transitions; non-active projects refuse checkout', () => {
   const { dir, tree, oTok, bTok, wTok } = setup();
   try {
-    // proposed project grouped in 'proposed', closed to checkout
-    let groups = listProjectsByLifecycle(tree(), dir, bTok);
+    // owner sees both proposed and active; scoped admin sees only in-scope proj-a
+    let groups = listProjectsByLifecycle(tree(), dir, oTok);
     assert.equal(groups.proposed[0].project_id, 'proj-future');
     assert.equal(groups.active[0].project_id, 'proj-a');
+    const bossGroups = listProjectsByLifecycle(tree(), dir, bTok);
+    assert.equal(bossGroups.proposed.length, 0);
+    assert.equal(bossGroups.active[0].project_id, 'proj-a');
     assignProject(tree(), dir, oTok, { user_id: 'worker', project_id: 'proj-future' });
     assert.throws(
       () => checkout(tree(), dir, wTok, 'proj-future'),

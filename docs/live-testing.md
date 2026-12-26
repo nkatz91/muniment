@@ -39,21 +39,31 @@ Notes:
   launch, keys on the first export/grant/anchor. A fresh seed has a
   registry and metrics, not the full state set yet.
 
-## 3. Prove the closed loop
+## 3. Prove the closed loop (disposable synthetic demo)
 
 ```
 node qtr.mjs demo
 # equivalent: node scripts/demo-loop.mjs
 ```
 
-Runs one full coordinator loop against the real tree: assign task ->
-do real work (a live isolation scan of `src/`) -> report -> review ->
-verdict -> print next action. Requires step 2 first (it calls
-`loadProject`).
+Runs a self-contained disposable synthetic demo in a temporary directory
+(cleaned up on exit; **never reads or writes your caller project** and does not
+require step 2 first):
 
-Expected output: a status view ending with `next: ...` and
-`isolation: 0 violations across N src files`. Re-running is safe - a
-completed loop just prints current status.
+1. Seeds a synthetic registry and demo tree with random disposable credentials
+   for a distinct assigned worker and reviewer.
+2. Assigns a task and runs a fixed local Node execution (`process.execPath`,
+   no shell, no project input executed) that scans the installed package `src/`
+   with `checkIsolation` and writes a real JSON artifact.
+3. Delivers the artifact with bound execution evidence, then runs an
+   independent artifact check as the distinct authenticated reviewer.
+4. **Stops at `verified`** with `next: present for authority acceptance` (no
+   auto-accept).
+
+Expected output: a status view ending with `status: verified`,
+`next: present for authority acceptance`, and
+`isolation: 0 violations across N src files`. Re-running is always safe and
+leaves the current directory untouched.
 
 ## 4. Dashboard
 
@@ -82,8 +92,8 @@ panel lets you add users (human or model, viewer/operator/admin), scan a
 folder to discover and enroll projects, and check out projects.
 `state/keys/` is never touched by any of this.
 
-Optional: set `QUITTARY_DASH_TOKEN` to additionally require
-`?token=` / `x-qtr-token` on every request.
+Optional: set `QUITTARY_DASH_TOKEN` to additionally require the
+`x-qtr-token` request header on every request (sign-in is still required).
 
 ## 5. Test suite
 
@@ -171,19 +181,19 @@ checks listed).
 ### Receiver: prove the copy can actually work
 
 ```
-cd ./restored && node dist/qtr-probe.mjs
+node qtr.mjs probe ./restored
+# or, using an installed qtr binary from inside the restored folder:
+cd ./restored && qtr probe .
 ```
 
-8 checks - identity, next action, launcher load, launch manifest,
+Checks identity, next action, launcher load, launch manifest,
 canonical root resolves to *this* machine, launch pack, current state,
 resume pack - ending in `WORKABLE` or `DEGRADED`.
 
-Caveat: `qtr-probe.mjs` resolves the project root as the parent of its
-own `dist/` directory and ignores any path argument. It must be run
-*inside the restored copy*, which means the bundle needs `--content`
-(or the copy otherwise carries `dist/` + `src/`). Note that
-`node qtr.mjs probe <dir>` forwards to *this* repo's `dist/qtr-probe.mjs`
-- the `<dir>` argument is ignored; it probes the repo you ran it from.
+Run `probe` from your trusted source checkout or installed `qtr` CLI — never
+execute code from an untrusted restored folder. An explicit directory argument
+(`./restored`, `.`) is honored; omitting the directory defaults to the package
+parent of `dist/`.
 
 ### Optional: anchor the audit chain externally
 
@@ -248,9 +258,29 @@ payload) and `qtr keys --holder` (Ed25519, signs the seat registration).
   supply. No public attestation service is configured out of the box.
 - **`qtr init --admin <id> -p <pw>` creates the tree.** Older docs that
   show a `createTree` one-liner are stale.
-- **`qtr probe <dir>` ignores `<dir>`** - see section 6.
+- **`qtr probe` without a path defaults to the package parent of `dist/`.**
+  Pass an explicit directory (for example `node qtr.mjs probe ./restored` from
+  a trusted source checkout, or `qtr probe .` from an installed CLI); never
+  execute code from an untrusted restored folder.
 - **Dashboard defaults to no API token** (localhost, single-user). Set
   `QUITTARY_DASH_TOKEN` on a shared machine.
+- **Task lifecycle & CLI limits:** Tasks progress through `pending -> assigned
+  -> executing -> delivered -> verified -> accepted` (plus `blocked`,
+  `decision`, `failed` barriers). Direct `--completed` reporting and
+  auto-acceptance are refused;
+  `qtr hand-in <task> --project <id> --blocked --comment "..." -u <user> -p <pw>`
+  records a barrier (omitting `--project` works only when the caller has a
+  single explicitly assigned project), while observed execution
+  (`startExecution`), evidence-backed delivery (`deliverTask`), independent
+  verification (`verifyDelivery`), and explicit authority acceptance
+  (`acceptTask`) are currently exposed through the `src/qtr-coordinator.mjs`
+  module API rather than dedicated CLI subcommands. Historic `active`,
+  `review`, and `completed` records remain readable without rewriting or
+  inventing evidence.
+- **Explicit assignment + clearance:** Non-admin project access requires
+  explicit project assignment. Clearance filters content tiers and capabilities
+  and never substitutes for assignment; scoped admins retain access to their
+  administered projects, and owner/master retain workspace-wide access.
 
 ## 8. Filing feedback
 

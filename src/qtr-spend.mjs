@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { SLUG_PATTERN } from './qtr-identity.mjs';
 import { readAudit } from './qtr-audit.mjs';
 import {
-  verifySession, isAdminFor, isTop, canDo, saveTree, treeAudit,
+  verifySession, isAdminFor, isTop, canDo, saveTree, treeAudit, canAccessProject,
 } from './qtr-tree.mjs';
 
 function fail(message) {
@@ -80,7 +80,7 @@ export function recordSpend(tree, root, actorToken, {
   const { user: actor } = verifySession(tree, actorToken);
   const p = tree.projects[project_id];
   if (!p) fail(`unknown project '${project_id}'`);
-  if (!actor.assigned.includes(project_id) && !isAdminFor(actor, project_id) && !isTop(actor))
+  if (!canAccessProject(tree, actor, project_id))
     fail('only project members can record spend');
   if (!SPEND_KINDS.includes(kind)) fail(`bad spend kind '${kind}'`);
   if (kind === 'tool' && (!tool_id || !Number.isFinite(units) || units <= 0))
@@ -129,9 +129,7 @@ export function spendReport(tree, root, actorToken, { project_id }) {
   const { user: actor } = verifySession(tree, actorToken);
   const p = tree.projects[project_id];
   if (!p) fail(`unknown project '${project_id}'`);
-  const member = actor.assigned.includes(project_id);
-  if (!member && !isAdminFor(actor, project_id) && !isTop(actor)
-    && !canDo(actor, 'performance-view', project_id))
+  if (!canAccessProject(tree, actor, project_id))
     fail(`not a member of '${project_id}'`);
   const data = loadSpend(p.canonical_root);
   const totals = aggregate(data.entries);

@@ -1,23 +1,93 @@
 # MCP server
 
-Quittary 0.3.1 includes a local stdio server for one project. Use Node.js 22 or
-newer. Configure a compatible MCP client to launch:
+## Inspect tools without sharing a project
 
-```text
-npx --yes quittary@0.3.1 mcp --project /absolute/path/to/project
-```
-
-As a client entry:
+With Node.js 22+ and Quittary 0.3.2, run
+`npx --yes quittary@0.3.2 mcp --list-tools` for a one-time JSON listing. For a generic
+stdio connection use this entry, replacing only the installed CLI path:
 
 ```json
-{"mcpServers":{"quittary":{"command":"npx","args":["--yes","quittary@0.3.1","mcp","--project","/absolute/path/to/project"]}}}
+{"mcpServers":{"quittary":{"command":"node","args":["/trusted/quittary/qtr.mjs","mcp"]}}}
 ```
 
-The first run downloads the package through npm. The `node` and `qtr.mjs`
-examples below also work from a trusted extracted or installed copy.
+The client starts the server. No dashboard or network listener is needed.
+Initialization and `tools/list` expose only tool metadata. The catalog never
+opens a project, enumerates projects or runs intake. A tool call returns an
+error, even from an initialized folder or with `QTR_ROOT` set. No request
+can set a path, authorize itself or select a project for the next call.
+If a tool is unavailable, stop; never try another server automatically.
 
-The server speaks MCP over stdio. Your MCP client starts it; there is nothing
-to leave running and no network listener.
+## Explicit access is separate
+
+Version 0.3.1 required a folder. The explicit modes still do. Only configure `--project` or
+`--intake` in a trusted, workspace-specific client entry. These modes grant
+the client access at startup, not just when you ask to list tools. A pinned
+folder is not proof of which workspace is in front of the user. If the
+client cannot isolate servers by workspace, keep project access disconnected.
+
+Before switching, remove any global project-bound entry and stop or reload
+that old connection. A new catalog does not revoke other running servers or
+recall data already returned. Do not put project paths or names into a
+global entry. The first `npx` run may download the package from npm.
+
+```text
+npx --yes quittary@0.3.2 mcp --project /absolute/path/to/project
+```
+
+## Switching projects: your steps
+
+Before handing off, the assistant should name the workspace you are leaving,
+the exact folder to open next, and anything still running. It should say
+which steps you need to take, not ask the next assistant to switch for you.
+
+1. Save your work. Check for running tasks before closing the old project
+   window. If a task must stay running, leave it in its own window.
+2. Open the destination folder in a separate window or switch to its existing
+   window. Check the folder in the window title and the chat's workspace
+   selector. Changing editor tabs alone is not enough.
+3. Start a new chat there. In the client's tool list, check the expected
+   connection and tools **before** asking for any project data. If the wrong
+   project is connected or you cannot tell, stop. Do not use a resume call
+   to find out which project a server can read.
+
+Closing a window does not revoke a global connection or erase an old chat.
+
+## Dashboard-mediated reads
+
+For a trusted client that supports the MCP initialize handshake and Roots,
+start the dashboard on 127.0.0.1. Configure one workspace-independent stdio
+command: `node /trusted/quittary/qtr.mjs mcp --dashboard 4173` (use your
+actual dashboard port). No project, password or session token in settings.
+This mode does not support LAN dashboards, a separate dashboard API token,
+per-request-only protocol clients, multi-root folders or workspace aliases.
+
+1. Open one enrolled folder. Ask for `quittary_discover` and check the
+   connection code in the intended client. This is not a project scan.
+2. In the same project's personal dashboard, the owner opens **Connect an
+   agent**, compares the matching request with the editor code and allows
+   read access. No code retyping is needed. Use **Check requests** to
+   refresh. Requests expire after two minutes. Never confirm an unsolicited
+   code. Use a fresh authenticator code if enrolled.
+3. Retry in that window. Each call asks for the current root again. The
+   dashboard checks its enrollment, current owner session and approval,
+   then reads the existing record. No scan, baseline, file listing, implicit
+   enrollment or fallback to another project. Missing context needs a separate
+   owner decision. Access ends after at most ten minutes, on dashboard restart
+   or when revoked. Stop access before switching; do not rely on closing a tab.
+
+The editor must report exactly one folder, and that folder itself must be the
+registered one. A worktree or subfolder is not paired with another folder's
+saved record. Use **Stop access** to revoke an approval; closing the editor or
+a tab does not.
+
+Roots describe a workspace, not an authenticated identity. Use a trusted
+client and local service. A compromised host or another program with filesystem
+access is outside this boundary. The approval is for that client connection,
+not one conversation. This mode logs approval, revocation and authorized reads
+locally without tool arguments or returned text. It sends no usage reports.
+
+Catalog and dashboard-mediated MCP calls never send usage reports. The MCP
+resume and Course Divergence events below refer to explicit `--project` mode.
 
 ## One wave
 
@@ -27,10 +97,10 @@ let us know MCP worked, give us a wave. Feedback is always welcome, too.
 From your own terminal, using the same local account as the MCP server:
 
 ```text
-npx quittary@0.3.1 analytics status
-npx quittary@0.3.1 analytics once
-npx quittary@0.3.1 analytics on
-npx quittary@0.3.1 analytics off
+npx quittary@0.3.2 analytics status
+npx quittary@0.3.2 analytics once
+npx quittary@0.3.2 analytics on
+npx quittary@0.3.2 analytics off
 ```
 
 Optional reporting is off by default. In your own interactive terminal, run
@@ -81,7 +151,7 @@ of two copies with a new count of four should still bill two. The saved
 decision says the first receipt counts; it also explains why ticket ID alone
 isn't enough. No model or dashboard is required to run the server.
 
-## Connect a client
+## Connect one authorized workspace
 
 Quittary does not edit any editor or client settings. Add the server yourself,
 with absolute paths, to the client's MCP configuration.
@@ -126,7 +196,7 @@ Remove the entry to disconnect.
 
 ## Tools
 
-All four are read-only. The project is fixed when the server starts. Only
+All four are read-only. In explicit `--project` mode the folder is fixed when the server starts. Only
 `quittary_interrupt` takes arguments.
 
 | Tool | Returns |
@@ -212,11 +282,20 @@ that repeats a recorded failure, with an optional concern:
 enforcement gate. Nothing happens unless the client calls it, at the moments you
 or the client choose, and the host must actually stop on `pause`.
 
-Matching is **exact text, not meaning** (surrounding space and line endings
+Next-action and repeat-failure matching uses **exact text, not meaning** (surrounding space and line endings
 aside). A reworded next action reports `different-next-action`; a reworded
 failure is not recognized. Only the five most recent failures are compared.
 `no-signal` means no mechanical mismatch, not that the action is safe, within
 constraints or permitted.
+
+A separate English-language heuristic compares checkpoint summaries and the current
+next action with restrictions in the original, revised and current intent. It looks
+for possible conflicts involving cloud transfers, personal data or billing and paid
+services. Earlier proposals are not reports of completed work. Historical reports
+can still prompt review after the plan changes. This is not semantic verification:
+it can miss conflicts or flag harmless work. A saved revision is not authorization.
+When flagged, `recorded.drift` in the evaluation and `drift` in the interrupt
+contain only rule IDs and checkpoint numbers, not additional checkpoint text.
 
 | Reason | Meaning |
 | --- | --- |
@@ -224,14 +303,15 @@ constraints or permitted.
 | `missing-objective` | No objective is recorded. |
 | `missing-next-action` | No next action is recorded. |
 | `recorded-blocker` | The latest checkpoint has a blocker. |
+| `suspected-objective-drift` | Recorded steps may conflict with a stated restriction, even if the next action matches. Review the affected work with the owner. |
 | `stale-evaluation` | The saved context differs from that revision. |
 | `different-next-action` | Course Divergence: the action is not the recorded next action. A flag for review, not a verdict. |
 | `matches-recorded-failure` | The action is a recorded failed approach. |
 | `caller-reported-concern` | The caller reported a concern: `objective-drift`, `constraint-conflict`, `decision-conflict`, `repeat-failure` or `missing-permission`. It is not a confirmed finding. |
 
-The first four also appear as `issues` in an evaluation. `scope` is
+The first five also appear as `issues` in an evaluation. `scope` is
 `project-context` when the saved context itself needs attention (unchecked
-restore, missing objective or stale revision), otherwise `proposed-action`. Pause
+restore, missing objective, suspected drift or stale revision), otherwise `proposed-action`. Pause
 only the affected work; separately authorized, unaffected work can continue.
 
 ## Project intake (folder without saved context)

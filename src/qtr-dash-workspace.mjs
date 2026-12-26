@@ -108,6 +108,7 @@ export const SHELL_HTML = `<div id="shell" class="shell" hidden>
 </div></aside>
 <main class="workspace" id="main" tabindex="-1">
 <div id="offline" class="notice bad" role="alert" hidden><div></div></div>
+<div id="openstatus" class="notice plain" role="status" aria-live="polite" hidden style="position:fixed;bottom:16px;right:16px;max-width:min(380px,calc(100vw - 32px));z-index:10;pointer-events:none;margin:0"><div></div></div>
 ${view('home', `${head('<span id="today"></span>', 'Your workspace', `<div class="actions"><button type="button" class="btn outline" id="h-open">${ICONS.upload} Open traveler</button><button type="button" class="btn dark" data-add>${ICONS.plus} Add project</button></div>`)}
 <div id="homealerts"></div><div id="hero"></div><p id="heromsg" class="msg" role="status"></p>
 <div id="recent"></div>
@@ -193,11 +194,33 @@ export function clean(el) {
 }
 
 export async function request(path, options) {
+  const opts = { ...(options || {}) };
+  const timeout = opts.timeout;
+  delete opts.timeout;
+  let timer = null;
+  let ac = null;
+  if (timeout && typeof AbortController !== 'undefined' && !opts.signal) {
+    ac = new AbortController();
+    opts.signal = ac.signal;
+    timer = setTimeout(() => ac.abort(), timeout);
+  }
   try {
-    const r = await fetch(path, { ...options, headers: { 'x-qtr-session': TOK || '', ...(options && options.headers) } });
-    return { status: r.status, data: await r.json() };
-  } catch {
+    const r = await fetch(path, { ...opts, headers: { 'x-qtr-session': TOK || '', ...(opts.headers || {}) } });
+    try {
+      return { status: r.status, data: await r.json() };
+    } catch (err) {
+      if ((err && err.name === 'AbortError') || (ac && ac.signal.aborted)) {
+        return { status: 0, timeout: true, data: { error: 'Request timed out.' } };
+      }
+      return { status: r.status, invalid: true, data: { error: 'Invalid response.' } };
+    }
+  } catch (err) {
+    if ((err && err.name === 'AbortError') || (ac && ac.signal.aborted)) {
+      return { status: 0, timeout: true, data: { error: 'Request timed out.' } };
+    }
     return { status: 0, data: { error: 'Could not reach the local server.' } };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -218,6 +241,7 @@ export async function dlFile(f) {
 
 // A reload drops every draft, cached page and in-flight response at once.
 export function signout() {
+  if (TOK) void request('/api/admin/mcp', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'signout' }) });
   sessionStorage.removeItem('QTR_tok');
   TOK = null;
   clearSecurity();
@@ -464,9 +488,30 @@ export function showManage(open) {
   $('managebtn').setAttribute('aria-expanded', String(open));
 }
 
+export function clearOpenStatus() {
+  const el = $('openstatus');
+  if (!el) return;
+  if (el._timer) { clearTimeout(el._timer); el._timer = null; }
+  el.hidden = true;
+  if (el.firstElementChild) el.firstElementChild.textContent = '';
+}
+
+export function startOpenStatus(seq) {
+  const el = $('openstatus');
+  if (!el) return;
+  clearOpenStatus();
+  if (el.firstElementChild) el.firstElementChild.textContent = 'Opening project...';
+  el.hidden = false;
+  el._timer = setTimeout(() => {
+    el._timer = null;
+    if (seq !== NAVSEQ || el.hidden) return;
+    if (el.firstElementChild) el.firstElementChild.textContent = 'Still opening. Checking project files can take time.';
+  }, 1200);
+}
+
 export function go(page, quiet) {
   if (PAGE === 'security' && page !== PAGE && !$('view-security').canLeave()) return;
-  if (page !== 'project') NAVSEQ++;
+  if (page !== 'project') { NAVSEQ++; clearOpenStatus(); }
   const changed = PAGE !== page;
   if (PAGE === 'security' && changed) $('view-security').cancelSetup();
   PAGE = page;
@@ -486,7 +531,8 @@ export function go(page, quiet) {
     window.scrollTo(0, 0);
   }
   // A new page or project moves focus to its heading; polling never does.
-  const key = page === 'project' ? 'project:' + $('root').dataset.pid : page;
+  const rootEl = $('root');
+  const key = page === 'project' ? 'project:' + rootEl.dataset.pid + (rootEl.dataset.openState ? ':' + rootEl.dataset.openState : '') : page;
   const heading = document.querySelector('.view:not([hidden]) .page-title');
   if (heading) {
     document.title = heading.textContent + ' | Quittary';
@@ -768,5 +814,5 @@ export function boot() {
 export const WORKSPACE_CLIENT = [
   $, esc, paint, clean, request, api, dlFile, signout, humanize, ago, isOwner, isManager, projectList, title, touched, byRecent,
   closedProject, cardReasons, boardGroups, projectProgress, projectCard, progressSummary, boardHtml, heroHtml, alertHtml, renderHome, matches, renderProjects, renderActivity, renderShell, render, showMenu,
-  showManage, go, addProject, slugFrom, load, showSignin, login, onClick, tryExample, onKey, submitProject, scanFolder, wireFeedback, boot,
+  showManage, clearOpenStatus, startOpenStatus, go, addProject, slugFrom, load, showSignin, login, onClick, tryExample, onKey, submitProject, scanFolder, wireFeedback, boot,
 ].map(String).join('\n');

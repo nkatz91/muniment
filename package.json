@@ -1,6 +1,6 @@
 {
   "name": "quittary",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "The project owns its context: move it to a new machine or IDE and a new agent continues. Signed travelers, local control plane, licensed client deliveries.",
   "type": "module",
   "bin": {

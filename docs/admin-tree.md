@@ -84,8 +84,13 @@ Every file in a project's manifest carries a sensitivity tier:
 1. **Tree gate**: no session, no tree. Users and models authenticate to
    get any token at all.
 2. **Project gate**: a tree session does NOT imply project access.
-   Project access requires assignment OR clearance >= the project's
-   `required_clearance`, and never for locked-out users.
+   For non-admin users, project access requires **explicit project
+   assignment** (and active status — never locked-out). Clearance filters
+   content tiers and capabilities; it never substitutes for assignment.
+   Scoped admins retain access to their administered projects; `owner` and
+   `master` retain workspace-wide access. Unassigning a user revokes access,
+   active reads/writes, and held checkouts for that project on the next
+   request while preserving sibling projects and history.
 
 ### Projects (tree records)
 Each project under the tree carries:
@@ -101,7 +106,7 @@ Each project under the tree carries:
 ### Checkouts
 The core verb. `checkout(session, project_id)`:
 1. verify session (tree gate)
-2. verify assignment or clearance (project gate)
+2. verify explicit project assignment (or in-scope admin / master / owner) (project gate)
 3. mark project checked-out; issue a scoped token
    {user, project, issued_at, expires} recorded in tree + audit chain
 4. return a launch pack (reuse the context-launcher pack)
@@ -151,11 +156,25 @@ The signed scope manifest carries `deliverables[]` - each with
 `requires: {decisions, tools, human_input, depends_on, questions}` and
 optional assignment metadata `complexity` (`low|medium|high`) plus `skills[]` -
 and `run_policy` (`barrier` | `auto` | `auto-skip`, `skip[]`, and a
-hard-coded `never` list no policy can override). `qtr run` is a bounded
-coordinator pass; `--watch` is the daemon (pass on event-stream change,
-fresh tree per pass, fatal stop when the project leaves active).
-Undeclared deliverables refuse auto modes; undeclared decision names
-and missing recommendations park `indeterminate` - fail closed.
+hard-coded `never` list no policy can override). `qtr run` is a bounded coordinator pass; `--watch` is the daemon (pass on
+event-stream change, fresh tree per pass, fatal stop when the project leaves
+active). Undeclared deliverables refuse auto modes; undeclared decision names
+and missing recommendations park `indeterminate` - fail closed. `run_policy`
+never auto-accepts deliveries or reviews: `delivered` parks at
+`parked:verification` and `verified` parks at `parked:acceptance`.
+
+Tasks follow a bounded lifecycle: `pending -> assigned -> executing ->
+delivered -> verified -> accepted`, plus `blocked`, `decision`, and `failed`
+barriers. Historic `active`, `review`, and `completed` records remain readable
+without rewriting or inventing evidence (and legacy `active` without an
+observed run receipt is reported as `unconfirmed`, never `in-progress`).
+Observed execution (`startExecution`), evidence-backed delivery
+(`deliverTask`), distinct-verifier checking (`verifyDelivery`), rework
+(`reviewVerdict`), and explicit authority acceptance (`acceptTask`) are
+provided via the `src/qtr-coordinator.mjs` module API; the CLI currently
+exposes barrier reporting via `qtr hand-in <task> --blocked --comment "..."`
+(direct `--completed` without verified evidence is refused) and does not yet
+expose dedicated execute/deliver/verify/accept subcommands.
 
 `qtr locker recommend <request.json>` is the first read-only matching pass:
 the caller supplies one deliverable, explicit approved/allowed lists, and a
@@ -194,9 +213,10 @@ The request log is append-only and travels with the project.
 `qtr comment` records per-project comments with a moderation lifecycle
 (`pending-review` → `display` | `edit` | `sensitive`); originals are
 always preserved, edits render "edited by admin", sensitive is visible
-to admin/master/owner + the author. `qtr hand-in` composes the terminal
-report + comments + questions + tool requests in one receipt - routes
-to that project's admins.
+to admin/master/owner + the author. `qtr hand-in` composes barrier reports (`--blocked`, `--decision`, `--failed`;
+for example `qtr hand-in <task> --blocked --comment "waiting on spec"`) plus
+comments, questions, and tool requests in one receipt routed to that project's
+admins. Direct `--completed` reporting without verified evidence is refused.
 
 ### Changelog ACL + lanes (v2)
 Audit entries auto-classify `visibility` + `sensitive` class

@@ -15,7 +15,7 @@ import { randomBytes } from 'node:crypto';
 import { CAPABILITIES } from './qtr-locker.mjs';
 import { SLUG_PATTERN } from './qtr-identity.mjs';
 import {
-  verifySession, canDo, isTop, isAdminFor, saveTree, treeAudit, consumeActionCode,
+  verifySession, canDo, isTop, isAdminFor, saveTree, treeAudit, consumeActionCode, canAccessProject,
 } from './qtr-tree.mjs';
 
 function fail(message) {
@@ -122,7 +122,7 @@ export function checkoutTool(tree, root, actorToken, { tool_id, project_id }) {
     if (!canDo(actor, 'locker-use', project_id)
       && !isAdminFor(actor, project_id) && !isTop(actor))
       fail('locker-use capability or project admin required to check out org tools');
-    if (!actor.assigned.includes(project_id))
+    if (!canAccessProject(tree, actor, project_id))
       fail(`not assigned to project '${project_id}'`);
   }
   if (t.checkouts[actor.user_id]) fail(`you already hold '${tool_id}'`);
@@ -158,7 +158,7 @@ export function returnTool(tree, root, actorToken, { tool_id }) {
 export function requestTool(tree, root, actorToken, { tool_id = null, capability = null, project_id, comment = '', note = '' }) {
   const { user: actor } = verifySession(tree, actorToken);
   if (!project_id || !tree.projects[project_id]) fail(`unknown project '${project_id}'`);
-  if (!actor.assigned.includes(project_id) && !isAdminFor(actor, project_id) && !isTop(actor))
+  if (!canAccessProject(tree, actor, project_id))
     fail('only project members can request tools for a project');
   const locker = lockerOf(tree);
   const exists = tool_id && locker.tools[tool_id] && locker.tools[tool_id].status !== 'refused';
