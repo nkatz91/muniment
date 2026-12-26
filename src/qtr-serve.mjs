@@ -4,6 +4,7 @@
 // (users, checkout, intent, enroll) mutate tree/audit state.
 
 import { createServer } from 'node:http';
+import { Worker } from 'node:worker_threads';
 import { createInterface } from 'node:readline';
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync, realpathSync, mkdirSync, statSync, lstatSync } from 'node:fs';
@@ -52,7 +53,7 @@ const isAdminish = (user) => user.clearance === 'admin' || isTop(user);
 const adminGate = (user, cap) => (canDo(user, cap) ? null : `${cap} required`);
 import { discover } from './qtr-discover.mjs';
 import { loadProjectSigningKey } from './qtr-scope.mjs';
-import { scanProjectFiles, verifyFiles, TIERS } from './qtr-files.mjs';
+import { scanProjectFiles, TIERS } from './qtr-files.mjs';
 import { trustScore } from './qtr-trust.mjs';
 import { loadDisclosure, servedPaths, checkDisclosureCap, recordDisclosure } from './qtr-disclosure.mjs';
 import { existsSync as fsExists } from 'node:fs';
@@ -193,10 +194,10 @@ function buildOperatorView(root, tree, user, s, queues, verified) {
     for (const [pid, p] of Object.entries(tree.projects)) {
       // No background rescans: report the last check made when it was opened.
       const last = verified.get(pid);
-      if (last && !last.ok) {
+      if (last && (!last.ok || last.otherNew > 0)) {
         v.alerts.push({
-          level: 'bad',
-          text: `'${pid}' files differed at the last check (${last.at.slice(0, 16).replace('T', ' ')}Z): ${last.changed} changed / ${last.missing} missing / ${last.unexpected} new`,
+          level: last.missing ? 'bad' : 'warn',
+          text: `'${pid}': review progress and scope. Last check (${last.at.slice(0, 16).replace('T', ' ')}Z): ${last.changed} changed / ${last.missing} missing / ${last.unexpected} new. Compare the project steps with the authorized objective.`,
         });
       }
       const ck = p.last_checkpoint && Date.parse(p.last_checkpoint.at);
@@ -415,6 +416,34 @@ async function readBody(req, limit = Infinity) {
   catch { return {}; }
 }
 
+function inspectFiles(res, project, progress) {
+  return new Promise((resolveScan, reject) => {
+    const worker = new Worker(new URL('./qtr-verify-worker.mjs', import.meta.url), {
+      workerData: { manifest: project.files_manifest, root: project.canonical_root }, execArgv: [],
+    });
+    let settled = false;
+    const finish = result => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(limit);
+      res.off('close', cancel);
+      void worker.terminate();
+      if (result) resolveScan(result);
+      else reject(new Error('File check unavailable'));
+    };
+    const cancel = () => finish(null);
+    const limit = setTimeout(cancel, 10 * 60 * 1000);
+    res.once('close', cancel);
+    worker.on('error', cancel);
+    worker.on('exit', cancel);
+    worker.on('message', msg => {
+      if (settled) return;
+      if (msg.result) finish(msg.result);
+      else if (progress && !res.writableNeedDrain) progress(msg);
+    });
+  });
+}
+
 export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = null, onUsage = reportEvent } = {}) {
   // Optional API token: set QUITTARY_DASH_TOKEN to require the x-qtr-token
   // header on every request. Header-only: query-string tokens leak into
@@ -428,6 +457,7 @@ export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = 
   const mcp = mcpBroker(root);
   const authFails = new Map(); // user_id -> {count, lockedUntil}
   const verified = new Map(); // project_id -> last manifest check
+  let activeScans = 0;
   const AUTH_MAX_FAILS = 5, AUTH_LOCK_MS = 60_000;
   const server = createServer((req, res) => {
     const url = new URL(req.url, `http://${host}`);
@@ -1022,63 +1052,89 @@ export function startServer(root, { port = 4173, host = '127.0.0.1', recovery = 
         const p = tree.projects[pid];
         if (!p) { res.writeHead(404); res.end(JSON.stringify({ error: 'no project' })); return; }
         if (!entitledTo(tree, user, pid)) { res.writeHead(403); res.end(JSON.stringify({ error: 'not assigned to this project' })); return; }
-        const { registry } = loadProject(root);
-        const launcher = loadLauncher(root);
-        const { entries } = readAudit(join(root, 'state', 'audit.jsonl'));
-        // Manifest verification on open: intact vs drifted is displayed,
-        // not asserted - this is what "you didn't lose context" means.
-        let verify = null;
-        if (p.files_manifest && p.canonical_root) {
-          try {
-            const v = verifyFiles(p.files_manifest, p.canonical_root);
-            verify = {
-              ok: v.ok, count: p.files_manifest.count, scanned_at: p.files_manifest.scanned_at,
-              checked_at: new Date().toISOString(),
-              counts: { changed: v.changed.length, missing: v.missing.length, unexpected: v.unexpected.length },
-              changed: v.changed.slice(0, 10), missing: v.missing.slice(0, 10),
-              unexpected: v.unexpected.slice(0, 10),
-            };
-            verified.set(pid, { ok: v.ok, at: verify.checked_at, ...verify.counts });
-          } catch { verify = { ok: null, count: p.files_manifest.count, error: 'project root unreadable' }; }
+        const mode = url.searchParams.get('view');
+        const streaming = mode === 'verify';
+        res.setHeader('Cache-Control', 'no-store');
+        function sendProject(verify, tree, user, p) {
+          const { registry } = loadProject(root);
+          const launcher = loadLauncher(root);
+          const { entries } = readAudit(join(root, 'state', 'audit.jsonl'));
+          // Older clients read one list of new files; the counts stay complete.
+          const shown = verify?.tool_count && !streaming
+            ? { ...verify, unexpected: [...verify.unexpected, ...verify.tool_examples].slice(0, 10) } : verify;
+          const myCheckout = Object.values(tree.checkouts || {})
+            .some((c) => c.project_id === pid && c.user_id === user.user_id
+              && (!c.expires_at || Date.parse(c.expires_at) > Date.now()));
+          res.end(JSON.stringify({
+            continuation: ownsContext(user, pid) ? continuationOf(tree, pid) : undefined,
+            project: {
+              project_id: pid, status_line: p.status_line || null,
+              name: p.name || null, example: !!p.example,
+              // The one text an owner chose to share; nothing else is implied.
+              operator_brief: ownsContext(user, pid)
+                || (user.clearance === 'operator' && p.assigned_users.includes(user.user_id))
+                ? p.operator_brief || null : undefined,
+              description: p.description || null,
+              deliverables: p.deliverables || [], needs: p.needs || { people: [], tools: [], materials: [] },
+              next_steps: p.next_steps || [], required_clearance: p.required_clearance,
+              state: p.state, lifecycle: p.lifecycle, checked_out_by: p.checked_out_by || null,
+              disclosure_cap: p.disclosure_cap ?? 1,
+              // A check-in note is the owner's working context.
+              last_checkpoint: (ownsContext(user, pid) && p.last_checkpoint) || null,
+              require_2fa: !!p.require_2fa,
+              canonical_root: isAdminFor(user, pid) ? p.canonical_root : null,
+            },
+            verify: shown,
+            folder_available: existsSync(p.canonical_root),
+            can_checkout: !p.checked_out_by, can_checkin: myCheckout,
+            can_brief: isAdminFor(user, pid), is_admin: isAdminFor(user, pid),
+            can_edit: myCheckout || isAdminFor(user, pid),
+            tasks: Object.values(registry.tasks).filter((t) => t.project_id === pid)
+              .map((t) => ({ task_id: t.task_id, name: t.name, status: t.status })),
+            threads: Object.values(launcher.threads).filter((t) => t.project_id === pid)
+              .map((t) => ({ thread_id: t.thread_id, harness: t.harness, state: t.state })),
+            activity: entries.filter((e) => e.target === pid).slice(-15).reverse()
+              .map((e) => ({ ts: e.ts, actor: e.actor, action: e.action, target: e.target })),
+            files: p.files_manifest
+              ? Object.entries(p.files_manifest.files).map(([path, f]) => ({ path, tier: f.tier || 'internal', size: f.size }))
+              : [],
+            served: servedPaths(loadDisclosure(root), user.user_id).size,
+          }));
         }
-        const myCheckout = Object.values(tree.checkouts || {})
-          .some((c) => c.project_id === pid && c.user_id === user.user_id
-            && (!c.expires_at || Date.parse(c.expires_at) > Date.now()));
-        res.end(JSON.stringify({
-          continuation: ownsContext(user, pid) ? continuationOf(tree, pid) : undefined,
-          project: {
-            project_id: pid, status_line: p.status_line || null,
-            name: p.name || null, example: !!p.example,
-            // The one text an owner chose to share; nothing else is implied.
-            operator_brief: ownsContext(user, pid)
-              || (user.clearance === 'operator' && p.assigned_users.includes(user.user_id))
-              ? p.operator_brief || null : undefined,
-            description: p.description || null,
-            deliverables: p.deliverables || [], needs: p.needs || { people: [], tools: [], materials: [] },
-            next_steps: p.next_steps || [], required_clearance: p.required_clearance,
-            state: p.state, lifecycle: p.lifecycle, checked_out_by: p.checked_out_by || null,
-            disclosure_cap: p.disclosure_cap ?? 1,
-            // A check-in note is the owner's working context.
-            last_checkpoint: (ownsContext(user, pid) && p.last_checkpoint) || null,
-            require_2fa: !!p.require_2fa,
-            canonical_root: isAdminFor(user, pid) ? p.canonical_root : null,
-          },
-          verify,
-          folder_available: existsSync(p.canonical_root),
-          can_checkout: !p.checked_out_by, can_checkin: myCheckout,
-          can_brief: isAdminFor(user, pid), is_admin: isAdminFor(user, pid),
-          can_edit: myCheckout || isAdminFor(user, pid),
-          tasks: Object.values(registry.tasks).filter((t) => t.project_id === pid)
-            .map((t) => ({ task_id: t.task_id, name: t.name, status: t.status })),
-          threads: Object.values(launcher.threads).filter((t) => t.project_id === pid)
-            .map((t) => ({ thread_id: t.thread_id, harness: t.harness, state: t.state })),
-          activity: entries.filter((e) => e.target === pid).slice(-15).reverse()
-            .map((e) => ({ ts: e.ts, actor: e.actor, action: e.action, target: e.target })),
-          files: p.files_manifest
-            ? Object.entries(p.files_manifest.files).map(([path, f]) => ({ path, tier: f.tier || 'internal', size: f.size }))
-            : [],
-          served: servedPaths(loadDisclosure(root), user.user_id).size,
-        }));
+        if (!p.files_manifest || !p.canonical_root) {
+          if (streaming) { res.writeHead(409); res.end('{}'); }
+          else sendProject(null, tree, user, p);
+          return;
+        }
+        if (mode === 'summary') { sendProject({ pending: true }, tree, user, p); return; }
+        if (activeScans >= 3) { res.writeHead(503); res.end(JSON.stringify({ error: 'File checks busy' })); return; }
+        const emit = msg => res.write(JSON.stringify(msg) + '\n');
+        if (streaming) {
+          res.setHeader('Content-Type', 'application/x-ndjson');
+          emit({ finding: true });
+        }
+        activeScans++;
+        // The original project endpoint still returns a readable record if the scan fails.
+        inspectFiles(res, p, streaming ? emit : null).catch(() => null).then(result => {
+          if (res.destroyed) return;
+          if (streaming && !result) throw new Error('Incomplete check');
+          const fresh = loadTree(root);
+          const actor = verifySession(fresh, req.headers['x-qtr-session']).user;
+          const current = fresh.projects[pid];
+          if (!current || !entitledTo(fresh, actor, pid) || current.canonical_root !== p.canonical_root
+              || JSON.stringify(current.files_manifest) !== JSON.stringify(p.files_manifest)) throw new Error('Stale check');
+          if (streaming) {
+            res.end(JSON.stringify({ result }) + '\n');
+          } else {
+            sendProject(result || { ok: null, count: current.files_manifest.count, error: 'File check incomplete' }, fresh, actor, current);
+          }
+          if (!result) return;
+          verified.set(pid, { ok: result.ok, at: result.checked_at, otherNew: result.counts.unexpected - result.tool_count, ...result.counts });
+        }).catch(() => {
+          if (res.destroyed || res.writableEnded) return;
+          if (streaming) res.end(JSON.stringify({ error: 'File check incomplete' }) + '\n');
+          else { res.writeHead(503); res.end(JSON.stringify({ error: 'File check incomplete' })); }
+        }).finally(() => { activeScans--; });
       } else if (url.pathname === '/api/file') {
         // Serving a file is itself a disclosure event: entitled-only,
         // tier-gated, cap-checked, ledgered, and signed into the audit.
@@ -1153,6 +1209,15 @@ function openBrowser(url) {
 // CLI entry
 if (process.argv[1] && process.argv[1].endsWith('qtr-serve.mjs')) {
   const root = process.cwd();
+  if (process.argv.includes('--existing')) {
+    // Upgrades never initialize an empty or incomplete workspace.
+    if (!existsSync(join(root, 'state', 'tree.json')) || !existsSync(join(root, 'state', 'registry.json'))) {
+      console.error('Existing workspace not found. Stop here and reopen your original Quittary folder. Do not run init.');
+      process.exit(1);
+    }
+    loadTree(root);
+    loadProject(root);
+  }
   const pIdx = process.argv.indexOf('--port');
   const hIdx = process.argv.indexOf('--host');
   const port = pIdx >= 0 ? Number(process.argv[pIdx + 1]) : undefined;

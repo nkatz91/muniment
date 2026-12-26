@@ -2,9 +2,10 @@
 // travelers, activity and add-project pages. The markup is built here; the
 // browser functions are inlined by qtr-serve.mjs from their own source, so
 // they use page globals (ICONS, ART, TOK, STATUS, PAGE, NAVSEQ, KEPT).
-/* global wireIntake, ICONS, ART, TOK, STATUS, PAGE, NAVSEQ, KEPT, LOADSEQ, LOADING, FORCE, SHOWN, RETURN, openProject, actionLabel, renderManage, renderQueues, renderSecurity, wireSecurity, clearSecurity */
+/* global stopFileCheck, wireIntake, ICONS, ART, TOK, STATUS, PAGE, NAVSEQ, KEPT, LOADSEQ, LOADING, FORCE, SHOWN, RETURN, openProject, actionLabel, renderManage, renderQueues, renderSecurity, wireSecurity, clearSecurity */
 /* eslint-disable no-global-assign */
 
+import { readFileSync } from 'node:fs';
 import { intakePanel } from './qtr-dash-intake.mjs';
 import { SECURITY_HTML } from './qtr-dash-security.mjs';
 
@@ -93,6 +94,7 @@ export const SIGNIN_HTML = `<div id="signin" class="signin" hidden><main class="
 </div>
 </dialog>`;
 
+const appVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 export const SHELL_HTML = `<div id="shell" class="shell" hidden>
 <a class="skip" href="#main">Skip to content</a>
 <aside class="rail" id="rail">
@@ -102,13 +104,17 @@ export const SHELL_HTML = `<div id="shell" class="shell" hidden>
 <nav aria-label="Workspace">${[['home', 'Home', 'home'], ['projects', 'Projects', 'folder'], ['travelers', 'Travelers', 'ticket'], ['activity', 'Activity', 'clock'], ['security', 'Security', 'settings']].map(navButton).join('')}</nav>
 <div class="manage"><button type="button" class="navbtn" id="managebtn" aria-expanded="false" aria-controls="managenav"><span>Manage</span>${ICONS.chevron}</button>
 <nav id="managenav" aria-label="Manage" hidden>${[['usage', 'Usage', 'chart'], ['access', 'People &amp; access', 'people'], ['locker', 'Tools and permissions', 'box'], ['admin', 'Administration', 'settings']].map(navButton).join('')}</nav></div>
+<div class="release-info"><span>Quittary <b id="appversion">${appVersion}</b></span>
+<button type="button" id="checkversion" aria-describedby="versionnote" title="Contact the public npm registry only when clicked">Check for updates</button>
+<small id="versionnote" role="status"></small>
+<details id="updateguide" hidden><summary>Update Quittary</summary><p>Save drafts. Stop the dashboard and back up the workspace, including state and metrics. Keep the original project folders. In the original workspace, with Node 22+ and npm, run:</p><code id="updatecmd"></code><p>Use this command for future launches. Check your projects and latest checkpoint. To roll back, stop it and use the previous launcher. Never run init to update.</p><span id="updatedocs"></span></details></div>
 <p class="keyhint"><kbd>Ctrl</kbd> <kbd>K</kbd> find a project</p>
 <div class="who"><span class="avatar" id="avatar"></span><div><b id="whoname"></b><small id="whorole"></small></div>
 <button type="button" class="iconbtn" id="signoutbtn" aria-label="Sign out" title="Sign out">${ICONS.out}</button></div>
 </div></aside>
 <main class="workspace" id="main" tabindex="-1">
 <div id="offline" class="notice bad" role="alert" hidden><div></div></div>
-<div id="openstatus" class="notice plain" role="status" aria-live="polite" hidden style="position:fixed;bottom:16px;right:16px;max-width:min(380px,calc(100vw - 32px));z-index:10;pointer-events:none;margin:0"><div></div></div>
+<div id="openstatus" class="notice plain" role="status" aria-live="polite" hidden style="position:fixed;bottom:16px;right:16px;max-width:min(380px,calc(100vw - 32px));z-index:10;pointer-events:none;margin:0"><div><span></span><progress aria-label="Opening project"></progress></div></div>
 ${view('home', `${head('<span id="today"></span>', 'Your workspace', `<div class="actions"><button type="button" class="btn outline" id="h-open">${ICONS.upload} Open traveler</button><button type="button" class="btn dark" data-add>${ICONS.plus} Add project</button></div>`)}
 <div id="homealerts"></div><div id="hero"></div><p id="heromsg" class="msg" role="status"></p>
 <div id="recent"></div>
@@ -241,6 +247,7 @@ export async function dlFile(f) {
 
 // A reload drops every draft, cached page and in-flight response at once.
 export function signout() {
+  stopFileCheck();
   if (TOK) void request('/api/admin/mcp', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'signout' }) });
   sessionStorage.removeItem('QTR_tok');
   TOK = null;
@@ -493,25 +500,25 @@ export function clearOpenStatus() {
   if (!el) return;
   if (el._timer) { clearTimeout(el._timer); el._timer = null; }
   el.hidden = true;
-  if (el.firstElementChild) el.firstElementChild.textContent = '';
+  if (el.querySelector('span')) el.querySelector('span').textContent = '';
 }
 
 export function startOpenStatus(seq) {
   const el = $('openstatus');
   if (!el) return;
   clearOpenStatus();
-  if (el.firstElementChild) el.firstElementChild.textContent = 'Opening project...';
+  if (el.querySelector('span')) el.querySelector('span').textContent = 'Opening project...';
   el.hidden = false;
   el._timer = setTimeout(() => {
     el._timer = null;
     if (seq !== NAVSEQ || el.hidden) return;
-    if (el.firstElementChild) el.firstElementChild.textContent = 'Still opening. Checking project files can take time.';
+    if (el.querySelector('span')) el.querySelector('span').textContent = 'Still loading the project record...';
   }, 1200);
 }
 
 export function go(page, quiet) {
   if (PAGE === 'security' && page !== PAGE && !$('view-security').canLeave()) return;
-  if (page !== 'project') { NAVSEQ++; clearOpenStatus(); }
+  if (page !== 'project') { stopFileCheck(); NAVSEQ++; clearOpenStatus(); }
   const changed = PAGE !== page;
   if (PAGE === 'security' && changed) $('view-security').cancelSetup();
   PAGE = page;
@@ -588,6 +595,7 @@ export async function load(force) {
 }
 
 export async function showSignin() {
+  stopFileCheck();
   const { data } = await request('/api/status');
   $('boot').hidden = true;
   $('signin').hidden = false;
@@ -607,6 +615,38 @@ export async function login(event) {
   $('lp').value = '';
   $('lf').value = '';
   load();
+}
+
+export async function checkVersion() {
+  const button = $('checkversion'), note = $('versionnote');
+  $('updateguide').hidden = true; $('updatecmd').textContent = '';
+  button.disabled = true;
+  note.textContent = 'Checking npm...';
+  try {
+    const r = await fetch('https://registry.npmjs.org/quittary/latest', { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw Error();
+    const { name, version } = await r.json();
+    const current = $('appversion').textContent;
+    if (name !== 'quittary' || ![current, version].every(v => typeof v === 'string' && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(v))) throw Error();
+    const parts = current.split('.').map(Number);
+    const delta = version.split('.').map((n, i) => Number(n) - parts[i]).find(n => n !== 0);
+    note.textContent = delta > 0 ? 'Version ' + version + ' available. ' : delta < 0 ? 'Installed build is ahead of npm.' : 'Up to date. Latest public version: ' + version + '.';
+    if (delta > 0) {
+      if (isOwner()) {
+        $('updatecmd').textContent = 'npx --prefix . --ignore-scripts quittary@' + version + ' serve --existing --open --port ' + location.port;
+        $('updateguide').hidden = false;
+        const docs = document.createElement('a');
+        docs.href = 'https://quittary.com/travelers#update';
+        docs.target = '_blank';
+        docs.rel = 'noreferrer';
+        docs.textContent = 'Desktop update instructions';
+        $('updatedocs').replaceChildren(docs);
+      }
+      const a = document.createElement('a');
+      a.href = 'https://github.com/quittary/quittary/releases'; a.target = '_blank'; a.rel = 'noreferrer'; a.textContent = 'Release notes'; note.append(a);
+    }
+  } catch { note.textContent = 'Unable to check for updates.'; }
+  finally { button.disabled = false; }
 }
 
 export function onClick(event) {
@@ -787,6 +827,7 @@ export function boot() {
   $('signoutbtn').onclick = () => { if ($('view-security').canLeave()) signout(); };
   $('menubtn').onclick = () => showMenu(!$('rail').classList.contains('open'));
   $('managebtn').onclick = () => showManage($('managenav').hidden);
+  $('checkversion').onclick = checkVersion;
   $('psearch').oninput = () => renderProjects(true);
   $('h-open').onclick = () => { go('travelers'); $('impfile').focus(); };
   $('impbtn').onclick = () => impbundle();
@@ -814,5 +855,5 @@ export function boot() {
 export const WORKSPACE_CLIENT = [
   $, esc, paint, clean, request, api, dlFile, signout, humanize, ago, isOwner, isManager, projectList, title, touched, byRecent,
   closedProject, cardReasons, boardGroups, projectProgress, projectCard, progressSummary, boardHtml, heroHtml, alertHtml, renderHome, matches, renderProjects, renderActivity, renderShell, render, showMenu,
-  showManage, clearOpenStatus, startOpenStatus, go, addProject, slugFrom, load, showSignin, login, onClick, tryExample, onKey, submitProject, scanFolder, wireFeedback, boot,
+  showManage, clearOpenStatus, startOpenStatus, go, addProject, slugFrom, load, showSignin, login, onClick, tryExample, onKey, submitProject, scanFolder, wireFeedback, boot, checkVersion,
 ].map(String).join('\n');

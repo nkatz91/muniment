@@ -64,8 +64,9 @@ export function hashFile(path) {
 // Local reporting permissions and results never travel with a project.
 const SETTINGS_NAME_RE = /^(?:mcp-resume-once-v1|usage-ongoing-v1|usage-last-v1-.*)$/i;
 
-export function scanProjectFiles(root, { exclude = [], policy = [] } = {}) {
+export function scanProjectFiles(root, { exclude = [], policy = [], progress = null } = {}) {
   const files = {};
+  const queued = [];
   const skip = new Set([...ALWAYS_EXCLUDE, ...exclude]);
   const realRoot = realpathSync(root);
   function walk(dir) {
@@ -80,14 +81,25 @@ export function scanProjectFiles(root, { exclude = [], policy = [] } = {}) {
         try {
           const rp = realpathSync(full);
           if (rp !== realRoot && !rp.startsWith(realRoot + sep)) continue;
-        } catch { continue; }
+        } catch (err) { if (progress) throw err; continue; }
         walk(full); continue;
       }
       if (!ent.isFile()) continue;
+      if (progress) { queued.push([rel, full, join(realRoot, relative(root, full))]); continue; }
       files[rel] = { ...hashFile(full), tier: tierForPath(rel, policy) };
     }
   }
   walk(root);
+  if (progress) {
+    progress(0, queued.length);
+    let done = 0;
+    for (const [rel, full, expected] of queued) {
+      // A directory can be replaced between discovery and hashing.
+      if (realpathSync(full) !== expected) throw new Error('Project path changed');
+      files[rel] = { ...hashFile(full), tier: tierForPath(rel, policy) };
+      progress(++done, queued.length);
+    }
+  }
   return {
     project_root: root,
     scanned_at: new Date().toISOString(),
@@ -98,8 +110,8 @@ export function scanProjectFiles(root, { exclude = [], policy = [] } = {}) {
 
 // Compare live tree against a manifest. Returns {ok, changed, missing,
 // unexpected} - changed/missing/unexpected are path lists.
-export function verifyFiles(manifest, root) {
-  const live = scanProjectFiles(root).files;
+export function verifyFiles(manifest, root, progress = null) {
+  const live = scanProjectFiles(root, { progress }).files;
   const changed = [];
   const missing = [];
   for (const [rel, want] of Object.entries(manifest.files)) {

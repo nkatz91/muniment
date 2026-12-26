@@ -1,6 +1,6 @@
 // qtr-dash-project.mjs - browser code for one project's page: status, the
 // continuity sheet, project steps, brief editor, files and records.
-/* global intakePanel, wireIntake, $, esc, api, request, clean, load, go, humanize, slugFrom, isOwner, PAGE, NAVSEQ, KEPT, SHOWN,
+/* global TOK, intakePanel, wireIntake, $, esc, api, request, clean, load, go, humanize, slugFrom, isOwner, PAGE, NAVSEQ, KEPT, SHOWN,
    startOpenStatus, clearOpenStatus, continuityPanel, wireContinuity, refreshContinuity, deliveryPanel, wireDelivery, progressSummary, projectList, STATUS */
 /* eslint-disable no-global-assign */
 
@@ -9,18 +9,76 @@ export function needsText(needs) {
     .map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.join(', ') : v)).join(' · ');
 }
 
+export function stopFileCheck() {
+  const el = $('filecheck');
+  if (el?.controller) el.controller.abort();
+}
+
+export function fileProgress(done, total) {
+  const known = Number.isSafeInteger(total) && total > 0 && Number.isSafeInteger(done) && done >= 0 && done <= total;
+  const detail = known && done === total ? 'Comparing baseline...' : known ? done.toLocaleString() + ' of ' + total.toLocaleString() + ' files - ' + Math.floor(done * 100 / total) + '%'
+    : total === 0 ? 'Comparing baseline...' : 'Finding files...';
+  return '<div class="notice plain scan"><div><div class="scan-head"><b>Verifying project files</b><span' + (known && done === total ? ' role="status"' : '') + '>' + detail + '</span></div>'
+    + '<progress aria-label="Files checked"' + (known ? ' max="' + total + '" value="' + done + '"' : '') + '></progress></div></div>';
+}
+
+export async function checkFiles(pid, seq) {
+  const el = $('filecheck');
+  const controller = el.controller = new AbortController();
+  const here = () => !controller.signal.aborted && seq === NAVSEQ && PAGE === 'project' && el.isConnected && el.controller === controller;
+  el.innerHTML = fileProgress();
+  const timer = setTimeout(() => controller.abort('timeout'), 605000);
+  try {
+    const response = await fetch('/api/project?view=verify&id=' + encodeURIComponent(pid), {
+      signal: controller.signal, headers: { 'x-qtr-session': TOK || '' }, cache: 'no-store',
+    });
+    if (!response.ok || !response.body) throw Error();
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = '';
+    while (here()) {
+      const chunk = await reader.read();
+      if (!here()) return;
+      if (chunk.done) throw Error();
+      buf += chunk.value;
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const line of lines) {
+        const msg = JSON.parse(line);
+        if (msg.error) throw Error();
+        if (msg.result) { el.innerHTML = verifyNotice(msg.result); return; }
+        el.innerHTML = fileProgress(msg.done, msg.total);
+      }
+    }
+  } catch {
+    if (!here() && controller.signal.reason !== 'timeout') return;
+    if (seq !== NAVSEQ || PAGE !== 'project' || !el.isConnected || el.controller !== controller) return;
+    el.innerHTML = '<div class="notice"><div role="status">File check incomplete. No verification result. <button type="button" class="btn small">Retry file check</button></div></div>';
+    el.querySelector('button').onclick = () => checkFiles(pid, seq);
+  } finally {
+    clearTimeout(timer);
+    if (el.controller === controller) delete el.controller;
+    controller.abort();
+  }
+}
+
 export function verifyNotice(v) {
   if (!v) return '';
   if (v.ok !== true && v.ok !== false) return '<div class="notice"><div>The project files could not be checked: ' + esc(v.error || 'unknown') + '</div></div>';
   const counts = v.counts || {};
   const when = (t) => (t ? String(t).slice(0, 16).replace('T', ' ') + 'Z' : 'unknown');
   const times = 'Checked ' + esc(when(v.checked_at)) + ' against the baseline scanned ' + esc(when(v.scanned_at)) + '. File verification is not signer approval.';
-  if (v.ok && !counts.unexpected) return '<p class="msg ok" id="verified">' + esc(v.count) + ' files match. ' + times + '</p>';
-  return '<div class="notice' + (v.ok ? '' : ' bad') + '"' + (v.ok ? '' : ' role="alert"') + '><div><b>' + (v.ok ? 'New files since the baseline' : 'Files differ from the baseline') + '</b>: '
-    + esc(counts.unexpected) + ' new, ' + esc(counts.missing) + ' missing, ' + esc(counts.changed) + ' changed'
-    + (Math.max(counts.changed, counts.missing, counts.unexpected) > 10 ? ' (first 10 of each listed)' : '')
-    + '<div class="mono pre">' + esc([...v.changed.map((x) => 'changed ' + x), ...v.missing.map((x) => 'missing ' + x), ...v.unexpected.map((x) => 'new ' + x)].join('\n')) + '</div>'
-    + '<div class="msg">' + times + '</div></div></div>';
+  if (v.ok && !counts.unexpected) return '<p class="msg ok" id="verified" role="status">' + esc(v.count) + ' files match. ' + times + '</p>';
+  const tool = v.tool_count || 0;
+  const added = counts.unexpected - tool;
+  const group = (title, count, paths) => !count ? '' : '<details><summary>' + esc(title) + ' (' + esc(count) + ')</summary><div class="mono pre">'
+    + esc(paths.join('\n')) + '</div>' + (count > paths.length ? '<small>First ' + paths.length + ' shown</small>' : '') + '</details>';
+  return '<div class="notice scan-result' + (counts.missing ? ' bad' : '') + '" role="status"><div><b>File comparison</b> &middot; '
+    + esc(counts.changed) + ' changed, ' + esc(counts.missing) + ' missing, ' + esc(counts.unexpected) + ' new'
+    + (counts.changed || counts.missing || added ? '<p><b>Review progress and scope.</b> These differences are not reflected in the saved file baseline. Compare the current work with the original objective, authorized scope, completed steps and next action before relying on the plan. A difference alone does not prove who made it or whether it was approved.</p>'
+      + '<a href="#project-steps">Review project steps</a>' : '')
+    + group('Missing baseline files', counts.missing, v.missing) + group('Changed baseline files', counts.changed, v.changed)
+    + group('Other new files', added, v.unexpected) + group('New files in tool folders', tool, v.tool_examples || [])
+    + '<div class="msg">' + times + ' No baseline changes were made.</div></div></div>';
 }
 
 export function actionLabel(id) {
@@ -54,7 +112,7 @@ export function stepsHtml(d) {
   const p = d.project;
   const steps = p.deliverables || [];
   const done = steps.filter((x) => x.done).length;
-  return '<div class="card"><div class="section-head" style="margin:0 0 6px"><h2>Project steps</h2><div class="actions">'
+  return '<div class="card" id="project-steps" tabindex="-1"><div class="section-head" style="margin:0 0 6px"><h2>Project steps</h2><div class="actions">'
     + (steps.length ? '<span class="chip' + (done === steps.length ? ' ok' : '') + '">' + done + ' of ' + steps.length + ' done</span>' : '')
     + (d.can_brief ? '<button type="button" class="btn small" id="pedit" aria-controls="briefbox">' + (steps.length ? 'Edit steps &amp; brief' : 'Add steps') + '</button>' : '') + '</div></div>'
     + (steps.map((x) => '<div class="step"><input type="checkbox" data-step="' + esc(x.id) + '" id="step-' + esc(x.id) + '"' + (x.done ? ' checked' : '') + '>'
@@ -182,7 +240,7 @@ export function projectHtml(pid, d) {
       + '<div class="row"><button type="submit" class="btn dark">Save name</button><span class="msg">The project ID does not change.</span></div></form>' : '')
     + (p.example ? '<div class="notice plain"><div><b>This is a sample, not customer work.</b> Open Traveler history: the first decision, to use the ticket ID alone, was replaced when a second printer reused a number. An agent that only read the code would not know why.'
       + (isOwner() ? '<div class="row"><button type="button" class="btn small" id="hidesample">Hide sample</button></div>' : '') + '</div></div>' : '')
-    + (d.folder_available === false ? '<div class="notice bad" role="alert"><div>The project folder is unavailable on this computer.</div></div>' : verifyNotice(d.verify))
+    + (d.folder_available === false ? '<div class="notice bad" role="alert"><div>The project folder is unavailable on this computer.</div></div>' : '<div id="filecheck">' + (d.verify?.pending ? fileProgress() : verifyNotice(d.verify)) + '</div>')
     + '<div id="project-summary">' + progressSummary(projectList().find((item) => item.project_id === pid), STATUS.queues) + '</div>'
     + (shared ? '<div class="card sheet"><p class="eyebrow">Instruction from the owner</p><p class="nextstep pre">' + esc(shared.text) + '</p><p class="msg">Shared ' + esc(String(shared.at).slice(0, 10)) + '. No other working context is shared with you.</p></div>' : '')
     + (d.continuation ? '<div id="contslot"></div>'
@@ -210,10 +268,11 @@ export function projectErrorHtml(pid, message) {
 }
 
 export async function openProject(pid) {
+  stopFileCheck();
   const seq = ++NAVSEQ;
   const root = $('root');
   startOpenStatus(seq);
-  const res = await request('/api/project?id=' + encodeURIComponent(pid), { timeout: 15000 });
+  const res = await request('/api/project?view=summary&id=' + encodeURIComponent(pid), { timeout: 15000 });
   if (seq !== NAVSEQ) return;
   clearOpenStatus();
   const d = res.data;
@@ -272,6 +331,7 @@ export async function openProject(pid) {
   if (keep.intake && $('intake-existing')) $('intake-existing').replaceWith(keep.intake);
   root.querySelectorAll(':scope > details').forEach((x, i) => { if (unfolded[i]) x.open = true; });
   wireProject(pid, d, keep);
+  if (d.verify?.pending && $('filecheck')) void checkFiles(pid, seq);
   if (hadFocus && !root.contains(document.activeElement)) root.querySelector('.page-title')?.focus({ preventScroll: true });
 }
 
@@ -434,5 +494,5 @@ export async function viewFile(pid, path, canEdit, discard) {
 }
 
 export const PROJECT_CLIENT = [
-  needsText, verifyNotice, actionLabel, stepEditor, newStepId, briefPayload, wireStepRows, stepsHtml, teamPanel, briefForm, recordsHtml, projectHtml, openErrorText, projectErrorHtml, openProject, wireProject, viewFile,
+  needsText, stopFileCheck, fileProgress, checkFiles, verifyNotice, actionLabel, stepEditor, newStepId, briefPayload, wireStepRows, stepsHtml, teamPanel, briefForm, recordsHtml, projectHtml, openErrorText, projectErrorHtml, openProject, wireProject, viewFile,
 ].map(String).join('\n');

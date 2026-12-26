@@ -206,6 +206,18 @@ legend{padding:0;font:400 19px var(--display)}
 .signin .msg:empty{margin:0}
 .signin label.check{min-height:32px}
 @media(max-width:420px){.signin{padding:12px}.signin-art,.signin form{padding:16px}.signin-art svg.art{display:none}.signin-box{width:calc(100vw - 24px)}}
+.scan-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;color:var(--fg)}
+.scan-head span{font:13px var(--mono);color:var(--dim)}
+.scan progress,#openstatus progress{display:block;accent-color:var(--ok);width:100%;height:12px;margin-top:8px}
+#openstatus{width:min(340px,calc(100vw - 32px))}
+.scan-result details{margin-top:6px;font-size:14px}
+.scan-result summary{cursor:pointer;font-weight:600}
+.scan-result .mono{font-size:12px;overflow-wrap:anywhere;padding:6px 0}
+.release-info{display:grid;gap:4px;margin:18px 8px 0;color:#c0c7bf;font-size:13px;min-width:0;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+.release-info summary{cursor:pointer;color:var(--accent)}
+.release-info p,.release-info code{display:block;margin:6px 0}
+.release-info code{color:var(--paper);font-size:12px;user-select:all}
+.release-info button,.release-info a{background:none;border:none;padding:0;color:var(--accent);text-decoration:underline;text-underline-offset:3px;text-align:left;cursor:pointer}
 @media(forced-colors:active){:focus-visible{outline:3px solid Highlight!important}.btn{border:1px solid ButtonText}}
 .signin .btn{width:100%;margin-top:22px}
 .signin code{display:block;margin-top:10px;padding:12px;border-radius:10px;background:#f4f1e4;font:12px/1.6 var(--mono);overflow-wrap:anywhere}

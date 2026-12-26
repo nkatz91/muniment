@@ -156,6 +156,11 @@ footer nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:12px}
 
 .install{background:#efe6cc;padding-block:clamp(48px,6vw,84px)}
 .install .wrap{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(28px,4vw,72px)}
+.install #update{grid-column:1/-1;min-width:0;padding-bottom:32px;border-bottom:1px solid #c8b890;scroll-margin-top:24px}
+.install #update p{max-width:78ch;overflow-wrap:anywhere}
+.install #update .command{max-width:48rem}
+.install #update code{overflow-wrap:anywhere}
+@media(max-width:600px){.install #update .command code{flex-basis:100%;white-space:normal}}
 .install details{margin-top:14px;font-size:15px}
 .install summary{cursor:pointer;font-weight:600;color:var(--evergreen);min-height:32px}
 .steps{list-style:none;margin:0;padding:0;display:grid;gap:18px;counter-reset:go}

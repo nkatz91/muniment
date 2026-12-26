@@ -236,7 +236,7 @@ export async function refreshContinuity(pid) {
   const panel = document.getElementById('cont');
   if (!panel) return;
   const seq = panel.seq = (panel.seq || 0) + 1;
-  const { data } = await request('/api/project?id=' + encodeURIComponent(pid));
+  const { data } = await request('/api/project?view=summary&id=' + encodeURIComponent(pid));
   const c = data.continuation;
   if (panel.seq !== seq || document.getElementById('root')?.dataset.pid !== pid || !c || c.error) return;
   panel.brief = c.brief;
